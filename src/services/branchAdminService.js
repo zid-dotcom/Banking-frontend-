@@ -43,34 +43,6 @@ export async function changeBranchAdminStatus(adminId, isActive) {
   return updateBranchAdmin(adminId, { is_active: Boolean(isActive) });
 }
 
-export async function branchAdminLogin(managerId, password) {
-  const branchUser = {
-    id: 1,
-    user_code: managerId || 'MGR-001',
-    name: 'Anand V',
-    full_name: 'Anand V (Branch Manager)',
-    role: 'branch_manager',
-    branch_id: 1,
-    branch_name: 'Kozhikode North Agro Hub',
-    branch_code: 'KN-01',
-    location: 'Kozhikode, Kerala',
-    branch: {
-      id: 1,
-      name: 'Kozhikode North Agro Hub',
-      branch_name: 'Kozhikode North Agro Hub',
-      branch_code: 'KN-01',
-      city: 'Kozhikode',
-      state: 'Kerala',
-    },
-  };
-  localStorage.setItem('branch_token', 'demo-branch-token');
-  localStorage.setItem('token', 'demo-branch-token');
-  localStorage.setItem('access_token', 'demo-branch-token');
-  localStorage.setItem('branch_user', JSON.stringify(branchUser));
-  localStorage.setItem('branch_manager_user', JSON.stringify(branchUser));
-  return { access_token: 'demo-branch-token', user: branchUser };
-}
-
 export async function getBranchAdminMe() {
   const cached = localStorage.getItem('branch_user');
   if (cached) {

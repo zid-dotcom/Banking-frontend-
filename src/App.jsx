@@ -11,7 +11,6 @@ import Contact from './pages/Contact';
 import Projects from './pages/Projects';
 import ProjectDetail from './pages/ProjectDetail';
 import SuperAdminLogin from './pages/SuperAdminLogin';
-import BranchAdminLogin from './pages/BranchAdminLogin';
 import MemberLogin from './pages/MemberLogin';
 import StaffLogin from './pages/StaffLogin';
 import MemberDashboard from './pages/dashboard/MemberDashboard';
@@ -35,7 +34,6 @@ import StaffAnnouncements from './pages/dashboard/StaffAnnouncements';
 import StaffMonthlyTargets from './pages/dashboard/StaffMonthlyTargets';
 import AccountantProductAccounts from './pages/dashboard/AccountantProductAccounts';
 
-import BranchManagerDashboard from './pages/dashboard/BranchManagerDashboard';
 import BranchManagerMembers from './pages/dashboard/BranchManagerMembers';
 import BranchManagerStaff from './pages/dashboard/BranchManagerStaff';
 import BranchManagerLoanSchemes from './pages/dashboard/BranchManagerLoanSchemes';
@@ -54,19 +52,29 @@ import BranchManagerMemberPasswordUpdate from './pages/dashboard/BranchManagerMe
 import BranchManagerMembershipSettings from './pages/dashboard/BranchManagerMembershipSettings';
 
 import SuperAdminDashboard from './pages/dashboard/SuperAdminDashboard';
+import SuperAdminOffices from './pages/dashboard/SuperAdminOffices';
+import SuperAdminRoles from './pages/dashboard/SuperAdminRoles';
+import SuperAdminEmployees from './pages/dashboard/SuperAdminEmployees';
+import SuperAdminUsers from './pages/dashboard/SuperAdminUsers';
+import ItAdminPendingLogins from './pages/dashboard/ItAdminPendingLogins';
+import ItAdminUsers from './pages/dashboard/ItAdminUsers';
+import HrHeadEmployees from './pages/dashboard/HrHeadEmployees';
+import HrHeadDirectory from './pages/dashboard/HrHeadDirectory';
+import CostCentres from './pages/dashboard/CostCentres';
 import SuperAdminBranches from './pages/dashboard/SuperAdminBranches';
 import SuperAdminBranchAdmin from './pages/dashboard/SuperAdminBranchAdmin';
 import SuperAdminStaff from './pages/dashboard/SuperAdminStaff';
 import SuperAdminMembers from './pages/dashboard/SuperAdminMembers';
-import SuperAdminLoanSchemes from './pages/dashboard/SuperAdminLoanSchemes';
+import SuperAdminSchemeCatalogue from './pages/dashboard/SuperAdminSchemeCatalogue';
+import SuperAdminMemberRegistrationSettings from './pages/dashboard/SuperAdminMemberRegistrationSettings';
+import StaffMemberRegistrationApplication from './pages/dashboard/StaffMemberRegistrationApplication';
+import MemberRegistrationPaymentReview from './pages/dashboard/MemberRegistrationPaymentReview';
+import CashPaymentReview from './pages/dashboard/CashPaymentReview';
 import SuperAdminStaffRoles from './pages/dashboard/SuperAdminStaffRoles';
 import PasswordUpdate from './pages/dashboard/PasswordUpdate';
-import SuperAdminSavingsSchemes from './pages/dashboard/SuperAdminSavingsSchemes';
-import SuperAdminInvestmentSchemes from './pages/dashboard/SuperAdminInvestmentSchemes';
 import SuperAdminMonthlyTargets from './pages/dashboard/SuperAdminMonthlyTargets';
 import SuperAdminCashTransactions from './pages/dashboard/SuperAdminCashTransactions';
 import SuperAdminCashReconciliation from './pages/dashboard/SuperAdminCashReconciliation';
-import SuperAdminFdMisSchemes from './pages/dashboard/SuperAdminFdMisSchemes';
 import SuperAdminAnnouncements from './pages/dashboard/SuperAdminAnnouncements';
 import SuperAdminServiceRequests from './pages/dashboard/SuperAdminServiceRequests';
 import SuperAdminEmergencyCases from './pages/dashboard/SuperAdminEmergencyCases';
@@ -86,6 +94,20 @@ function ScrollToTop() {
   }, [pathname]);
 
   return null;
+}
+
+function BranchManagerDashboardRedirect() {
+  let user = {};
+  try {
+    user = JSON.parse(localStorage.getItem('staff_user') || '{}');
+  } catch {
+    user = {};
+  }
+  const role = String(user.role_code || user.role_name || user.role || '').toLowerCase();
+  const isBranchManager = role.includes('branch_manager') || role.includes('branch manager');
+  const hasStaffToken = Boolean(localStorage.getItem('access_token') || localStorage.getItem('staff_token'));
+
+  return <Navigate to={isBranchManager && hasStaffToken ? '/staff/dashboard' : '/staff-login'} replace />;
 }
 
 function MainApp() {
@@ -150,16 +172,9 @@ function MainApp() {
     );
   }
 
-  // If on /branch-manager-login (or legacy /branch-admin-login), render isolated full-screen Branch Manager portal
+  // Legacy Branch Manager login URLs now use the shared staff login.
   if (isBranchManagerLoginRoute) {
-    return (
-      <Routes>
-        <Route path="/branch-manager-login" element={<BranchAdminLogin />} />
-        <Route path="/branch-admin-login" element={<BranchAdminLogin />} />
-        <Route path="/branch-manager/login" element={<BranchAdminLogin />} />
-        <Route path="/branch/login" element={<BranchAdminLogin />} />
-      </Routes>
-    );
+    return <Navigate to="/staff-login" replace />;
   }
 
   // If on /member-login, render isolated full-screen Member portal
@@ -186,25 +201,33 @@ function MainApp() {
   if (isDashboardRoute) {
     return (
       <Routes>
-        {/* Super Admin Individual Page Routes */}
+        {/* Super Admin Core API Routes */}
         <Route path="/super-admin/dashboard" element={<SuperAdminDashboard />} />
-        <Route path="/super-admin/branch-overview" element={<Navigate to="/super-admin/dashboard" replace />} />
+        <Route path="/super-admin/offices" element={<SuperAdminOffices />} />
+        <Route path="/super-admin/cost-centres" element={<CostCentres role="super_admin" />} />
+        <Route path="/super-admin/roles" element={<SuperAdminRoles />} />
+        <Route path="/super-admin/employees" element={<SuperAdminEmployees />} />
+        <Route path="/super-admin/users" element={<SuperAdminUsers />} />
+        <Route path="/super-admin/member-registration-settings" element={<SuperAdminMemberRegistrationSettings />} />
+
+        {/* Super Admin Legacy Redirects */}
         <Route path="/super-admin/overview" element={<Navigate to="/super-admin/dashboard" replace />} />
-        <Route path="/super-admin/branches" element={<SuperAdminBranches />} />
-        <Route path="/super-admin/branch-admins" element={<SuperAdminBranchAdmin />} />
-        <Route path="/super-admin/branch-admin" element={<SuperAdminBranchAdmin />} />
-        <Route path="/super-admin/staff-roles" element={<SuperAdminStaffRoles />} />
-        <Route path="/super-admin/staff-role" element={<SuperAdminStaffRoles />} />
-        <Route path="/super-admin/roles" element={<SuperAdminStaffRoles />} />
-        <Route path="/super-admin/staff" element={<SuperAdminStaff />} />
-        <Route path="/super-admin/branch-staff" element={<SuperAdminStaff />} />
-        <Route path="/super-admin/staff-members" element={<SuperAdminStaff />} />
-        <Route path="/super-admin/savings-schemes" element={<SuperAdminSavingsSchemes />} />
-        <Route path="/super-admin/savings-scheme" element={<SuperAdminSavingsSchemes />} />
-        <Route path="/super-admin/savings" element={<SuperAdminSavingsSchemes />} />
-        <Route path="/super-admin/investment-schemes" element={<SuperAdminInvestmentSchemes />} />
-        <Route path="/super-admin/investment-scheme" element={<SuperAdminInvestmentSchemes />} />
-        <Route path="/super-admin/investments" element={<SuperAdminInvestmentSchemes />} />
+        <Route path="/super-admin/branch-overview" element={<Navigate to="/super-admin/dashboard" replace />} />
+        <Route path="/super-admin/branches" element={<Navigate to="/super-admin/offices" replace />} />
+        <Route path="/super-admin/branch-admins" element={<Navigate to="/super-admin/users" replace />} />
+        <Route path="/super-admin/branch-admin" element={<Navigate to="/super-admin/users" replace />} />
+        <Route path="/super-admin/staff-roles" element={<Navigate to="/super-admin/roles" replace />} />
+        <Route path="/super-admin/staff-role" element={<Navigate to="/super-admin/roles" replace />} />
+        <Route path="/super-admin/staff" element={<Navigate to="/super-admin/employees" replace />} />
+        <Route path="/super-admin/branch-staff" element={<Navigate to="/super-admin/employees" replace />} />
+        <Route path="/super-admin/staff-members" element={<Navigate to="/super-admin/employees" replace />} />
+        <Route path="/super-admin/savings-schemes" element={<SuperAdminSchemeCatalogue type="savings" />} />
+        <Route path="/super-admin/savings-scheme" element={<SuperAdminSchemeCatalogue type="savings" />} />
+        <Route path="/super-admin/savings" element={<SuperAdminSchemeCatalogue type="savings" />} />
+        <Route path="/super-admin/investment-schemes" element={<SuperAdminSchemeCatalogue type="investment" />} />
+        <Route path="/super-admin/investment-scheme" element={<SuperAdminSchemeCatalogue type="investment" />} />
+        <Route path="/super-admin/investments" element={<SuperAdminSchemeCatalogue type="investment" />} />
+        <Route path="/super-admin/deposit-schemes" element={<SuperAdminSchemeCatalogue type="deposit" />} />
         <Route path="/super-admin/monthly-targets" element={<SuperAdminMonthlyTargets />} />
         <Route path="/super-admin/monthly-target" element={<SuperAdminMonthlyTargets />} />
         <Route path="/super-admin/targets" element={<SuperAdminMonthlyTargets />} />
@@ -212,12 +235,12 @@ function MainApp() {
         <Route path="/super-admin/cash-operations" element={<SuperAdminCashTransactions />} />
         <Route path="/super-admin/cash-reconciliation" element={<SuperAdminCashReconciliation />} />
         <Route path="/super-admin/cash-reconciliations" element={<SuperAdminCashReconciliation />} />
-        <Route path="/super-admin/fd-mis-schemes" element={<SuperAdminFdMisSchemes />} />
-        <Route path="/super-admin/fd-mis-scheme" element={<SuperAdminFdMisSchemes />} />
-        <Route path="/super-admin/fd-mis" element={<SuperAdminFdMisSchemes />} />
-        <Route path="/super-admin/loan-schemes" element={<SuperAdminLoanSchemes />} />
-        <Route path="/super-admin/loan-scheme" element={<SuperAdminLoanSchemes />} />
-        <Route path="/super-admin/schemes" element={<SuperAdminLoanSchemes />} />
+        <Route path="/super-admin/fd-mis-schemes" element={<SuperAdminSchemeCatalogue type="deposit" />} />
+        <Route path="/super-admin/fd-mis-scheme" element={<SuperAdminSchemeCatalogue type="deposit" />} />
+        <Route path="/super-admin/fd-mis" element={<SuperAdminSchemeCatalogue type="deposit" />} />
+        <Route path="/super-admin/loan-schemes" element={<SuperAdminSchemeCatalogue type="loan" />} />
+        <Route path="/super-admin/loan-scheme" element={<SuperAdminSchemeCatalogue type="loan" />} />
+        <Route path="/super-admin/schemes" element={<SuperAdminSchemeCatalogue />} />
         <Route path="/super-admin/announcements" element={<SuperAdminAnnouncements />} />
         <Route path="/super-admin/announcement" element={<SuperAdminAnnouncements />} />
         <Route path="/super-admin/service-requests" element={<SuperAdminServiceRequests />} />
@@ -231,7 +254,8 @@ function MainApp() {
         <Route path="/super-admin/change-password" element={<PasswordUpdate />} />
 
         {/* Branch Manager Routes */}
-        <Route path="/branch-manager/dashboard" element={<BranchManagerDashboard />} />
+        <Route path="/branch-manager/dashboard" element={<BranchManagerDashboardRedirect />} />
+        <Route path="/branch-admin/dashboard" element={<BranchManagerDashboardRedirect />} />
         <Route path="/branch-manager/branch-overview" element={<Navigate to="/branch-manager/dashboard" replace />} />
         <Route path="/branch-admin/branch-overview" element={<Navigate to="/branch-manager/dashboard" replace />} />
         <Route path="/branch-manager/overview" element={<Navigate to="/branch-manager/dashboard" replace />} />
@@ -240,6 +264,10 @@ function MainApp() {
         <Route path="/branch-admin/members" element={<BranchManagerMembers />} />
         <Route path="/branch-manager/membership-settings" element={<BranchManagerMembershipSettings />} />
         <Route path="/branch-admin/membership-settings" element={<BranchManagerMembershipSettings />} />
+        <Route path="/branch-manager/member-registration-review" element={<MemberRegistrationPaymentReview portal="branch_manager" />} />
+        <Route path="/branch-admin/member-registration-review" element={<MemberRegistrationPaymentReview portal="branch_manager" />} />
+        <Route path="/branch-manager/member-registration" element={<StaffMemberRegistrationApplication portal="branch_manager" />} />
+        <Route path="/branch-admin/member-registration" element={<StaffMemberRegistrationApplication portal="branch_manager" />} />
         <Route path="/branch-manager/nominees" element={<BranchManagerNominees />} />
         <Route path="/branch-admin/nominees" element={<BranchManagerNominees />} />
         <Route path="/branch-manager/nominee" element={<BranchManagerNominees />} />
@@ -318,6 +346,14 @@ function MainApp() {
 
         {/* Staff Dashboard Routes */}
         <Route path="/staff/dashboard" element={<StaffDashboard />} />
+        <Route path="/staff/member-registration" element={<StaffMemberRegistrationApplication />} />
+        <Route path="/staff/member-registration-review" element={<MemberRegistrationPaymentReview />} />
+        <Route path="/staff/cash-payment-review" element={<CashPaymentReview />} />
+        <Route path="/staff/it-admin/pending-logins" element={<ItAdminPendingLogins />} />
+        <Route path="/staff/it-admin/users" element={<ItAdminUsers />} />
+        <Route path="/staff/hr/employees" element={<HrHeadEmployees />} />
+        <Route path="/staff/hr/directory" element={<HrHeadDirectory />} />
+        <Route path="/staff/finance/cost-centres" element={<CostCentres role="staff" />} />
         <Route path="/staff/monthly-targets" element={<StaffMonthlyTargets />} />
         <Route path="/staff/monthly-target" element={<StaffMonthlyTargets />} />
         <Route path="/staff/targets" element={<StaffMonthlyTargets />} />

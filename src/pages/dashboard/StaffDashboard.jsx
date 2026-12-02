@@ -28,7 +28,9 @@ import {
   Megaphone
 } from 'lucide-react';
 import friendlyCashierIllustration from '../../assets/Friendly Cashier with AurumFX Counter Setup.webp';
+import branchManagerIllustration from '../../assets/Branch Admin at a Modern Bank Desk.png';
 import { getStaffMe } from '../../services/branchStaffService';
+import { getMe } from '../../services/itHrApiService';
 import {
   lookupSavingsAccount,
   createCashDeposit,
@@ -37,6 +39,9 @@ import {
 } from '../../services/cashTransactionService';
 import AccountantCashReconciliationView from '../../components/dashboard/AccountantCashReconciliationView';
 import StaffCustomerServiceView from '../../components/dashboard/StaffCustomerServiceView';
+import ItAdminOverview from '../../components/dashboard/ItAdminOverview';
+import HrHeadOverview from '../../components/dashboard/HrHeadOverview';
+import StaffReferralCodeCard from '../../components/dashboard/StaffReferralCodeCard';
 
 
 export default function StaffDashboard() {
@@ -54,14 +59,23 @@ export default function StaffDashboard() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
 
-  const roleStr = String(staffData?.staff_role?.name || staffData?.account_role || staffData?.role || '').toLowerCase();
-  const isAccountant = roleStr.includes('accountant') || roleStr.includes('auditor');
+  const roleCode = String(staffData?.role_code || '').toUpperCase();
+  const roleStr = String(staffData?.staff_role?.name || staffData?.role_name || staffData?.account_role || staffData?.role || '').toLowerCase();
+  const isItAdmin = roleCode === 'IT_ADMIN' || roleStr.includes('it_admin') || roleStr.includes('it admin');
+  const isHrHead = roleCode === 'HR_HEAD' || roleStr.includes('hr_head') || roleStr.includes('hr head');
+  const isFinanceHead = roleCode === 'FINANCE_HEAD' || roleStr.includes('finance_head') || roleStr.includes('finance head');
+  const isBranchManager = roleCode === 'BRANCH_MANAGER' || roleStr.includes('branch_manager') || roleStr.includes('branch manager');
+  const isAccountant = !isItAdmin && !isHrHead && !isFinanceHead && !isBranchManager && (roleStr.includes('accountant') || roleStr.includes('auditor'));
   const isCustomerService =
-    roleStr.includes('customer') ||
-    roleStr.includes('cso') ||
-    roleStr.includes('support') ||
-    (roleStr.includes('service') && !roleStr.includes('cashier'));
-  const isCashier = !isAccountant && !isCustomerService;
+    !isItAdmin &&
+    !isHrHead &&
+    !isFinanceHead &&
+    !isBranchManager &&
+    (roleStr.includes('customer') ||
+      roleStr.includes('cso') ||
+      roleStr.includes('support') ||
+      (roleStr.includes('service') && !roleStr.includes('cashier')));
+  const isCashier = false;
 
   // Cashier Operations Counter state
   const [accountLookupNumber, setAccountLookupNumber] = useState('');
@@ -89,14 +103,44 @@ export default function StaffDashboard() {
     setError(null);
 
     try {
-      const data = await getStaffMe();
-      if (data) {
-        setStaffData(data);
-        localStorage.setItem('staff_user', JSON.stringify(data));
+      if (isItAdmin || isHrHead || isFinanceHead || isBranchManager) {
+        const me = await getMe();
+        if (me) {
+          const updated = {
+            ...staffData,
+            id: me.username || staffData?.id,
+            staff_code: me.username || staffData?.staff_code,
+            username: me.username || staffData?.username,
+            name: me.full_name || me.username,
+            full_name: me.full_name || me.username,
+            role: me.role_code,
+            role_code: me.role_code,
+            role_name: me.role_name,
+            account_role: me.role_code,
+            staff_role: { code: me.role_code, name: me.role_name },
+            staff_role_name: me.role_name,
+            office_code: me.office_code,
+            office_name: me.office_name,
+            office: me.office_name,
+            branch: { branch_code: me.office_code, name: me.office_name },
+            branch_name: me.office_name,
+            is_active: true,
+          };
+          setStaffData(updated);
+          localStorage.setItem('staff_user', JSON.stringify(updated));
+        }
+      } else {
+        const data = await getStaffMe();
+        if (data) {
+          setStaffData(data);
+          localStorage.setItem('staff_user', JSON.stringify(data));
+        }
       }
     } catch (err) {
-      console.error('Failed to load /staff/me profile:', err);
-      setError(err.message || 'Failed to load staff profile from server.');
+      console.error('Failed to load profile:', err);
+      if (!isItAdmin && !isHrHead && !isFinanceHead && !isBranchManager) {
+        setError(err.message || 'Failed to load staff profile from server.');
+      }
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -473,8 +517,10 @@ export default function StaffDashboard() {
           {/* Right Banner Image */}
           <div className="relative z-10 my-[-10px] sm:my-[-20px] lg:my-[-30px] flex justify-end pointer-events-none">
             <img
-              src={friendlyCashierIllustration}
-              alt={t("staffDashboard.friendlyCashierCounterSetup", "Friendly Cashier Counter Setup")}
+              src={isBranchManager ? branchManagerIllustration : friendlyCashierIllustration}
+              alt={isBranchManager
+                ? t("staffDashboard.branchManagerDeskIllustration", "Branch manager at a banking desk")
+                : t("staffDashboard.friendlyCashierCounterSetup", "Friendly Cashier Counter Setup")}
               className="h-44 sm:h-52 lg:h-64 w-auto object-contain drop-shadow-md select-none"
             />
           </div>
@@ -483,6 +529,8 @@ export default function StaffDashboard() {
           <div className="absolute -right-16 -top-16 w-64 h-64 rounded-full bg-teal-200/30 blur-3xl pointer-events-none" />
           <div className="absolute -left-16 -bottom-16 w-64 h-64 rounded-full bg-emerald-200/30 blur-3xl pointer-events-none" />
         </div>
+
+        {staffData && <StaffReferralCodeCard />}
 
         {/* Loading state */}
         {loading && (
@@ -585,6 +633,16 @@ export default function StaffDashboard() {
             </div>
           </div>
         )}
+
+        {/* =========================================================================
+            IT ADMIN OVERVIEW (FOR IT_ADMIN ONLY)
+           ========================================================================= */}
+        {staffData && isItAdmin && <ItAdminOverview />}
+
+        {/* =========================================================================
+            HR HEAD OVERVIEW (FOR HR_HEAD ONLY)
+           ========================================================================= */}
+        {staffData && isHrHead && <HrHeadOverview />}
 
         {/* =========================================================================
             ACCOUNTANT CASH RECONCILIATIONS HUB (FOR ACCOUNTANTS)
@@ -1125,7 +1183,6 @@ export default function StaffDashboard() {
                     </tr>
                   ) : (
                     filteredTransactions.map((tx, idx) => {
-  const { t } = useTranslation();
                         const isDeposit = String(tx.transaction_type || tx.type || '').toLowerCase().includes('deposit') ||
                                           String(tx.transaction_type || tx.type || '').toLowerCase().includes('credit');
                         return (

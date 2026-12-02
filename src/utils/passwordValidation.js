@@ -39,7 +39,7 @@ export function validateStrongPassword(password) {
   } else if (!hasSpecial) {
     message = 'Password must include at least one special character (!@#$%^&*...).';
   }
-
+ 
   let strengthLabel = 'Weak';
   if (passedCount >= 5) {
     strengthLabel = 'Strong';

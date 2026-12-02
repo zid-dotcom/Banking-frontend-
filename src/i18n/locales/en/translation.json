@@ -347,6 +347,8 @@
   "costs.card4Title": "Fast online instant approvals",
   "hero.featureFastApproval": "Fast Online Instant Approvals",
   "sidebar.fdMisSchemes": "FD / MIS Schemes",
+  "sidebar.depositSchemes": "Deposit Schemes",
+  "sidebar.schemes": "Schemes",
   "dashboardModule.productAccounts.fdMisTerm": "FD / MIS Term",
   "dashboardModule.productAccounts.fdMisAccounts": "FD & MIS Accounts",
   "dashboardModule.productAccounts.fdMisAccountsDirectory": "FD & MIS Accounts Directory",
@@ -488,6 +490,8 @@
   "dashboardModule.branchOverview.tabMembers": "Members",
   "dashboardModule.branchOverview.membersWithAccounts": "Members With Accounts",
   "sidebar.membershipFeeSettings": "Membership Fee Settings",
+  "sidebar.memberRegistrationSettings": "Member Registration Settings",
+  "sidebar.memberRegistrationApplications": "Member Registration",
   "contact.message": "Message",
   "dashboardModule.branchOverview.colMessagePreview": "Message Preview",
   "dashboardModule.monthlyTargets.minimumTierEligibility": "Minimum tier eligibility",
@@ -3563,5 +3567,12 @@
   "sidebar.supportHelp": "Support & Help",
   "sidebar.societyHelpdesk": "Society Helpdesk",
   "sidebar.signOut": "Sign Out",
-  "dashboardModule.emergency.branchAdmin": "Branch Admin"
+  "dashboardModule.emergency.branchAdmin": "Branch Admin",
+  "sidebar.offices": "Offices",
+  "sidebar.roles": "Roles",
+  "sidebar.employees": "Employees",
+  "sidebar.users": "User Logins",
+  "login.superAdmin.enterCredentials": "Please enter both username and password.",
+  "login.superAdmin.noToken": "Authentication successful but no access token received.",
+  "login.superAdmin.loginFailed": "Authentication failed. Please verify credentials."
 }

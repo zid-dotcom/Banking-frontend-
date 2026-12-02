@@ -347,6 +347,8 @@
   "costs.card4Title": "ತ್ವರಿತ ಆನ್‌ಲೈನ್ ತ್ವರಿತ ಅನುಮೋದನೆಗಳು",
   "hero.featureFastApproval": "ತ್ವರಿತ ಆನ್‌ಲೈನ್ ತ್ವರಿತ ಅನುಮೋದನೆಗಳು",
   "sidebar.fdMisSchemes": "ಸ್ಥಿರ ಠೇವಣಿ (FD/MIS)",
+  "sidebar.depositSchemes": "ಠೇವಣಿ ಯೋಜನೆಗಳು",
+  "sidebar.schemes": "ಯೋಜನೆಗಳು",
   "dashboardModule.productAccounts.fdMisTerm": "FD / MIS ಅವಧಿ",
   "dashboardModule.productAccounts.fdMisAccounts": "FD ಮತ್ತು MIS ಖಾತೆಗಳು",
   "dashboardModule.productAccounts.fdMisAccountsDirectory": "FD ಮತ್ತು MIS ಖಾತೆಗಳ ಡೈರೆಕ್ಟರಿ",
@@ -488,6 +490,8 @@
   "dashboardModule.branchOverview.tabMembers": "ಸದಸ್ಯರು",
   "dashboardModule.branchOverview.membersWithAccounts": "ಖಾತೆಗಳನ್ನು ಹೊಂದಿರುವ ಸದಸ್ಯರು",
   "sidebar.membershipFeeSettings": "ಸದಸ್ಯತ್ವ ಶುಲ್ಕದ ಸೆಟ್ಟಿಂಗ್‌ಗಳು",
+  "sidebar.memberRegistrationSettings": "ಸದಸ್ಯ ನೋಂದಣಿ ಸೆಟ್ಟಿಂಗ್‌ಗಳು",
+  "sidebar.memberRegistrationApplications": "ಸದಸ್ಯ ನೋಂದಣಿ",
   "contact.message": "ಸಂದೇಶ",
   "dashboardModule.branchOverview.colMessagePreview": "ಸಂದೇಶ ಪೂರ್ವವೀಕ್ಷಣೆ",
   "dashboardModule.monthlyTargets.minimumTierEligibility": "ಕನಿಷ್ಠ ಹಂತದ ಅರ್ಹತೆ",
@@ -3563,5 +3567,12 @@
   "sidebar.supportHelp": "ಬೆಂಬಲ ಮತ್ತು ಸಹಾಯ",
   "sidebar.societyHelpdesk": "ಸೊಸೈಟಿ ಸಹಾಯವಾಣಿ",
   "sidebar.signOut": "ಸೈನ್ ಔಟ್",
-  "dashboardModule.emergency.branchAdmin": "ಬ್ರಾಂಚ್ ಅಡ್ಮಿನ್"
+  "dashboardModule.emergency.branchAdmin": "ಬ್ರಾಂಚ್ ಅಡ್ಮಿನ್",
+  "sidebar.offices": "ಕಚೇರಿಗಳು",
+  "sidebar.roles": "ಪಾತ್ರಗಳು",
+  "sidebar.employees": "ಉದ್ಯೋಗಿಗಳು",
+  "sidebar.users": "ಬಳಕೆದಾರ ಲಾಗಿನ್‌ಗಳು",
+  "login.superAdmin.enterCredentials": "ದಯವಿಟ್ಟು ಬಳಕೆದಾರ ಹೆಸರು ಮತ್ತು ಪಾಸ್‌ವರ್ಡ್ ಎರಡನ್ನೂ ನಮೂದಿಸಿ.",
+  "login.superAdmin.noToken": "ದೃಢೀಕರಣ ಯಶಸ್ವಿಯಾಗಿದೆ ಆದರೆ ಪ್ರವೇಶ ಟೋಕನ್ ಸ್ವೀಕರಿಸಲಾಗಿಲ್ಲ.",
+  "login.superAdmin.loginFailed": "ದೃಢೀಕರಣ ವಿಫಲವಾಗಿದೆ. ದಯವಿಟ್ಟು ರುಜುವಾತುಗಳನ್ನು ಪರಿಶೀಲಿಸಿ."
 }

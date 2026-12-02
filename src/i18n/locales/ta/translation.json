@@ -347,6 +347,8 @@
   "costs.card4Title": "விரைவான ஆன்லைன் உடனடி ஒப்புதல்கள்",
   "hero.featureFastApproval": "விரைவான ஆன்லைன் உடனடி ஒப்புதல்கள்",
   "sidebar.fdMisSchemes": "நிலையான வைப்பு (FD/MIS)",
+  "sidebar.depositSchemes": "வைப்புத் திட்டங்கள்",
+  "sidebar.schemes": "திட்டங்கள்",
   "dashboardModule.productAccounts.fdMisTerm": "FD / MIS கால",
   "dashboardModule.productAccounts.fdMisAccounts": "FD & MIS கணக்குகள்",
   "dashboardModule.productAccounts.fdMisAccountsDirectory": "FD & MIS கணக்குகள் கோப்பகம்",
@@ -488,6 +490,8 @@
   "dashboardModule.branchOverview.tabMembers": "உறுப்பினர்கள்",
   "dashboardModule.branchOverview.membersWithAccounts": "கணக்குகள் கொண்ட உறுப்பினர்கள்",
   "sidebar.membershipFeeSettings": "உறுப்பினர் கட்டண அமைப்புகள்",
+  "sidebar.memberRegistrationSettings": "உறுப்பினர் பதிவு அமைப்புகள்",
+  "sidebar.memberRegistrationApplications": "உறுப்பினர் பதிவு",
   "contact.message": "செய்தி",
   "dashboardModule.branchOverview.colMessagePreview": "செய்தி முன்னோட்டம்",
   "dashboardModule.monthlyTargets.minimumTierEligibility": "குறைந்தபட்ச அடுக்கு தகுதி",
@@ -3563,5 +3567,12 @@
   "sidebar.supportHelp": "ஆதரவு & உதவி",
   "sidebar.societyHelpdesk": "சங்க உதவி மையம்",
   "sidebar.signOut": "வெளியேறு",
-  "dashboardModule.emergency.branchAdmin": "கிளை நிர்வாகி"
+  "dashboardModule.emergency.branchAdmin": "கிளை நிர்வாகி",
+  "sidebar.offices": "அலுவலகங்கள்",
+  "sidebar.roles": "பணிகள்",
+  "sidebar.employees": "ஊழியர்கள்",
+  "sidebar.users": "பயனர் உள்நுழைவுகள்",
+  "login.superAdmin.enterCredentials": "பயனர் பெயர் மற்றும் கடவுச்சொல் இரண்டையும் உள்ளிடவும்.",
+  "login.superAdmin.noToken": "அங்கீகாரம் வெற்றிகரமாக இருந்தது, ஆனால் அணுகல் டோக்கன் பெறப்படவில்லை.",
+  "login.superAdmin.loginFailed": "அங்கீகரிப்பு தோல்வியுற்றது. நற்சான்றிதழ்களைச் சரிபார்க்கவும்."
 }

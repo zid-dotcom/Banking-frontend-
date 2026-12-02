@@ -4,6 +4,7 @@ import { Link, useNavigate, useLocation, useSearchParams } from 'react-router-do
 import { User, Lock, Eye, EyeOff, ArrowLeft, CheckCircle2, AlertCircle } from 'lucide-react';
 import dashboardIllustration from '../assets/AurumFX Secure Digital Banking Dashboard.png';
 import SuperAdminForgotPasswordModal from '../components/SuperAdminForgotPasswordModal';
+import * as superadminApi from '../services/superadminApiService';
 
 
 // Exact Solid Bank Temple Icon matching reference badge
@@ -66,6 +67,9 @@ export default function SuperAdminLogin() {
       full_name: customName || username.trim() || 'Apex Super Admin',
       email: username.trim() || 'admin@aurumfx.com',
       role: 'super_admin',
+      role_code: 'SUPER_ADMIN',
+      role_name: 'Super Admin',
+      office_code: 'CENTRAL',
       office: 'Head Office - Apex Central Administration'
     };
 
@@ -84,9 +88,75 @@ export default function SuperAdminLogin() {
     }, 600);
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    handleLoginDemo();
+    const cleanUsername = username.trim();
+    if (!cleanUsername || !password) {
+      setAuthStatus({
+        type: 'error',
+        message: t("login.superAdmin.enterCredentials", "Please enter both username and password."),
+      });
+      return;
+    }
+
+    setIsLoading(true);
+    setAuthStatus(null);
+
+    try {
+      const tokenData = await superadminApi.login({
+        username: cleanUsername,
+        password: password,
+      });
+
+      const accessToken = tokenData?.access_token;
+      if (!accessToken) {
+        throw new Error(t("login.superAdmin.noToken", "Authentication successful but no access token received."));
+      }
+
+      localStorage.setItem('access_token', accessToken);
+      localStorage.setItem('token', accessToken);
+      localStorage.setItem('superadmin_token', accessToken);
+
+      // Fetch user profile from /auth/me
+      let userProfile = null;
+      try {
+        userProfile = await superadminApi.getMe();
+      } catch (meErr) {
+        console.warn('Could not fetch user profile from /auth/me:', meErr);
+      }
+
+      const superadminUser = {
+        id: userProfile?.username || cleanUsername,
+        user_code: userProfile?.office_code || 'SA-001',
+        name: userProfile?.full_name || userProfile?.username || cleanUsername,
+        full_name: userProfile?.full_name || userProfile?.username || cleanUsername,
+        email: userProfile?.username || cleanUsername,
+        role: 'super_admin',
+        role_code: userProfile?.role_code || 'SUPER_ADMIN',
+        role_name: userProfile?.role_name || 'Super Admin',
+        office_code: userProfile?.office_code || 'CENTRAL',
+        office: userProfile?.office_name || 'Central Office',
+      };
+
+      localStorage.setItem('superadmin_user', JSON.stringify(superadminUser));
+
+      setAuthStatus({
+        type: 'success',
+        message: t("login.superAdmin.loginSuccess", "Super Admin credentials verified! Directing to Core Dashboard..."),
+      });
+
+      setTimeout(() => {
+        navigate('/super-admin/dashboard');
+      }, 500);
+    } catch (err) {
+      console.error('Super Admin login error:', err);
+      setAuthStatus({
+        type: 'error',
+        message: err.message || t("login.superAdmin.loginFailed", "Authentication failed. Please verify credentials."),
+      });
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const handlePasswordResetSuccess = ({ email: resetEmail, newPassword: pwd }) => {

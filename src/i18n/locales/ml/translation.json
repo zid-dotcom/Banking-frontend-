@@ -347,6 +347,8 @@
   "costs.card4Title": "വേഗത്തിലുള്ള ഓൺലൈൻ തൽക്ഷണ അനുമതി",
   "hero.featureFastApproval": "വേഗത്തിലുള്ള ഓൺലൈൻ തൽക്ഷണ അനുമതി",
   "sidebar.fdMisSchemes": "സ്ഥിര നിക്ഷേപങ്ങൾ (FD/MIS)",
+  "sidebar.depositSchemes": "നിക്ഷേപ പദ്ധതികൾ",
+  "sidebar.schemes": "പദ്ധതികൾ",
   "dashboardModule.productAccounts.fdMisTerm": "FD / MIS കാലാവധി",
   "dashboardModule.productAccounts.fdMisAccounts": "FD & MIS അക്കൗണ്ടുകൾ",
   "dashboardModule.productAccounts.fdMisAccountsDirectory": "FD & MIS അക്കൗണ്ട്സ് ഡയറക്ടറി",
@@ -488,6 +490,8 @@
   "dashboardModule.branchOverview.tabMembers": "അംഗങ്ങൾ",
   "dashboardModule.branchOverview.membersWithAccounts": "അക്കൗണ്ടുകളുള്ള അംഗങ്ങൾ",
   "sidebar.membershipFeeSettings": "അംഗത്വ ഫീസ് വിവരങ്ങൾ",
+  "sidebar.memberRegistrationSettings": "അംഗ രജിസ്ട്രേഷൻ ക്രമീകരണങ്ങൾ",
+  "sidebar.memberRegistrationApplications": "അംഗ രജിസ്ട്രേഷൻ",
   "contact.message": "സന്ദേശം",
   "dashboardModule.branchOverview.colMessagePreview": "സന്ദേശ പ്രിവ്യൂ",
   "dashboardModule.monthlyTargets.minimumTierEligibility": "കുറഞ്ഞ ടയർ യോഗ്യത",
@@ -3563,5 +3567,12 @@
   "sidebar.supportHelp": "പിന്തുണയും സഹായവും",
   "sidebar.societyHelpdesk": "സൊസൈറ്റി ഹെൽപ്പ്‌ഡെസ്ക്",
   "sidebar.signOut": "സൈൻ ഔട്ട്",
-  "dashboardModule.emergency.branchAdmin": "ബ്രാഞ്ച് അഡ്മിൻ"
+  "dashboardModule.emergency.branchAdmin": "ബ്രാഞ്ച് അഡ്മിൻ",
+  "sidebar.offices": "ഓഫീസുകൾ",
+  "sidebar.roles": "റോളുകൾ",
+  "sidebar.employees": "ജീവനക്കാർ",
+  "sidebar.users": "ഉപയോക്തൃ ലോഗിനുകൾ",
+  "login.superAdmin.enterCredentials": "ദയവായി ഉപയോക്തൃനാമവും പാസ്‌വേഡും നൽകുക.",
+  "login.superAdmin.noToken": "പ്രാമാണീകരണം വിജയകരമാണ്, എന്നാൽ ആക്സസ് ടോക്കൺ ലഭിച്ചില്ല.",
+  "login.superAdmin.loginFailed": "പ്രാമാണീകരണം പരാജയപ്പെട്ടു. ദയവായി ക്രെഡൻഷ്യലുകൾ പരിശോധിക്കുക."
 }

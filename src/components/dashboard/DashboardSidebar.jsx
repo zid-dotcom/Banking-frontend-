@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard,
-  Wallet,
   Landmark,
   FileText,
   Users,
@@ -34,6 +33,7 @@ import {
   Target,
   QrCode,
   Receipt,
+  UserPlus,
 } from 'lucide-react';
 import {
   getMemberUnreadCount,
@@ -45,6 +45,30 @@ import {
   EMERGENCY_UNREAD_UPDATED_EVENT,
 } from '../../services/emergencyService';
 import { getStaffCustomerServicePendingCount } from '../../services/serviceRequestService';
+import {
+  getBranchAccountantPendingCashApplications,
+  getBranchAccountantPendingPayments,
+  getBranchManagerPendingMemberApprovals,
+  getDistrictAccountantPendingPayments,
+} from '../../services/memberRegistrationApiService';
+
+function getMemberRegistrationPendingCount(response) {
+  if (Array.isArray(response)) return response.length;
+  const applications = response?.applications
+    || response?.pending_applications
+    || response?.items
+    || response?.results
+    || response?.data?.applications
+    || response?.data;
+  if (Array.isArray(applications)) return applications.length;
+  const count = response?.pending_count
+    ?? response?.total_pending
+    ?? response?.count
+    ?? response?.data?.pending_count
+    ?? response?.data?.count;
+  return Number.isFinite(Number(count)) ? Number(count) : 0;
+}
+
 const SIDEBAR_MESSAGES = {
   branchDashboard: { id: 'sidebar.branchDashboard', message: 'Branch Dashboard' },
   staffDashboard: { id: 'sidebar.staffDashboard', message: 'Staff Dashboard' },
@@ -71,6 +95,17 @@ const SIDEBAR_MESSAGES = {
   branchAdmins: { id: 'sidebar.branchAdmins', message: 'Branch Admins' },
   staffRoles: { id: 'sidebar.staffRoles', message: 'Staff Roles' },
   staffMembers: { id: 'sidebar.staffMembers', message: 'Staff Members' },
+  pendingLogins: { id: 'sidebar.pendingLogins', message: 'Pending Logins' },
+  userLogins: { id: 'sidebar.userLogins', message: 'User Logins' },
+  employeeRegistry: { id: 'sidebar.employeeRegistry', message: 'Employee Registry' },
+  officesDesignations: { id: 'sidebar.officesDesignations', message: 'Offices & Designations' },
+  costCentres: { id: 'sidebar.costCentres', message: 'Cost Centres' },
+  depositSchemes: { id: 'sidebar.depositSchemes', message: 'Deposit Schemes' },
+  schemes: { id: 'sidebar.schemes', message: 'Schemes' },
+  memberRegistrationSettings: { id: 'sidebar.memberRegistrationSettings', message: 'Member Registration Settings' },
+  memberRegistrationApplications: { id: 'sidebar.memberRegistrationApplications', message: 'Member Registration' },
+  memberRegistrationReview: { id: 'sidebar.memberRegistrationReview', message: 'Registration Payment Review' },
+  cashPaymentReview: { id: 'sidebar.cashPaymentReview', message: 'Cash Payment Review' },
 };
 
 export default function DashboardSidebar({
@@ -101,6 +136,8 @@ export default function DashboardSidebar({
       password_update: 'passwordUpdate',
       members: role === 'branch_manager' ? 'branchMembers' : 'branchMembers',
       membership_settings: 'membershipFeeSettings',
+      member_registration_review: 'memberRegistrationReview',
+      cash_payment_review: 'cashPaymentReview',
       staff: role === 'super_admin' ? 'staffMembers' : 'branchStaff',
       monthly_targets: 'monthlyTargets',
       service_requests: 'serviceRequests',
@@ -110,8 +147,16 @@ export default function DashboardSidebar({
       branch_admins: 'branchAdmins',
       staff_roles: 'staffRoles',
       member_base: 'branchMembers',
-      cash_operations: 'savingsSchemes',
       product_accounts: 'investmentSchemes',
+      it_pending_logins: 'pendingLogins',
+      it_users: 'userLogins',
+      hr_employees: 'employeeRegistry',
+      hr_directory: 'officesDesignations',
+      cost_centres: 'costCentres',
+      deposit_schemes: 'depositSchemes',
+      schemes: 'schemes',
+      member_registration_settings: 'memberRegistrationSettings',
+      member_registration_applications: 'memberRegistrationApplications',
     };
     const key = keyMap[item.id];
     return key ? t(SIDEBAR_MESSAGES[key].id, SIDEBAR_MESSAGES[key].message) : item.label;
@@ -157,43 +202,27 @@ export default function DashboardSidebar({
     ],
     branch_manager: [
       { id: 'overview', label: t("sidebar.branchDashboard", "Branch Dashboard"), icon: LayoutDashboard, path: '/branch-manager/dashboard' },
-      { id: 'members', label: t("sidebar.branchMembers", "Branch Members"), icon: Users, path: '/branch-manager/members' },
-      { id: 'membership_settings', label: t("sidebar.membershipFeeSettings", "Membership Fee Settings"), icon: QrCode, path: '/branch-manager/membership-settings' },
-      { id: 'nominees', label: t("sidebar.branchNominees", "Branch Nominees"), icon: HeartHandshake, path: '/branch-manager/nominees' },
-      { id: 'staff', label: t("dashboardModule.passwordUpdate.fallbackBranchStaff", "Branch Staff"), icon: ShieldCheck, path: '/branch-manager/staff' },
-      { id: 'savings_schemes', label: t("sidebar.savingsSchemes", "Savings Schemes"), icon: PiggyBank, path: '/branch-manager/savings-schemes' },
-      { id: 'fd_mis_schemes', label: t("sidebar.fdMisSchemes", "FD / MIS Schemes"), icon: Coins, path: '/branch-manager/fd-mis-schemes' },
-      { id: 'investment_schemes', label: t("sidebar.investmentSchemes", "Investment Schemes"), icon: TrendingUp, path: '/branch-manager/investment-schemes' },
-      { id: 'monthly_targets', label: t("sidebar.monthlyTargets", "Monthly Targets"), icon: Target, path: '/branch-manager/monthly-targets' },
-      { id: 'loan_schemes', label: t("sidebar.loanSchemes", "Loan Schemes"), icon: Landmark, path: '/branch-manager/loan-schemes' },
-      { id: 'announcements', label: t("sidebar.announcements", "Announcements"), icon: Megaphone, path: '/branch-manager/announcements' },
-      { id: 'service_requests', label: t("sidebar.serviceRequests", "Service Requests"), icon: Headset, path: '/branch-manager/service-requests' },
-      { id: 'emergency_cases', label: t("sidebar.emergencyCases", "Emergency Cases"), icon: AlertOctagon, path: '/branch-manager/emergency-cases' },
-      { id: 'security_events', label: t("sidebar.securityEvents", "Security Events"), icon: ShieldCheck, path: '/branch-manager/security-events' },
-      { id: 'member_password_update', label: t("sidebar.memberPasswordUpdate", "Member Password Update"), icon: KeyRound, path: '/branch-manager/member-password-update' },
-      { id: 'password_update', label: t("dashboardModule.passwordUpdate.badge", "Password Update"), icon: KeyRound, path: '/branch-manager/password-update' },
+      { id: 'member_registration_review', label: t("sidebar.memberRegistrationReview", "Registration Payment Review"), icon: Receipt, path: '/branch-manager/member-registration-review' },
+      { id: 'member_registration_applications', label: t("sidebar.memberRegistrationApplications", "Member Registration"), icon: UserPlus, path: '/branch-manager/member-registration' },
     ],
     super_admin: [
       { id: 'overview', label: t("sidebar.dashboard", "Dashboard"), icon: LayoutDashboard, path: '/super-admin/dashboard' },
-      { id: 'branches', label: t("sidebar.branches", "Branches"), icon: Building2, path: '/super-admin/branches' },
-      { id: 'branch_admins', label: t("nav.branchManager", "Branch Manager"), icon: UserCheck, path: '/super-admin/branch-admins' },
-      { id: 'staff_roles', label: t("sidebar.staffRoles", "Staff Roles"), icon: ShieldCheck, path: '/super-admin/staff-roles' },
-      { id: 'staff', label: t("dashboardSidebar.staffRegistry", "Staff Registry"), icon: Users, path: '/super-admin/staff' },
-      { id: 'monthly_targets', label: t("sidebar.monthlyTargets", "Monthly Targets"), icon: Target, path: '/super-admin/monthly-targets' },
-      { id: 'savings_schemes', label: t("sidebar.savingsSchemes", "Savings Schemes"), icon: PiggyBank, path: '/super-admin/savings-schemes' },
-      { id: 'fd_mis_schemes', label: t("sidebar.fdMisSchemes", "FD / MIS Schemes"), icon: Coins, path: '/super-admin/fd-mis-schemes' },
-      { id: 'investment_schemes', label: t("sidebar.investmentSchemes", "Investment Schemes"), icon: TrendingUp, path: '/super-admin/investment-schemes' },
+      { id: 'offices', label: t("sidebar.offices", "Offices"), icon: Building2, path: '/super-admin/offices' },
+      { id: 'schemes', label: t("sidebar.schemes", "Schemes"), icon: Landmark, path: '/super-admin/schemes' },
       { id: 'loan_schemes', label: t("sidebar.loanSchemes", "Loan Schemes"), icon: Landmark, path: '/super-admin/loan-schemes' },
-      { id: 'announcements', label: t("sidebar.announcements", "Announcements"), icon: Megaphone, path: '/super-admin/announcements' },
-      { id: 'service_requests', label: t("sidebar.serviceRequests", "Service Requests"), icon: Headset, path: '/super-admin/service-requests' },
-      { id: 'emergency_cases', label: t("sidebar.emergencyCases", "Emergency Cases"), icon: AlertOctagon, path: '/super-admin/emergency-cases' },
-      { id: 'security_events', label: t("sidebar.securityEvents", "Security Events"), icon: ShieldAlert, path: '/super-admin/security-events' },
-      { id: 'member_base', label: t("dashboardSidebar.viewMembers", "View Members"), icon: Users, path: '/super-admin/members' },
-      { id: 'password_update', label: t("dashboardModule.passwordUpdate.badge", "Password Update"), icon: KeyRound, path: '/super-admin/password-update' },
+      { id: 'investment_schemes', label: t("sidebar.investmentSchemes", "Investment Schemes"), icon: TrendingUp, path: '/super-admin/investment-schemes' },
+      { id: 'deposit_schemes', label: t("sidebar.depositSchemes", "Deposit Schemes"), icon: Coins, path: '/super-admin/deposit-schemes' },
+      { id: 'savings_schemes', label: t("sidebar.savingsSchemes", "Savings Schemes"), icon: PiggyBank, path: '/super-admin/savings-schemes' },
+      { id: 'member_registration_settings', label: t("sidebar.memberRegistrationSettings", "Member Registration Settings"), icon: QrCode, path: '/super-admin/member-registration-settings' },
+      { id: 'roles', label: t("sidebar.roles", "Roles"), icon: ShieldCheck, path: '/super-admin/roles' },
+      { id: 'employees', label: t("sidebar.employees", "Employees"), icon: Users, path: '/super-admin/employees' },
     ],
     staff: (() => {
+      const roleCode = String(effectiveUser?.role_code || '').toUpperCase();
+      const staffRoleCode = String(effectiveUser?.staff_role?.code || '').toUpperCase();
       const roleStr = String(
         effectiveUser?.staff_role?.name ||
+        effectiveUser?.role_name ||
         effectiveUser?.account_role ||
         effectiveUser?.role ||
         effectiveUser?.staff_role_name ||
@@ -201,7 +230,80 @@ export default function DashboardSidebar({
         ''
       ).toLowerCase();
 
-      const isAccountant = roleStr.includes('accountant') || roleStr.includes('auditor');
+      const isItAdmin = roleCode === 'IT_ADMIN' || roleStr.includes('it_admin') || roleStr.includes('it admin');
+      const isHrHead = roleCode === 'HR_HEAD' || roleStr.includes('hr_head') || roleStr.includes('hr head');
+      const isFinanceHead = roleCode === 'FINANCE_HEAD' || roleStr.includes('finance_head') || roleStr.includes('finance head');
+      const isBranchManager =
+        roleCode === 'BRANCH_MANAGER' ||
+        staffRoleCode === 'BRANCH_MANAGER' ||
+        roleStr.includes('branch_manager') ||
+        roleStr.includes('branch manager');
+      const isFieldAssistant =
+        roleCode === 'FIELD_ASSISTANT' ||
+        staffRoleCode === 'FIELD_ASSISTANT' ||
+        roleStr.includes('field_assistant') ||
+        roleStr.includes('field assistant');
+      const registrationReviewItem = {
+        id: 'member_registration_review',
+        label: i18n.t("sidebar.memberRegistrationReview", "Registration Payment Review"),
+        icon: Receipt,
+        path: '/staff/member-registration-review',
+      };
+      const cashPaymentReviewItem = {
+        id: 'cash_payment_review',
+        label: i18n.t("sidebar.cashPaymentReview", "Cash Payment Review"),
+        icon: Receipt,
+        path: '/staff/cash-payment-review',
+      };
+      const memberRegistrationItem = {
+        id: 'member_registration_applications',
+        label: i18n.t("sidebar.memberRegistrationApplications", "Member Registration"),
+        icon: UserPlus,
+        path: '/staff/member-registration',
+      };
+
+      if (isItAdmin) {
+        return [
+          { id: 'overview', label: i18n.t("sidebar.staffDashboard", "Dashboard"), icon: LayoutDashboard, path: '/staff/dashboard' },
+          memberRegistrationItem,
+          { id: 'it_pending_logins', label: i18n.t("sidebar.pendingLogins", "Pending Logins"), icon: KeyRound, path: '/staff/it-admin/pending-logins' },
+          { id: 'it_users', label: i18n.t("sidebar.userLogins", "User Logins"), icon: UserCheck, path: '/staff/it-admin/users' },
+        ];
+      }
+
+      if (isHrHead) {
+        return [
+          { id: 'overview', label: i18n.t("sidebar.staffDashboard", "Dashboard"), icon: LayoutDashboard, path: '/staff/dashboard' },
+          memberRegistrationItem,
+          { id: 'hr_employees', label: i18n.t("sidebar.employeeRegistry", "Employee Registry"), icon: Users, path: '/staff/hr/employees' },
+          { id: 'hr_directory', label: i18n.t("sidebar.officesDesignations", "Offices & Designations"), icon: Building2, path: '/staff/hr/directory' },
+        ];
+      }
+
+      if (isFinanceHead) {
+        return [
+          { id: 'overview', label: i18n.t("sidebar.staffDashboard", "Dashboard"), icon: LayoutDashboard, path: '/staff/dashboard' },
+          memberRegistrationItem,
+          { id: 'cost_centres', label: i18n.t("sidebar.costCentres", "Cost Centres"), icon: Calculator, path: '/staff/finance/cost-centres' },
+        ];
+      }
+
+      if (isBranchManager) {
+        return [
+          { id: 'overview', label: i18n.t("sidebar.staffDashboard", "Staff Dashboard"), icon: LayoutDashboard, path: '/staff/dashboard' },
+          memberRegistrationItem,
+          registrationReviewItem,
+        ];
+      }
+
+      const isAccountant = roleStr.includes('accountant')
+        || roleStr.includes('auditor')
+        || roleCode.includes('ACCOUNTANT')
+        || staffRoleCode.includes('ACCOUNTANT');
+      const isCashier = roleStr.includes('cashier')
+        || roleStr.includes('teller')
+        || roleCode.includes('CASHIER')
+        || staffRoleCode.includes('CASHIER');
       const isCustomerService =
         roleStr.includes('customer') ||
         roleStr.includes('cso') ||
@@ -210,43 +312,45 @@ export default function DashboardSidebar({
       const isCollectionAgent =
         roleStr.includes('collection') ||
         (roleStr.includes('agent') && !roleStr.includes('customer'));
+      if (isFieldAssistant) {
+        return [
+          { id: 'overview', label: i18n.t("sidebar.staffDashboard", "Staff Dashboard"), icon: LayoutDashboard, path: '/staff/dashboard' },
+          memberRegistrationItem,
+        ];
+      }
 
       if (isCustomerService) {
         return [
           { id: 'overview', label: i18n.t("sidebar.staffDashboard", "Staff Dashboard"), icon: LayoutDashboard, path: '/staff/dashboard' },
-          { id: 'monthly_targets', label: i18n.t("sidebar.monthlyTargets", "Monthly Targets"), icon: Target, path: '/staff/monthly-targets' },
+          memberRegistrationItem,
           { id: 'service_requests', label: i18n.t("sidebar.serviceRequests", "Service Requests"), icon: Headset, path: '/staff/service-requests' },
-          { id: 'announcements', label: i18n.t("sidebar.announcements", "Announcements"), icon: Megaphone, path: '/staff/announcements' },
-          { id: 'password_update', label: i18n.t("dashboardModule.passwordUpdate.badge", "Password Update"), icon: KeyRound, path: '/staff/password-update' },
         ];
       }
       if (isAccountant) {
         return [
           { id: 'overview', label: i18n.t("sidebar.staffDashboard", "Staff Dashboard"), icon: LayoutDashboard, path: '/staff/dashboard' },
-          { id: 'monthly_targets', label: i18n.t("sidebar.monthlyTargets", "Monthly Targets"), icon: Target, path: '/staff/monthly-targets' },
-          { id: 'members', label: i18n.t("dashboardSidebar.viewMembers", "View Members"), icon: Users, path: '/staff/members' },
-          { id: 'product_accounts', label: i18n.t("accountantProductAccounts.depositInvestmentAccounts", "Deposit & Investment Accounts"), icon: Landmark, path: '/staff/product-accounts' },
-          { id: 'announcements', label: i18n.t("sidebar.announcements", "Announcements"), icon: Megaphone, path: '/staff/announcements' },
-          { id: 'password_update', label: i18n.t("dashboardModule.passwordUpdate.badge", "Password Update"), icon: KeyRound, path: '/staff/password-update' },
+          memberRegistrationItem,
+          registrationReviewItem,
         ];
       }
       // Dedicated sidebar menu for Collection Agent
       if (isCollectionAgent) {
         return [
           { id: 'overview', label: i18n.t("sidebar.staffDashboard", "Staff Dashboard"), icon: LayoutDashboard, path: '/staff/dashboard' },
-          { id: 'monthly_targets', label: i18n.t("sidebar.monthlyTargets", "Monthly Targets"), icon: Target, path: '/staff/monthly-targets' },
-          { id: 'cash_operations', label: i18n.t("dashboardSidebar.cashOperations", "Cash Operations"), icon: Wallet, path: '/staff/cash-operations' },
-          { id: 'announcements', label: i18n.t("sidebar.announcements", "Announcements"), icon: Megaphone, path: '/staff/announcements' },
-          { id: 'password_update', label: i18n.t("dashboardModule.passwordUpdate.badge", "Password Update"), icon: KeyRound, path: '/staff/password-update' },
+          memberRegistrationItem,
+        ];
+      }
+      if (isCashier) {
+        return [
+          { id: 'overview', label: i18n.t("sidebar.staffDashboard", "Staff Dashboard"), icon: LayoutDashboard, path: '/staff/dashboard' },
+          memberRegistrationItem,
+          cashPaymentReviewItem,
         ];
       }
       // General Cashier / Teller / Default Staff
       return [
         { id: 'overview', label: i18n.t("sidebar.staffDashboard", "Staff Dashboard"), icon: LayoutDashboard, path: '/staff/dashboard' },
-        { id: 'monthly_targets', label: i18n.t("sidebar.monthlyTargets", "Monthly Targets"), icon: Target, path: '/staff/monthly-targets' },
-        { id: 'cash_operations', label: i18n.t("dashboardSidebar.cashOperations", "Cash Operations"), icon: Wallet, path: '/staff/cash-operations' },
-        { id: 'announcements', label: i18n.t("sidebar.announcements", "Announcements"), icon: Megaphone, path: '/staff/announcements' },
-        { id: 'password_update', label: i18n.t("dashboardModule.passwordUpdate.badge", "Password Update"), icon: KeyRound, path: '/staff/password-update' },
+        memberRegistrationItem,
       ];
     })()
   };
@@ -256,9 +360,9 @@ export default function DashboardSidebar({
   const branchDisplayName =
     typeof effectiveUser?.branch === 'string'
       ? effectiveUser.branch
-      : (effectiveUser?.branch_name || effectiveUser?.branch?.name || effectiveUser?.branch?.branch_name || 'Society Branch');
+      : (effectiveUser?.office_name || effectiveUser?.office || effectiveUser?.branch_name || effectiveUser?.branch?.name || effectiveUser?.branch?.branch_name || 'Society Branch');
 
-  const rawStaffTitle = effectiveUser?.staff_role?.name || effectiveUser?.staff_role_name || 'Branch Staff';
+  const rawStaffTitle = effectiveUser?.role_name || effectiveUser?.staff_role?.name || effectiveUser?.staff_role_name || 'Branch Staff';
   const staffTitle = /cashier\/teller/i.test(String(rawStaffTitle)) ? 'Cashier' : rawStaffTitle;
 
   const roleLabels = {
@@ -269,11 +373,35 @@ export default function DashboardSidebar({
   };
 
   const currentRoleInfo = roleLabels[role] || roleLabels.member;
+  const currentStaffRoleName = [
+    effectiveUser?.staff_role?.name,
+    effectiveUser?.role_name,
+    effectiveUser?.account_role,
+    effectiveUser?.role,
+    effectiveUser?.staff_role_name,
+    effectiveUser?.role_code,
+    effectiveUser?.staff_role?.code,
+  ].filter(Boolean).join(' ').toLowerCase();
+  const hasMemberRegistrationReview = role === 'branch_manager'
+    || (role === 'staff' && (
+      currentStaffRoleName.includes('accountant')
+      || currentStaffRoleName.includes('auditor')
+      || currentStaffRoleName.includes('branch_manager')
+      || currentStaffRoleName.includes('branch manager')
+    ));
+  const isDistrictAccountant = currentStaffRoleName.includes('district');
+  const isBranchManagerStaff = role === 'staff'
+    && (currentStaffRoleName.includes('branch_manager') || currentStaffRoleName.includes('branch manager'));
+  const isBranchAccountant = role === 'staff'
+    && !isDistrictAccountant
+    && !isBranchManagerStaff
+    && currentStaffRoleName.includes('accountant');
 
   // Member Notification Real-time Counter (for sidebar menu badge)
   const [unreadCount, setUnreadCount] = useState(0);
   const [emergencyUnreadCount, setEmergencyUnreadCount] = useState(0);
   const [staffPendingCount, setStaffPendingCount] = useState(0);
+  const [registrationReviewPendingCount, setRegistrationReviewPendingCount] = useState(0);
 
   // Poll / refresh unread count for member & emergency cases & staff service requests
   useEffect(() => {
@@ -306,6 +434,40 @@ export default function DashboardSidebar({
       }
     };
 
+    const refreshRegistrationReviewCount = () => {
+      if (!hasMemberRegistrationReview) {
+        setRegistrationReviewPendingCount(0);
+        return;
+      }
+
+      const request = role === 'branch_manager' || isBranchManagerStaff
+        ? getBranchManagerPendingMemberApprovals()
+        : isDistrictAccountant
+          ? getDistrictAccountantPendingPayments()
+          : getBranchAccountantPendingPayments();
+      if (isBranchAccountant) {
+        Promise.all([request, getBranchAccountantPendingCashApplications()])
+          .then(([onlineResponse, cashResponse]) => {
+            if (isMounted) {
+              const onlineCount = getMemberRegistrationPendingCount(onlineResponse);
+              const cashCount = getMemberRegistrationPendingCount(cashResponse);
+              setRegistrationReviewPendingCount(onlineCount + cashCount);
+            }
+          })
+          .catch((error) => {
+            console.warn('Could not load member registration review count:', error);
+          });
+        return;
+      }
+      request
+        .then((response) => {
+          if (isMounted) setRegistrationReviewPendingCount(getMemberRegistrationPendingCount(response));
+        })
+        .catch((error) => {
+          console.warn('Could not load member registration review count:', error);
+        });
+    };
+
     const refreshEmergencyUnread = () => {
       if (role === 'branch_manager' || role === 'branch_admin') {
         getBranchAdminEmergencyUnreadCount()
@@ -327,6 +489,11 @@ export default function DashboardSidebar({
     refreshMemberUnread();
     refreshEmergencyUnread();
     refreshStaffPending();
+    refreshRegistrationReviewCount();
+
+    const registrationReviewUpdated = () => refreshRegistrationReviewCount();
+    const registrationReviewInterval = window.setInterval(refreshRegistrationReviewCount, 30000);
+    window.addEventListener('member-registration-pending-updated', registrationReviewUpdated);
 
     const handleNotificationsUpdated = (e) => {
       if (role === 'member') {
@@ -364,8 +531,10 @@ export default function DashboardSidebar({
       isMounted = false;
       window.removeEventListener(NOTIFICATIONS_UPDATED_EVENT || 'member-notifications-updated', handleNotificationsUpdated);
       window.removeEventListener(EMERGENCY_UNREAD_UPDATED_EVENT || 'emergency-unread-updated', handleEmergencyUpdated);
+      window.clearInterval(registrationReviewInterval);
+      window.removeEventListener('member-registration-pending-updated', registrationReviewUpdated);
     };
-  }, [role, location.pathname]);
+  }, [role, location.pathname, hasMemberRegistrationReview, isDistrictAccountant, isBranchManagerStaff, isBranchAccountant]);
 
   const handleLogout = () => {
     localStorage.removeItem('token');
@@ -382,7 +551,10 @@ export default function DashboardSidebar({
     } else if (role === 'branch_manager') {
       localStorage.removeItem('branch_token');
       localStorage.removeItem('branch_user');
-      navigate('/branch-manager-login');
+      localStorage.removeItem('branch_manager_user');
+      localStorage.removeItem('staff_token');
+      localStorage.removeItem('staff_user');
+      navigate('/staff-login');
     } else if (role === 'staff') {
       localStorage.removeItem('staff_token');
       localStorage.removeItem('staff_user');
@@ -469,10 +641,16 @@ export default function DashboardSidebar({
                 }`}
               >
                 <Icon className={`w-4 h-4 flex-shrink-0 ${isActive ? 'text-white' : 'text-slate-400'}`} />
-                <span className="truncate whitespace-nowrap text-left">{getTranslatedLabel(item)}</span>
+                <span className={`min-w-0 flex-1 text-left ${
+                  item.id === 'member_registration_review'
+                    ? 'whitespace-normal leading-tight'
+                    : 'truncate whitespace-nowrap'
+                }`}>
+                  {getTranslatedLabel(item)}
+                </span>
                 {item.id === 'notifications' && role === 'member' && unreadCount > 0 && (
                   <span
-                    className={`ml-auto px-2 py-0.5 text-[10px] font-black rounded-full shadow-2xs ${
+                    className={`ml-auto shrink-0 px-2 py-0.5 text-[10px] font-black rounded-full shadow-2xs ${
                       isActive ? 'bg-white text-rose-600' : 'bg-rose-500 text-white animate-pulse'
                     }`}
                   >
@@ -481,7 +659,7 @@ export default function DashboardSidebar({
                 )}
                 {item.id === 'emergency_cases' && emergencyUnreadCount > 0 && (
                   <span
-                    className={`ml-auto px-2 py-0.5 text-[10px] font-black rounded-full shadow-2xs ${
+                    className={`ml-auto shrink-0 px-2 py-0.5 text-[10px] font-black rounded-full shadow-2xs ${
                       isActive ? 'bg-white text-rose-600' : 'bg-rose-500 text-white animate-pulse'
                     }`}
                   >
@@ -490,11 +668,20 @@ export default function DashboardSidebar({
                 )}
                 {item.id === 'service_requests' && role === 'staff' && staffPendingCount > 0 && (
                   <span
-                    className={`ml-auto px-2 py-0.5 text-[10px] font-black rounded-full shadow-2xs ${
+                    className={`ml-auto shrink-0 px-2 py-0.5 text-[10px] font-black rounded-full shadow-2xs ${
                       isActive ? 'bg-white text-amber-700' : 'bg-amber-500 text-white animate-pulse'
                     }`}
                   >
                     {staffPendingCount}
+                  </span>
+                )}
+                {item.id === 'member_registration_review' && registrationReviewPendingCount > 0 && (
+                  <span
+                    className={`ml-auto shrink-0 rounded-full px-2 py-0.5 text-[10px] font-black shadow-2xs ${
+                      isActive ? 'bg-white text-rose-600' : 'animate-pulse bg-rose-500 text-white'
+                    }`}
+                  >
+                    {registrationReviewPendingCount}
                   </span>
                 )}
               </button>

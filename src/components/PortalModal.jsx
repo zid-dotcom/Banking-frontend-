@@ -109,14 +109,6 @@ export default function PortalModal({ isOpen, onClose }) {
               </Link>
               <span className="text-slate-300">&bull;</span>
               <Link
-                to="/branch-admin-login"
-                onClick={onClose}
-                className="font-semibold text-amber-600 hover:underline"
-              >
-                {t("portalModal.branchAdmin", "Branch Admin →")}
-              </Link>
-              <span className="text-slate-300">&bull;</span>
-              <Link
                 to="/staff-login"
                 onClick={onClose}
                 className="font-semibold text-teal-700 hover:underline"

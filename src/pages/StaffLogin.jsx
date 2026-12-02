@@ -4,6 +4,7 @@ import { Link, useNavigate, useLocation, useSearchParams } from 'react-router-do
 import { User, Lock, Eye, EyeOff, ArrowLeft, CheckCircle2, AlertCircle, Briefcase } from 'lucide-react';
 import staffTeamworkIllustration from '../assets/AurumFX Office Finance Teamwork Cutout.webp';
 import { staffLogin } from '../services/branchStaffService';
+import { login as authLogin, getMe } from '../services/itHrApiService';
 
 
 // Exact Solid Bank Temple Icon matching reference logo & badge
@@ -80,11 +81,79 @@ export default function StaffLogin() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    const cleanUsername = staffId.trim();
+    if (!cleanUsername || !password) {
+      setAuthStatus({
+        type: 'error',
+        message: t("login.staff.enterCredentials", "Please enter both username and password."),
+      });
+      return;
+    }
+
     setIsLoading(true);
     setAuthStatus(null);
 
     try {
-      await staffLogin(staffId.trim() || 'STF-001', password.trim() || 'demo123');
+      const tokenData = await authLogin({
+        username: cleanUsername,
+        password: password,
+      });
+
+      const accessToken = tokenData?.access_token;
+      if (!accessToken) {
+        throw new Error(t("login.staff.noToken", "Authentication successful but no access token received."));
+      }
+
+      localStorage.setItem('access_token', accessToken);
+      localStorage.setItem('token', accessToken);
+      localStorage.setItem('staff_token', accessToken);
+
+      let userProfile = null;
+      try {
+        userProfile = await getMe();
+      } catch (meErr) {
+        console.warn('Could not fetch staff profile from /auth/me:', meErr);
+      }
+
+      const roleCode = userProfile?.role_code || 'STAFF';
+      const roleName = userProfile?.role_name || roleCode || 'Staff';
+      const officeCode = userProfile?.office_code || '';
+      const officeName = userProfile?.office_name || 'Society Office';
+      const fullName = userProfile?.full_name || userProfile?.username || cleanUsername;
+
+      const staffUser = {
+        id: userProfile?.username || cleanUsername,
+        staff_code: userProfile?.username || cleanUsername,
+        username: userProfile?.username || cleanUsername,
+        name: fullName,
+        full_name: fullName,
+        email: userProfile?.username || cleanUsername,
+        role: roleCode,
+        role_code: roleCode,
+        role_name: roleName,
+        account_role: roleCode,
+        staff_role: {
+          code: roleCode,
+          name: roleName,
+        },
+        staff_role_name: roleName,
+        office_code: officeCode,
+        office_name: officeName,
+        office: officeName,
+        branch: {
+          branch_code: officeCode,
+          name: officeName,
+        },
+        branch_name: officeName,
+        is_active: true,
+      };
+
+      localStorage.setItem('staff_user', JSON.stringify(staffUser));
+      if (roleCode === 'BRANCH_MANAGER') {
+        localStorage.removeItem('branch_token');
+        localStorage.removeItem('branch_user');
+        localStorage.removeItem('branch_manager_user');
+      }
 
       setAuthStatus({
         type: 'success',
@@ -98,7 +167,7 @@ export default function StaffLogin() {
       console.error('Staff login error:', err);
       setAuthStatus({
         type: 'error',
-        message: err.message || t("login.staff.authFailed", "Login failed. Please verify your Staff ID and password."),
+        message: err.message || t("login.staff.authFailed", "Login failed. Please verify your username and password."),
       });
     } finally {
       setIsLoading(false);
@@ -215,10 +284,10 @@ export default function StaffLogin() {
           {/* Form */}
           <form onSubmit={handleSubmit} className="space-y-5 sm:space-y-6">
             
-            {/* Staff ID Field */}
+            {/* Staff ID / Username Field */}
             <div>
               <label className="block text-slate-900 text-sm sm:text-base font-semibold mb-2">
-                {t("login.staff.staffIdLabel", "Staff ID")}
+                {t("login.staff.staffIdLabel", "Username / Staff ID")}
               </label>
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-400">
@@ -229,7 +298,7 @@ export default function StaffLogin() {
                   required
                   value={staffId}
                   onChange={(e) => setStaffId(e.target.value)}
-                  placeholder={t("login.staff.staffIdPlaceholder", "Enter your Staff ID")}
+                  placeholder={t("login.staff.staffIdPlaceholder", "Enter your username or Staff ID")}
                   className="w-full h-13 sm:h-14 pl-12 pr-4 bg-white border border-slate-300 rounded-2xl text-slate-900 placeholder:text-slate-400 text-sm sm:text-base focus:outline-none focus:border-[#008f85] focus:ring-4 focus:ring-teal-100 transition-all shadow-xs"
                 />
               </div>

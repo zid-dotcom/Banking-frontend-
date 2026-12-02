@@ -347,6 +347,8 @@
   "costs.card4Title": "तेजी से ऑनलाइन तत्काल स्वीकृतियां",
   "hero.featureFastApproval": "तेज़ ऑनलाइन त्वरित स्वीकृति",
   "sidebar.fdMisSchemes": "सावधि जमा (FD/MIS)",
+  "sidebar.depositSchemes": "जमा योजनाएं",
+  "sidebar.schemes": "योजनाएं",
   "dashboardModule.productAccounts.fdMisTerm": "एफडी/एमआईएस अवधि",
   "dashboardModule.productAccounts.fdMisAccounts": "एफडी और एमआईएस खाते",
   "dashboardModule.productAccounts.fdMisAccountsDirectory": "एफडी और एमआईएस लेखा निर्देशिका",
@@ -488,6 +490,8 @@
   "dashboardModule.branchOverview.tabMembers": "सदस्य",
   "dashboardModule.branchOverview.membersWithAccounts": "खाते वाले सदस्य",
   "sidebar.membershipFeeSettings": "सदस्यता शुल्क सेटिंग्स",
+  "sidebar.memberRegistrationSettings": "सदस्य पंजीकरण सेटिंग्स",
+  "sidebar.memberRegistrationApplications": "सदस्य पंजीकरण",
   "contact.message": "संदेश",
   "dashboardModule.branchOverview.colMessagePreview": "संदेश पूर्वावलोकन",
   "dashboardModule.monthlyTargets.minimumTierEligibility": "न्यूनतम स्तर की पात्रता",
@@ -3563,5 +3567,12 @@
   "sidebar.supportHelp": "सहायता और मदद",
   "sidebar.societyHelpdesk": "सोसायटी हेल्पडेस्क",
   "sidebar.signOut": "साइन आउट",
-  "dashboardModule.emergency.branchAdmin": "ब्रांच एडमिन"
+  "dashboardModule.emergency.branchAdmin": "ब्रांच एडमिन",
+  "sidebar.offices": "कार्यालय",
+  "sidebar.roles": "भूमिकाएं",
+  "sidebar.employees": "कर्मचारी",
+  "sidebar.users": "उपयोगकर्ता लॉगिन",
+  "login.superAdmin.enterCredentials": "कृपया उपयोगकर्ता नाम और पासवर्ड दोनों दर्ज करें।",
+  "login.superAdmin.noToken": "प्रमाणीकरण सफल रहा लेकिन कोई एक्सेस टोकन प्राप्त नहीं हुआ।",
+  "login.superAdmin.loginFailed": "प्रमाणीकरण विफल रहा। कृपया क्रेडेंशियल सत्यापित करें।"
 }

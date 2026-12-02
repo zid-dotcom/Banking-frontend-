@@ -199,7 +199,10 @@ export default function DashboardHeader({
     } else if (role === 'branch_manager') {
       localStorage.removeItem('branch_token');
       localStorage.removeItem('branch_user');
-      navigate('/branch-manager-login');
+      localStorage.removeItem('branch_manager_user');
+      localStorage.removeItem('staff_token');
+      localStorage.removeItem('staff_user');
+      navigate('/staff-login');
     } else if (role === 'staff') {
       localStorage.removeItem('staff_token');
       localStorage.removeItem('staff_user');
