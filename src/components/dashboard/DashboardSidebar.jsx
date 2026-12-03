@@ -105,7 +105,7 @@ const SIDEBAR_MESSAGES = {
   memberRegistrationSettings: { id: 'sidebar.memberRegistrationSettings', message: 'Member Registration Settings' },
   memberRegistrationApplications: { id: 'sidebar.memberRegistrationApplications', message: 'Member Registration' },
   memberRegistrationReview: { id: 'sidebar.memberRegistrationReview', message: 'Registration Payment Review' },
-  cashPaymentReview: { id: 'sidebar.cashPaymentReview', message: 'Cash Payment Review' },
+  cashPaymentReview: { id: 'sidebar.cashPaymentReview', message: 'Registration Payment Review' },
 };
 
 export default function DashboardSidebar({
@@ -208,6 +208,8 @@ export default function DashboardSidebar({
     super_admin: [
       { id: 'overview', label: t("sidebar.dashboard", "Dashboard"), icon: LayoutDashboard, path: '/super-admin/dashboard' },
       { id: 'offices', label: t("sidebar.offices", "Offices"), icon: Building2, path: '/super-admin/offices' },
+      { id: 'account_product_codes', label: t("sidebar.accountProductCodes", "Account Product Codes"), icon: CreditCard, path: '/super-admin/account-product-codes' },
+      { id: 'share_settings', label: t("sidebar.shareSettings", "Share Settings"), icon: Coins, path: '/super-admin/share-settings' },
       { id: 'schemes', label: t("sidebar.schemes", "Schemes"), icon: Landmark, path: '/super-admin/schemes' },
       { id: 'loan_schemes', label: t("sidebar.loanSchemes", "Loan Schemes"), icon: Landmark, path: '/super-admin/loan-schemes' },
       { id: 'investment_schemes', label: t("sidebar.investmentSchemes", "Investment Schemes"), icon: TrendingUp, path: '/super-admin/investment-schemes' },
@@ -249,9 +251,29 @@ export default function DashboardSidebar({
         icon: Receipt,
         path: '/staff/member-registration-review',
       };
+      const savingsAccountApplicationsItem = {
+        id: 'savings_account_applications',
+        label: i18n.t("sidebar.savingsAccountApplication", "Savings Account Application"),
+        icon: PiggyBank,
+        path: '/staff/account-applications/savings',
+      };
+      const fdAccountApplicationsItem = {
+        id: 'fd_account_applications',
+        label: i18n.t("sidebar.fdMisApplications", "FD/MIS Applications"),
+        icon: Coins,
+        path: '/staff/account-applications/fd-mis',
+      };
+      const onlineSavingsAccountApplicationsItem = {
+        ...savingsAccountApplicationsItem,
+        path: '/staff/account-applications/online/savings',
+      };
+      const onlineFdAccountApplicationsItem = {
+        ...fdAccountApplicationsItem,
+        path: '/staff/account-applications/online/fd-mis',
+      };
       const cashPaymentReviewItem = {
         id: 'cash_payment_review',
-        label: i18n.t("sidebar.cashPaymentReview", "Cash Payment Review"),
+        label: i18n.t("sidebar.cashPaymentReview", "Registration Payment Review"),
         icon: Receipt,
         path: '/staff/cash-payment-review',
       };
@@ -300,6 +322,14 @@ export default function DashboardSidebar({
         || roleStr.includes('auditor')
         || roleCode.includes('ACCOUNTANT')
         || staffRoleCode.includes('ACCOUNTANT');
+      const isDistrictAccountant = roleStr.includes('district')
+        || roleCode.includes('DISTRICT')
+        || staffRoleCode.includes('DISTRICT');
+      const isBranchAccountant = (
+        roleStr.includes('accountant')
+        || roleCode.includes('ACCOUNTANT')
+        || staffRoleCode.includes('ACCOUNTANT')
+      ) && !isDistrictAccountant;
       const isCashier = roleStr.includes('cashier')
         || roleStr.includes('teller')
         || roleCode.includes('CASHIER')
@@ -331,6 +361,9 @@ export default function DashboardSidebar({
           { id: 'overview', label: i18n.t("sidebar.staffDashboard", "Staff Dashboard"), icon: LayoutDashboard, path: '/staff/dashboard' },
           memberRegistrationItem,
           registrationReviewItem,
+          ...(isBranchAccountant
+            ? [onlineSavingsAccountApplicationsItem, onlineFdAccountApplicationsItem]
+            : []),
         ];
       }
       // Dedicated sidebar menu for Collection Agent
@@ -345,6 +378,8 @@ export default function DashboardSidebar({
           { id: 'overview', label: i18n.t("sidebar.staffDashboard", "Staff Dashboard"), icon: LayoutDashboard, path: '/staff/dashboard' },
           memberRegistrationItem,
           cashPaymentReviewItem,
+          savingsAccountApplicationsItem,
+          fdAccountApplicationsItem,
         ];
       }
       // General Cashier / Teller / Default Staff
@@ -356,6 +391,13 @@ export default function DashboardSidebar({
   };
 
   const currentNavItems = roleNavItems[role] || roleNavItems.member;
+  const staffSchemeItems = [
+    { id: 'schemes', label: 'Schemes', icon: Landmark, path: '/staff/schemes' },
+    { id: 'loan_schemes', label: 'Loan Schemes', icon: Landmark, path: '/staff/loan-schemes' },
+    { id: 'investment_schemes', label: 'Investment Schemes', icon: TrendingUp, path: '/staff/investment-schemes' },
+    { id: 'fd_mis_schemes', label: 'FD / MIS Schemes', icon: Coins, path: '/staff/fd-schemes' },
+    { id: 'savings_schemes', label: 'Savings Schemes', icon: PiggyBank, path: '/staff/savings-schemes' },
+  ];
 
   const branchDisplayName =
     typeof effectiveUser?.branch === 'string'
@@ -396,6 +438,14 @@ export default function DashboardSidebar({
     && !isDistrictAccountant
     && !isBranchManagerStaff
     && currentStaffRoleName.includes('accountant');
+  const normalizedCurrentStaffRoleName = currentStaffRoleName.replace(/[_-]+/g, ' ');
+  const showApprovedMembersSection = role === 'super_admin'
+    || (role === 'staff' && (
+      normalizedCurrentStaffRoleName.includes('district manager')
+      || normalizedCurrentStaffRoleName.includes('state accountant')
+      || normalizedCurrentStaffRoleName.includes('state manager')
+      || normalizedCurrentStaffRoleName.includes('state coordinator')
+    ));
 
   // Member Notification Real-time Counter (for sidebar menu badge)
   const [unreadCount, setUnreadCount] = useState(0);
@@ -687,6 +737,74 @@ export default function DashboardSidebar({
               </button>
             );
           })}
+
+          {role === 'staff' && (
+            <div className="mt-4 border-t border-slate-100 pt-4">
+              <div className="px-3 pb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                {t("sidebar.schemes", "SCHEMES")}
+              </div>
+              {staffSchemeItems.map((item) => {
+                const Icon = item.icon;
+                const isActive = activeTab === item.id || location.pathname === item.path;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      if (location.pathname !== item.path) navigate(item.path);
+                      if (onTabChange) onTabChange(item.id);
+                      if (onClose) onClose();
+                    }}
+                    className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200 cursor-pointer ${
+                      isActive
+                        ? 'bg-gradient-to-r from-[#14b8a6] to-[#2dd4bf] text-white shadow-md shadow-teal-500/20'
+                        : 'text-slate-600 hover:bg-teal-50/70 hover:text-[#0f766e]'
+                    }`}
+                  >
+                    <Icon className={`w-4 h-4 flex-shrink-0 ${isActive ? 'text-white' : 'text-slate-400'}`} />
+                    <span className="min-w-0 flex-1 truncate whitespace-nowrap text-left">
+                      {getTranslatedLabel(item)}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {showApprovedMembersSection && (
+            <div className="mt-4 border-t border-slate-100 pt-4">
+              <div className="px-3 pb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                {t("sidebar.memberApprovals", "MEMBER APPROVALS")}
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const path = role === 'super_admin'
+                    ? '/super-admin/approved-members'
+                    : role === 'branch_manager'
+                      ? '/branch-manager/approved-members'
+                      : '/staff/approved-members';
+                  if (location.pathname !== path) navigate(path);
+                  if (onTabChange) onTabChange('approved_members');
+                  if (onClose) onClose();
+                }}
+                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200 cursor-pointer ${
+                  activeTab === 'approved_members' || location.pathname.endsWith('/approved-members')
+                    ? 'bg-gradient-to-r from-[#14b8a6] to-[#2dd4bf] text-white shadow-md shadow-teal-500/20'
+                    : 'text-slate-600 hover:bg-teal-50/70 hover:text-[#0f766e]'
+                }`}
+              >
+                <UserCheck className={`h-4 w-4 flex-shrink-0 ${
+                  activeTab === 'approved_members' || location.pathname.endsWith('/approved-members')
+                    ? 'text-white'
+                    : 'text-slate-400'
+                }`} />
+                <span className="min-w-0 flex-1 truncate whitespace-nowrap text-left">
+                  {t("sidebar.approvedMembers", "Branch Manager Approved Members")}
+                </span>
+              </button>
+            </div>
+          )}
 
           {role !== 'super_admin' && role !== 'branch_manager' && role !== 'staff' && (
             <>

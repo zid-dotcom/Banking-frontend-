@@ -121,6 +121,11 @@ export function getBranchManagerPendingMemberApprovals() {
   return request('/branch-manager/member-registration/applications/pending-approval');
 }
 
+export function getBranchManagerApprovedMemberApplications({ branchCode } = {}) {
+  const query = branchCode ? `?branch_code=${encodeURIComponent(branchCode)}` : '';
+  return request(`/member-registration/applications/approved${query}`);
+}
+
 export function decideBranchManagerMemberRegistrationApplication(applicationCode, { status, note } = {}) {
   return request(`/branch-manager/member-registration/applications/${encodeURIComponent(applicationCode)}/decision`, {
     method: 'PATCH',
@@ -132,7 +137,8 @@ export function decideBranchManagerMemberRegistrationApplication(applicationCode
 export function resolveMemberRegistrationQrUrl(path) {
   if (!path) return '';
   try {
-    return new URL(path, API_BASE_URL).toString();
+    const url = new URL(path, API_BASE_URL);
+    return url.protocol === 'http:' || url.protocol === 'https:' ? url.toString() : '';
   } catch {
     return '';
   }

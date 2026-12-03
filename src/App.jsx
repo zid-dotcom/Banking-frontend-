@@ -53,6 +53,8 @@ import BranchManagerMembershipSettings from './pages/dashboard/BranchManagerMemb
 
 import SuperAdminDashboard from './pages/dashboard/SuperAdminDashboard';
 import SuperAdminOffices from './pages/dashboard/SuperAdminOffices';
+import SuperAdminAccountProductCodes from './pages/dashboard/SuperAdminAccountProductCodes';
+import SuperAdminShareSettings from './pages/dashboard/SuperAdminShareSettings';
 import SuperAdminRoles from './pages/dashboard/SuperAdminRoles';
 import SuperAdminEmployees from './pages/dashboard/SuperAdminEmployees';
 import SuperAdminUsers from './pages/dashboard/SuperAdminUsers';
@@ -70,6 +72,9 @@ import SuperAdminMemberRegistrationSettings from './pages/dashboard/SuperAdminMe
 import StaffMemberRegistrationApplication from './pages/dashboard/StaffMemberRegistrationApplication';
 import MemberRegistrationPaymentReview from './pages/dashboard/MemberRegistrationPaymentReview';
 import CashPaymentReview from './pages/dashboard/CashPaymentReview';
+import StaffAccountApplicationsPage from './pages/dashboard/StaffAccountApplicationsPage';
+import ApprovedMembersPage from './pages/dashboard/ApprovedMembersPage';
+import StaffSchemeCatalogue from './pages/dashboard/StaffSchemeCatalogue';
 import SuperAdminStaffRoles from './pages/dashboard/SuperAdminStaffRoles';
 import PasswordUpdate from './pages/dashboard/PasswordUpdate';
 import SuperAdminMonthlyTargets from './pages/dashboard/SuperAdminMonthlyTargets';
@@ -204,11 +209,14 @@ function MainApp() {
         {/* Super Admin Core API Routes */}
         <Route path="/super-admin/dashboard" element={<SuperAdminDashboard />} />
         <Route path="/super-admin/offices" element={<SuperAdminOffices />} />
+        <Route path="/super-admin/account-product-codes" element={<SuperAdminAccountProductCodes />} />
+        <Route path="/super-admin/share-settings" element={<SuperAdminShareSettings />} />
         <Route path="/super-admin/cost-centres" element={<CostCentres role="super_admin" />} />
         <Route path="/super-admin/roles" element={<SuperAdminRoles />} />
         <Route path="/super-admin/employees" element={<SuperAdminEmployees />} />
         <Route path="/super-admin/users" element={<SuperAdminUsers />} />
         <Route path="/super-admin/member-registration-settings" element={<SuperAdminMemberRegistrationSettings />} />
+        <Route path="/super-admin/approved-members" element={<ApprovedMembersPage role="super_admin" />} />
 
         {/* Super Admin Legacy Redirects */}
         <Route path="/super-admin/overview" element={<Navigate to="/super-admin/dashboard" replace />} />
@@ -266,6 +274,8 @@ function MainApp() {
         <Route path="/branch-admin/membership-settings" element={<BranchManagerMembershipSettings />} />
         <Route path="/branch-manager/member-registration-review" element={<MemberRegistrationPaymentReview portal="branch_manager" />} />
         <Route path="/branch-admin/member-registration-review" element={<MemberRegistrationPaymentReview portal="branch_manager" />} />
+        <Route path="/branch-manager/approved-members" element={<ApprovedMembersPage role="branch_manager" />} />
+        <Route path="/branch-admin/approved-members" element={<ApprovedMembersPage role="branch_manager" />} />
         <Route path="/branch-manager/member-registration" element={<StaffMemberRegistrationApplication portal="branch_manager" />} />
         <Route path="/branch-admin/member-registration" element={<StaffMemberRegistrationApplication portal="branch_manager" />} />
         <Route path="/branch-manager/nominees" element={<BranchManagerNominees />} />
@@ -349,6 +359,16 @@ function MainApp() {
         <Route path="/staff/member-registration" element={<StaffMemberRegistrationApplication />} />
         <Route path="/staff/member-registration-review" element={<MemberRegistrationPaymentReview />} />
         <Route path="/staff/cash-payment-review" element={<CashPaymentReview />} />
+        <Route path="/staff/account-applications/savings" element={<StaffAccountApplicationsPage reviewer="cashier" accountType="savings" />} />
+        <Route path="/staff/account-applications/fd-mis" element={<StaffAccountApplicationsPage reviewer="cashier" accountType="fd" />} />
+        <Route path="/staff/account-applications/online/savings" element={<StaffAccountApplicationsPage reviewer="accountant" accountType="savings" />} />
+        <Route path="/staff/account-applications/online/fd-mis" element={<StaffAccountApplicationsPage reviewer="accountant" accountType="fd" />} />
+        <Route path="/staff/approved-members" element={<ApprovedMembersPage />} />
+        <Route path="/staff/schemes" element={<StaffSchemeCatalogue key="loan" type="loan" />} />
+        <Route path="/staff/loan-schemes" element={<StaffSchemeCatalogue key="loan" type="loan" />} />
+        <Route path="/staff/investment-schemes" element={<StaffSchemeCatalogue key="investment" type="investment" />} />
+        <Route path="/staff/fd-schemes" element={<StaffSchemeCatalogue key="fd" type="fd" />} />
+        <Route path="/staff/savings-schemes" element={<StaffSchemeCatalogue key="savings" type="savings" />} />
         <Route path="/staff/it-admin/pending-logins" element={<ItAdminPendingLogins />} />
         <Route path="/staff/it-admin/users" element={<ItAdminUsers />} />
         <Route path="/staff/hr/employees" element={<HrHeadEmployees />} />

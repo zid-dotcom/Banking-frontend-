@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertCircle, CheckCircle2, Loader2, RefreshCw } from 'lucide-react';
 import DashboardLayout from '../../components/dashboard/DashboardLayout';
+import ApprovedMembersSection from '../../components/dashboard/ApprovedMembersSection';
 import FeedbackModal from '../../components/dashboard/FeedbackModal';
 import {
   getCashierPendingCashApplications,
@@ -75,6 +76,7 @@ export default function CashPaymentReview() {
   const [busyCode, setBusyCode] = useState('');
   const [decisionModal, setDecisionModal] = useState(null);
   const [feedback, setFeedback] = useState(null);
+  const [reviewTab, setReviewTab] = useState('cash');
   const flattenedApplications = useMemo(
     () => applications.map((application) => flattenApplication(application)),
     [applications],
@@ -208,21 +210,54 @@ export default function CashPaymentReview() {
         <section className="flex flex-col gap-4 rounded-3xl border border-teal-200/70 bg-gradient-to-r from-[#e3faf5] to-[#d4f6ef] p-6 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p className="text-xs font-bold uppercase tracking-wide text-teal-800">{portalLabel}</p>
-            <h1 className="mt-1 text-2xl font-black text-slate-900">Cash Payment Review</h1>
+            <h1 className="mt-1 text-2xl font-black text-slate-900">Cash Payment Pending Review</h1>
             <p className="mt-2 text-sm text-slate-600">
               Confirm cash received from the applicant or report a missing payment.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => loadApplications()}
-            disabled={loading}
-            className="inline-flex items-center justify-center gap-2 rounded-xl border border-teal-200 bg-white px-4 py-2.5 text-sm font-bold text-teal-900 disabled:opacity-50"
-          >
-            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> Refresh
-          </button>
+          {reviewTab === 'cash' && (
+            <button
+              type="button"
+              onClick={() => loadApplications()}
+              disabled={loading}
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-teal-200 bg-white px-4 py-2.5 text-sm font-bold text-teal-900 disabled:opacity-50"
+            >
+              <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> Refresh
+            </button>
+          )}
         </section>
 
+        <div className="flex flex-wrap gap-2 rounded-2xl border border-slate-200 bg-white p-2" role="tablist" aria-label="Cashier member registration">
+          {[
+            { id: 'cash', label: 'Cash Payment Pending Review', count: applications.length },
+            { id: 'approved', label: 'Branch Manager Approved Members' },
+          ].map((tab) => {
+            const isSelected = reviewTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={isSelected}
+                onClick={() => setReviewTab(tab.id)}
+                className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition-colors ${
+                  isSelected ? 'bg-teal-600 text-white' : 'text-slate-600 hover:bg-teal-50 hover:text-teal-800'
+                }`}
+              >
+                {tab.label}
+                {tab.count !== undefined && (
+                  <span className={`rounded-full px-2 py-0.5 text-xs ${
+                    isSelected ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
+                  }`}>
+                    {tab.count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        {reviewTab === 'approved' ? <ApprovedMembersSection /> : (
         <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
           {!isCashier ? (
             <div className="p-12 text-center text-sm text-slate-500">
@@ -326,6 +361,7 @@ export default function CashPaymentReview() {
             </div>
           )}
         </section>
+        )}
       </div>
       {decisionModal && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/50 p-4">

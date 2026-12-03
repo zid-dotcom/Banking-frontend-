@@ -677,6 +677,7 @@ export default function SuperAdminOffices() {
               <thead className="bg-slate-50/80 text-[11px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-100">
                 <tr>
                   <th className="py-4 px-5">Code</th>
+                  <th className="py-4 px-5">Account Number Code</th>
                   <th className="py-4 px-5">Office Name</th>
                   {visibleLocationColumns.map(({ key, label }) => (
                     <th key={key} className="py-4 px-5">{label}</th>
@@ -692,14 +693,14 @@ export default function SuperAdminOffices() {
               <tbody className="divide-y divide-slate-100 text-xs sm:text-sm text-slate-700">
                 {isLoading ? (
                   <tr>
-                    <td colSpan={8 + visibleLocationColumns.length} className="py-12 text-center text-slate-400 font-medium">
+                    <td colSpan={9 + visibleLocationColumns.length} className="py-12 text-center text-slate-400 font-medium">
                       <RefreshCw className="w-6 h-6 animate-spin mx-auto text-[#00b4a7] mb-2" />
                       Loading offices from central database...
                     </td>
                   </tr>
                 ) : filteredOffices.length === 0 ? (
                   <tr>
-                    <td colSpan={8 + visibleLocationColumns.length} className="py-12 text-center text-slate-400 font-medium">
+                    <td colSpan={9 + visibleLocationColumns.length} className="py-12 text-center text-slate-400 font-medium">
                       No matching offices found.
                     </td>
                   </tr>
@@ -711,6 +712,9 @@ export default function SuperAdminOffices() {
                     <tr key={office.id || office.code} className="hover:bg-slate-50/70 transition-colors">
                       <td className="py-4 px-5 font-mono font-bold text-slate-900">
                         {office.code}
+                      </td>
+                      <td className="py-4 px-5 font-mono text-slate-700">
+                        {office.account_number_code || '—'}
                       </td>
                       <td className="py-4 px-5 font-semibold text-slate-900">
                         {office.name}
