@@ -406,7 +406,6 @@ export default function BranchManagerFdMisSchemes() {
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-sm">
                   {paginatedSchemes.map((scheme) => {
-  const { t } = useTranslation();
                     const isActive = scheme.is_active !== false;
 
                     return (

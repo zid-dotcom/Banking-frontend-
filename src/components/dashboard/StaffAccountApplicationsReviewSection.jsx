@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { AlertCircle, Loader2, RefreshCw } from 'lucide-react';
 import { resolveMemberRegistrationQrUrl } from '../../services/memberRegistrationApiService';
 import { getPendingStaffAccountApplications } from '../../services/staffAccountApplicationApiService';
@@ -31,17 +31,39 @@ function formatDate(value) {
   return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString();
 }
 
-function formatPaymentMethod(value) {
-  if (value === 'cash') return 'Cash Payment';
-  if (value === 'online') return 'Online Payment';
-  return value || '—';
-}
-
 function formatStatus(value) {
   if (!value) return 'Pending';
   return String(value)
     .replace(/[_-]+/g, ' ')
     .replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+function flattenApplication(application, parentKey = '', result = {}) {
+  Object.entries(application || {}).forEach(([key, value]) => {
+    const columnKey = parentKey ? `${parentKey}.${key}` : key;
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+      flattenApplication(value, columnKey, result);
+    } else {
+      result[columnKey] = value;
+    }
+  });
+  return result;
+}
+
+function formatCellValue(value, key) {
+  if (value === null || value === undefined || value === '') return '—';
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  if (Array.isArray(value)) return value.join(', ');
+  if (key.endsWith('_at') || key.endsWith('_on')) return formatDate(value);
+  if (/amount|fee|balance/i.test(key)) return formatCurrency(value);
+  if (/status/i.test(key)) return formatStatus(value);
+  if (typeof value === 'object') return JSON.stringify(value);
+  return String(value);
+}
+
+function hasValue(value) {
+  if (Array.isArray(value)) return value.length > 0;
+  return value !== null && value !== undefined && (typeof value !== 'string' || value.trim() !== '');
 }
 
 export default function StaffAccountApplicationsReviewSection({ reviewer, accountType }) {
@@ -52,7 +74,16 @@ export default function StaffAccountApplicationsReviewSection({ reviewer, accoun
   const requestKey = `${reviewer}:${accountType}`;
   const loading = loadedKey !== requestKey;
   const error = errorState.key === requestKey ? errorState.message : '';
-  const showPaymentEvidence = reviewer !== 'cashier';
+  const flattenedApplications = useMemo(
+    () => applications.map((application) => flattenApplication(application)),
+    [applications],
+  );
+  const columns = useMemo(() => {
+    const keys = new Set(flattenedApplications.flatMap((application) => Object.keys(application)));
+    return [...keys].filter((column) => flattenedApplications.some(
+      (application) => hasValue(application[column]),
+    ));
+  }, [flattenedApplications]);
 
   useEffect(() => {
     let active = true;
@@ -111,7 +142,7 @@ export default function StaffAccountApplicationsReviewSection({ reviewer, accoun
         </div>
       )}
 
-      <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
+      <div className="overflow-x-auto rounded-3xl border border-slate-200 bg-white shadow-sm">
         {loading ? (
           <div className="flex items-center justify-center gap-2 p-12 text-sm text-slate-500">
             <Loader2 className="h-5 w-5 animate-spin text-teal-700" /> Loading account applications...
@@ -123,88 +154,42 @@ export default function StaffAccountApplicationsReviewSection({ reviewer, accoun
             There are no pending {accountType === 'fd' ? 'FD / MIS' : 'savings'} account applications.
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-max min-w-full border-separate border-spacing-0 text-left text-sm">
+            <table className="w-full min-w-max border-separate border-spacing-0 text-left text-sm">
               <thead className="bg-slate-100 text-xs font-bold uppercase tracking-wide text-slate-600">
                 <tr>
-                  <th className="whitespace-nowrap border-b border-r border-slate-200 px-4 py-3">Application</th>
-                  <th className="whitespace-nowrap border-b border-r border-slate-200 px-4 py-3">Member Code</th>
-                  <th className="whitespace-nowrap border-b border-r border-slate-200 px-4 py-3">Member Name</th>
-                  <th className="whitespace-nowrap border-b border-r border-slate-200 px-4 py-3">Scheme</th>
-                  <th className="whitespace-nowrap border-b border-r border-slate-200 px-4 py-3">Deposit Amount</th>
-                  <th className="whitespace-nowrap border-b border-r border-slate-200 px-4 py-3">Payment Method</th>
-                  {showPaymentEvidence && (
-                    <>
-                      <th className="whitespace-nowrap border-b border-r border-slate-200 px-4 py-3">Transaction ID</th>
-                      <th className="whitespace-nowrap border-b border-r border-slate-200 px-4 py-3">Receipt</th>
-                    </>
-                  )}
-                  <th className="whitespace-nowrap border-b border-r border-slate-200 px-4 py-3">Nominee</th>
-                  <th className="whitespace-nowrap border-b border-r border-slate-200 px-4 py-3">Submitted</th>
-                  <th className="whitespace-nowrap border-b border-slate-200 px-4 py-3">Status</th>
+                  {columns.map((column) => (
+                    <th key={column} className="whitespace-nowrap border-b border-r border-slate-200 px-4 py-3">
+                      {column.replace(/\./g, ' / ').replace(/[_-]+/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase())}
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
                 {applications.map((application, index) => {
                   const key = application.application_code || `${application.member_code || 'application'}-${index}`;
-                  const receiptUrl = resolveMemberRegistrationQrUrl(application.payment_screenshot_url);
                   return (
                     <tr key={key} className={index % 2 === 0 ? 'bg-white' : 'bg-slate-50/70'}>
-                      <td className="whitespace-nowrap border-b border-r border-slate-200 px-4 py-3 font-mono font-bold text-teal-800">
-                        {application.application_code || '—'}
-                      </td>
-                      <td className="whitespace-nowrap border-b border-r border-slate-200 px-4 py-3 text-slate-700">
-                        {application.member_code || '—'}
-                      </td>
-                      <td className="whitespace-nowrap border-b border-r border-slate-200 px-4 py-3 text-slate-700">
-                        {application.member_name || '—'}
-                      </td>
-                      <td className="border-b border-r border-slate-200 px-4 py-3 text-slate-700">
-                        <div className="whitespace-nowrap font-semibold">{application.scheme_name || '—'}</div>
-                        {application.scheme_code && (
-                          <div className="mt-0.5 font-mono text-xs text-slate-500">{application.scheme_code}</div>
-                        )}
-                      </td>
-                      <td className="whitespace-nowrap border-b border-r border-slate-200 px-4 py-3 font-semibold text-slate-800">
-                        {formatCurrency(application.deposit_amount)}
-                      </td>
-                      <td className="whitespace-nowrap border-b border-r border-slate-200 px-4 py-3 text-slate-700">
-                        {formatPaymentMethod(application.payment_method)}
-                      </td>
-                      {showPaymentEvidence && (
-                        <>
-                          <td className="whitespace-nowrap border-b border-r border-slate-200 px-4 py-3 font-mono text-xs text-slate-700">
-                            {application.payment_transaction_id || '—'}
-                          </td>
-                          <td className="whitespace-nowrap border-b border-r border-slate-200 px-4 py-3">
-                            {receiptUrl ? (
-                              <a href={receiptUrl} target="_blank" rel="noreferrer" className="font-semibold text-teal-700 underline">
+                      {columns.map((column) => {
+                        const value = flattenedApplications[index][column];
+                        const url = typeof value === 'string'
+                          && (column.endsWith('_url') || /^https?:\/\//i.test(value))
+                          ? resolveMemberRegistrationQrUrl(value)
+                          : '';
+                        return (
+                          <td key={column} className="max-w-72 border-b border-r border-slate-200 px-4 py-3 text-slate-700">
+                            {url ? (
+                              <a href={url} target="_blank" rel="noreferrer" className="font-semibold text-teal-700 underline">
                                 View receipt
                               </a>
-                            ) : application.payment_screenshot_attached ? 'Attached' : '—'}
+                            ) : formatCellValue(value, column)}
                           </td>
-                        </>
-                      )}
-                      <td className="border-b border-r border-slate-200 px-4 py-3 text-slate-700">
-                        <div>{application.nominee_name || '—'}</div>
-                        {application.nominee_relationship && (
-                          <div className="mt-0.5 text-xs text-slate-500">{application.nominee_relationship}</div>
-                        )}
-                      </td>
-                      <td className="whitespace-nowrap border-b border-r border-slate-200 px-4 py-3 text-slate-700">
-                        {formatDate(application.created_at)}
-                      </td>
-                      <td className="whitespace-nowrap border-b border-slate-200 px-4 py-3">
-                        <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-800">
-                          {formatStatus(application.application_status)}
-                        </span>
-                      </td>
+                        );
+                      })}
                     </tr>
                   );
                 })}
               </tbody>
             </table>
-          </div>
         )}
       </div>
     </section>

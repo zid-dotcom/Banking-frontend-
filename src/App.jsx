@@ -26,6 +26,7 @@ import MemberNominee from './pages/dashboard/MemberNominee';
 import MemberProfile from './pages/dashboard/MemberProfile';
 import MemberSecurityEvents from './pages/dashboard/MemberSecurityEvents';
 import StaffDashboard from './pages/dashboard/StaffDashboard';
+import StaffMyApplications from './pages/dashboard/StaffMyApplications';
 import StaffCashReconciliation from './pages/dashboard/StaffCashReconciliation';
 import StaffCashOperations from './pages/dashboard/StaffCashOperations';
 import StaffServiceRequests from './pages/dashboard/StaffServiceRequests';
@@ -36,13 +37,9 @@ import AccountantProductAccounts from './pages/dashboard/AccountantProductAccoun
 
 import BranchManagerMembers from './pages/dashboard/BranchManagerMembers';
 import BranchManagerStaff from './pages/dashboard/BranchManagerStaff';
-import BranchManagerLoanSchemes from './pages/dashboard/BranchManagerLoanSchemes';
-import BranchManagerSavingsSchemes from './pages/dashboard/BranchManagerSavingsSchemes';
-import BranchManagerInvestmentSchemes from './pages/dashboard/BranchManagerInvestmentSchemes';
 import BranchManagerMonthlyTargets from './pages/dashboard/BranchManagerMonthlyTargets';
 import BranchManagerCashTransactions from './pages/dashboard/BranchManagerCashTransactions';
 import BranchManagerCashReconciliation from './pages/dashboard/BranchManagerCashReconciliation';
-import BranchManagerFdMisSchemes from './pages/dashboard/BranchManagerFdMisSchemes';
 import BranchManagerNominees from './pages/dashboard/BranchManagerNominees';
 import BranchManagerAnnouncements from './pages/dashboard/BranchManagerAnnouncements';
 import BranchManagerServiceRequests from './pages/dashboard/BranchManagerServiceRequests';
@@ -73,6 +70,7 @@ import StaffMemberRegistrationApplication from './pages/dashboard/StaffMemberReg
 import MemberRegistrationPaymentReview from './pages/dashboard/MemberRegistrationPaymentReview';
 import CashPaymentReview from './pages/dashboard/CashPaymentReview';
 import StaffAccountApplicationsPage from './pages/dashboard/StaffAccountApplicationsPage';
+import StaffWorkflowHistoryPage from './pages/dashboard/StaffWorkflowHistoryPage';
 import ApprovedMembersPage from './pages/dashboard/ApprovedMembersPage';
 import StaffSchemeCatalogue from './pages/dashboard/StaffSchemeCatalogue';
 import SuperAdminStaffRoles from './pages/dashboard/SuperAdminStaffRoles';
@@ -274,6 +272,10 @@ function MainApp() {
         <Route path="/branch-admin/membership-settings" element={<BranchManagerMembershipSettings />} />
         <Route path="/branch-manager/member-registration-review" element={<MemberRegistrationPaymentReview portal="branch_manager" />} />
         <Route path="/branch-admin/member-registration-review" element={<MemberRegistrationPaymentReview portal="branch_manager" />} />
+        <Route path="/branch-manager/savings-account-applications" element={<StaffAccountApplicationsPage reviewer="branch_manager" accountType="savings" portal="branch_manager" />} />
+        <Route path="/branch-admin/savings-account-applications" element={<StaffAccountApplicationsPage reviewer="branch_manager" accountType="savings" portal="branch_manager" />} />
+        <Route path="/branch-manager/workflow-history" element={<StaffWorkflowHistoryPage portal="branch_manager" />} />
+        <Route path="/branch-admin/workflow-history" element={<StaffWorkflowHistoryPage portal="branch_manager" />} />
         <Route path="/branch-manager/approved-members" element={<ApprovedMembersPage role="branch_manager" />} />
         <Route path="/branch-admin/approved-members" element={<ApprovedMembersPage role="branch_manager" />} />
         <Route path="/branch-manager/member-registration" element={<StaffMemberRegistrationApplication portal="branch_manager" />} />
@@ -284,12 +286,14 @@ function MainApp() {
         <Route path="/branch-admin/nominee" element={<BranchManagerNominees />} />
         <Route path="/branch-manager/staff" element={<BranchManagerStaff />} />
         <Route path="/branch-admin/staff" element={<BranchManagerStaff />} />
-        <Route path="/branch-manager/savings-schemes" element={<BranchManagerSavingsSchemes />} />
-        <Route path="/branch-admin/savings-schemes" element={<BranchManagerSavingsSchemes />} />
-        <Route path="/branch-manager/investment-schemes" element={<BranchManagerInvestmentSchemes />} />
-        <Route path="/branch-admin/investment-schemes" element={<BranchManagerInvestmentSchemes />} />
-        <Route path="/branch-manager/investments" element={<BranchManagerInvestmentSchemes />} />
-        <Route path="/branch-admin/investments" element={<BranchManagerInvestmentSchemes />} />
+        <Route path="/branch-manager/schemes" element={<StaffSchemeCatalogue key="branch-manager-loan" type="loan" portal="branch_manager" />} />
+        <Route path="/branch-admin/schemes" element={<StaffSchemeCatalogue key="branch-manager-loan" type="loan" portal="branch_manager" />} />
+        <Route path="/branch-manager/savings-schemes" element={<StaffSchemeCatalogue key="branch-manager-savings" type="savings" portal="branch_manager" />} />
+        <Route path="/branch-admin/savings-schemes" element={<StaffSchemeCatalogue key="branch-manager-savings" type="savings" portal="branch_manager" />} />
+        <Route path="/branch-manager/investment-schemes" element={<StaffSchemeCatalogue key="branch-manager-investment" type="investment" portal="branch_manager" />} />
+        <Route path="/branch-admin/investment-schemes" element={<StaffSchemeCatalogue key="branch-manager-investment" type="investment" portal="branch_manager" />} />
+        <Route path="/branch-manager/investments" element={<StaffSchemeCatalogue key="branch-manager-investment" type="investment" portal="branch_manager" />} />
+        <Route path="/branch-admin/investments" element={<StaffSchemeCatalogue key="branch-manager-investment" type="investment" portal="branch_manager" />} />
         <Route path="/branch-manager/monthly-targets" element={<BranchManagerMonthlyTargets />} />
         <Route path="/branch-admin/monthly-targets" element={<BranchManagerMonthlyTargets />} />
         <Route path="/branch-manager/monthly-target" element={<BranchManagerMonthlyTargets />} />
@@ -304,10 +308,10 @@ function MainApp() {
         <Route path="/branch-admin/cash-reconciliation" element={<BranchManagerCashReconciliation />} />
         <Route path="/branch-manager/cash-reconciliations" element={<BranchManagerCashReconciliation />} />
         <Route path="/branch-admin/cash-reconciliations" element={<BranchManagerCashReconciliation />} />
-        <Route path="/branch-manager/fd-mis-schemes" element={<BranchManagerFdMisSchemes />} />
-        <Route path="/branch-admin/fd-mis-schemes" element={<BranchManagerFdMisSchemes />} />
-        <Route path="/branch-manager/loan-schemes" element={<BranchManagerLoanSchemes />} />
-        <Route path="/branch-admin/loan-schemes" element={<BranchManagerLoanSchemes />} />
+        <Route path="/branch-manager/fd-mis-schemes" element={<StaffSchemeCatalogue key="branch-manager-fd" type="fd" portal="branch_manager" />} />
+        <Route path="/branch-admin/fd-mis-schemes" element={<StaffSchemeCatalogue key="branch-manager-fd" type="fd" portal="branch_manager" />} />
+        <Route path="/branch-manager/loan-schemes" element={<StaffSchemeCatalogue key="branch-manager-loan" type="loan" portal="branch_manager" />} />
+        <Route path="/branch-admin/loan-schemes" element={<StaffSchemeCatalogue key="branch-manager-loan" type="loan" portal="branch_manager" />} />
         <Route path="/branch-manager/announcements" element={<BranchManagerAnnouncements />} />
         <Route path="/branch-admin/announcements" element={<BranchManagerAnnouncements />} />
         <Route path="/branch-manager/service-requests" element={<BranchManagerServiceRequests />} />
@@ -328,6 +332,8 @@ function MainApp() {
         <Route path="/branch-admin/password-update" element={<PasswordUpdate />} />
         <Route path="/branch-manager/change-password" element={<PasswordUpdate />} />
         <Route path="/branch-admin/change-password" element={<PasswordUpdate />} />
+        <Route path="/branch-manager/my-applications/member-registrations" element={<StaffMyApplications applicationType="member" portal="branch_manager" />} />
+        <Route path="/branch-manager/my-applications/savings" element={<StaffMyApplications applicationType="savings" portal="branch_manager" />} />
         <Route path="/branch-manager/*" element={<Navigate to="/branch-manager/dashboard" replace />} />
 
         {/* Member Page Routes */}
@@ -356,6 +362,8 @@ function MainApp() {
 
         {/* Staff Dashboard Routes */}
         <Route path="/staff/dashboard" element={<StaffDashboard />} />
+        <Route path="/staff/my-applications/member-registrations" element={<StaffMyApplications applicationType="member" />} />
+        <Route path="/staff/my-applications/savings" element={<StaffMyApplications applicationType="savings" />} />
         <Route path="/staff/member-registration" element={<StaffMemberRegistrationApplication />} />
         <Route path="/staff/member-registration-review" element={<MemberRegistrationPaymentReview />} />
         <Route path="/staff/cash-payment-review" element={<CashPaymentReview />} />
@@ -363,6 +371,9 @@ function MainApp() {
         <Route path="/staff/account-applications/fd-mis" element={<StaffAccountApplicationsPage reviewer="cashier" accountType="fd" />} />
         <Route path="/staff/account-applications/online/savings" element={<StaffAccountApplicationsPage reviewer="accountant" accountType="savings" />} />
         <Route path="/staff/account-applications/online/fd-mis" element={<StaffAccountApplicationsPage reviewer="accountant" accountType="fd" />} />
+        <Route path="/staff/account-applications/district/savings" element={<StaffAccountApplicationsPage reviewer="district_accountant" accountType="savings" />} />
+        <Route path="/staff/account-applications/manager/savings" element={<StaffAccountApplicationsPage reviewer="branch_manager" accountType="savings" />} />
+        <Route path="/staff/workflow-history" element={<StaffWorkflowHistoryPage />} />
         <Route path="/staff/approved-members" element={<ApprovedMembersPage />} />
         <Route path="/staff/schemes" element={<StaffSchemeCatalogue key="loan" type="loan" />} />
         <Route path="/staff/loan-schemes" element={<StaffSchemeCatalogue key="loan" type="loan" />} />

@@ -426,7 +426,6 @@ export default function BranchManagerLoanSchemes() {
                   </tr>
                 ) : (
                   paginatedSchemes.map((scheme) => {
-  const { t } = useTranslation();
                     const schemeId = scheme.id || scheme.scheme_id;
                     const isActive = scheme.is_active !== false;
 

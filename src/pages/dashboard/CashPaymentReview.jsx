@@ -1,13 +1,24 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertCircle, CheckCircle2, Loader2, RefreshCw } from 'lucide-react';
+import { Eye, Loader2, RefreshCw, X } from 'lucide-react';
 import DashboardLayout from '../../components/dashboard/DashboardLayout';
 import ApprovedMembersSection from '../../components/dashboard/ApprovedMembersSection';
 import FeedbackModal from '../../components/dashboard/FeedbackModal';
+import WorkflowAuditTimeline from '../../components/dashboard/WorkflowAuditTimeline';
 import {
   getCashierPendingCashApplications,
   resolveMemberRegistrationQrUrl,
   updateCashierCashReceipt,
 } from '../../services/memberRegistrationApiService';
+
+const CASH_REVIEW_COLUMNS = [
+  ['application_code', 'Application Code'],
+  ['full_name', 'Full Name'],
+  ['phone', 'Phone Number'],
+  ['membership_fee', 'Membership Fee'],
+  ['total_due', 'Total Due'],
+  ['payment_status', 'Payment Status'],
+  ['registered_by', 'Registered By'],
+];
 
 function getApplicationCode(application) {
   return application.application_code || application.applicationCode || application.code;
@@ -36,6 +47,17 @@ function flattenApplication(application, parentKey = '', result = {}) {
   return result;
 }
 
+function flattenApplicationDetails(application) {
+  const flattened = flattenApplication(application);
+  if (Object.prototype.hasOwnProperty.call(application || {}, 'workflow_audit')) {
+    Object.keys(flattened)
+      .filter((key) => key.startsWith('workflow_audit.'))
+      .forEach((key) => delete flattened[key]);
+    flattened.workflow_audit = application.workflow_audit;
+  }
+  return flattened;
+}
+
 function formatColumnLabel(key) {
   return key
     .replace(/\./g, ' / ')
@@ -52,6 +74,114 @@ function formatCellValue(value, key) {
     if (!Number.isNaN(date.getTime())) return date.toLocaleString();
   }
   return String(value);
+}
+
+function formatCashPaymentStatus(value) {
+  const status = formatCellValue(value, 'payment_status');
+  if (status === '—') return status;
+  return status
+    .replace(/[_-]+/g, ' ')
+    .replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+function getColumnValue(application, column) {
+  if (column === 'created_at') {
+    return application.created_at
+      ?? application.createdAt
+      ?? application.created_on
+      ?? application.submitted_at;
+  }
+  if (column === 'application_code') return getApplicationCode(application);
+  if (column === 'full_name') return application.full_name || application.member_name || application.name;
+  return application[column];
+}
+
+function getCashReviewColumnValue(application, column) {
+  if (column === 'application_code') return getApplicationCode(application);
+  if (column === 'full_name') return getColumnValue(application, 'full_name');
+  if (column === 'phone') {
+    return application.phone
+      ?? application.phone_number
+      ?? application.mobile
+      ?? application.contact_number;
+  }
+  if (column === 'membership_fee') {
+    return application.membership_fee
+      ?? application.registration_fee
+      ?? application.fee_amount
+      ?? application.fee;
+  }
+  if (column === 'total_due') {
+    return application.total_due
+      ?? application.amount_due
+      ?? application.due_amount
+      ?? application.total_amount
+      ?? application.membership_fee;
+  }
+  if (column === 'payment_status') {
+    return application.cash_receipt_status
+      ?? application['cash_receipt.status']
+      ?? application.payment_status
+      ?? application.status;
+  }
+  if (column === 'registered_by') {
+    return application['registered_by.full_name']
+      ?? application['registered_by.name']
+      ?? application['registered_by.staff_name']
+      ?? application.registered_by
+      ?? application.referral_person_name
+      ?? application['created_by.name']
+      ?? application.created_by;
+  }
+  return undefined;
+}
+
+function getCashReviewDisplayValue(application, column) {
+  const value = getCashReviewColumnValue(application, column);
+  return column === 'payment_status'
+    ? formatCashPaymentStatus(value)
+    : formatCellValue(value, column);
+}
+
+function getApplicationDetailSection(key) {
+  const normalizedKey = key.toLowerCase();
+  if (/workflow|audit|history|submitted_by|reviewed_by|approved_by|rejected_by|forwarded|created_by|updated_by/.test(normalizedKey)) {
+    return 'Workflow Audit Information';
+  }
+  if (/payment|fee|amount|due|transaction|receipt|cash|credited/.test(normalizedKey)) {
+    return 'Payment Information';
+  }
+  if (/full_name|member_name|phone|mobile|email|address|date_of_birth|aadhaar|aadhar|pan|nominee/.test(normalizedKey)) {
+    return 'Applicant Information';
+  }
+  return 'Application Details';
+}
+
+function hasApplicationDetailValue(value) {
+  if (value === null || value === undefined) return false;
+  if (typeof value === 'string') return value.trim() !== '';
+  if (Array.isArray(value)) return value.some(hasApplicationDetailValue);
+  if (typeof value === 'object') return Object.values(value).some(hasApplicationDetailValue);
+  return true;
+}
+
+const APPLICATION_DETAIL_SECTION_ORDER = [
+  'Applicant Information',
+  'Application Details',
+  'Payment Information',
+  'Workflow Audit Information',
+];
+
+function formatDetailValue(value, key) {
+  if (value === null || value === undefined || value === '') return '—';
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  if (Array.isArray(value)) {
+    return value.some((item) => item && typeof item === 'object')
+      ? JSON.stringify(value, null, 2)
+      : value.join(', ');
+  }
+  if (typeof value === 'object') return JSON.stringify(value, null, 2);
+  return formatCellValue(value, key);
 }
 
 export default function CashPaymentReview() {
@@ -75,35 +205,27 @@ export default function CashPaymentReview() {
   const [loading, setLoading] = useState(isCashier);
   const [busyCode, setBusyCode] = useState('');
   const [decisionModal, setDecisionModal] = useState(null);
+  const [detailsApplication, setDetailsApplication] = useState(null);
   const [feedback, setFeedback] = useState(null);
   const [reviewTab, setReviewTab] = useState('cash');
   const flattenedApplications = useMemo(
     () => applications.map((application) => flattenApplication(application)),
     [applications],
   );
-  const applicationColumns = useMemo(() => {
-    const keys = new Set(flattenedApplications.flatMap((application) => Object.keys(application)));
-    keys.add('created_at');
-    const preferredOrder = [
-      'application_code',
-      'full_name',
-      'phone',
-      'payment_method',
-      'membership_fee',
-      'payment_status',
-      'payment_transaction_id',
-      'created_at',
-    ];
-    return [...keys].sort((first, second) => {
-      const firstIndex = preferredOrder.indexOf(first);
-      const secondIndex = preferredOrder.indexOf(second);
-      if (firstIndex !== -1 || secondIndex !== -1) {
-        return (firstIndex === -1 ? Number.MAX_SAFE_INTEGER : firstIndex)
-          - (secondIndex === -1 ? Number.MAX_SAFE_INTEGER : secondIndex);
-      }
-      return first.localeCompare(second);
+  const applicationDetailSections = useMemo(() => {
+    if (!detailsApplication) return [];
+    const flattened = flattenApplicationDetails(detailsApplication);
+    const sections = new Map();
+    Object.entries(flattened).forEach(([key, value]) => {
+      if (!hasApplicationDetailValue(value)) return;
+      const section = getApplicationDetailSection(key);
+      if (!sections.has(section)) sections.set(section, []);
+      sections.get(section).push({ key, value });
     });
-  }, [flattenedApplications]);
+    return APPLICATION_DETAIL_SECTION_ORDER
+      .filter((section) => sections.has(section))
+      .map((section) => [section, sections.get(section)]);
+  }, [detailsApplication]);
 
   const loadApplications = useCallback(async (showLoading = true) => {
     if (!isCashier) {
@@ -257,7 +379,7 @@ export default function CashPaymentReview() {
           })}
         </div>
 
-        {reviewTab === 'approved' ? <ApprovedMembersSection /> : (
+        {reviewTab === 'approved' ? <ApprovedMembersSection cashierView /> : (
         <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
           {!isCashier ? (
             <div className="p-12 text-center text-sm text-slate-500">
@@ -270,99 +392,240 @@ export default function CashPaymentReview() {
           ) : applications.length === 0 ? (
             <div className="p-12 text-center text-sm text-slate-500">There are no cash applications waiting for review.</div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-max min-w-full border-separate border-spacing-0 text-left text-sm">
-                <thead className="bg-slate-100 text-xs font-bold uppercase tracking-wide text-slate-600">
-                  <tr>
-                    {applicationColumns.map((column) => (
-                      <th
-                        key={column}
-                        className={`whitespace-nowrap border-b border-r border-slate-200 px-4 py-3 ${
-                          column === 'application_code' ? 'min-w-[320px]' : 'min-w-[140px]'
-                        }`}
-                      >
-                        {formatColumnLabel(column)}
-                      </th>
-                    ))}
-                    <th className="sticky right-0 z-20 min-w-[220px] whitespace-nowrap border-b border-slate-200 bg-slate-100 px-4 py-3 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {applications.map((application, index) => {
-                    const code = getApplicationCode(application) || `application-${index}`;
-                    const flatApplication = flattenedApplications[index];
-                    return (
-                      <tr key={code} className={index % 2 === 0 ? 'bg-white' : 'bg-slate-50/70'}>
-                        {applicationColumns.map((column) => {
-                          const value = column === 'created_at'
-                            ? flatApplication.created_at
-                              ?? flatApplication.createdAt
-                              ?? flatApplication.created_on
-                              ?? flatApplication.submitted_at
-                            : flatApplication[column];
-                          const cellValue = formatCellValue(value, column);
-                          const isUrl = typeof value === 'string'
-                            && (column.endsWith('_url') || /^https?:\/\//i.test(value));
+            <div className="w-full">
+              <div className="divide-y divide-slate-100 p-3 2xl:hidden">
+                {applications.map((application, index) => {
+                  const code = getApplicationCode(application) || `application-${index}`;
+                  const flatApplication = flattenedApplications[index];
+                  return (
+                    <article key={code} className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                      <div className="min-w-0">
+                        <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Application Code</p>
+                        <p className="mt-1 whitespace-nowrap font-mono text-xs font-bold text-teal-800">
+                          {getApplicationCode(application) || '—'}
+                        </p>
+                      </div>
+                      <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
+                        {CASH_REVIEW_COLUMNS.filter(([column]) => column !== 'application_code').map(([column, label]) => {
+                          const displayValue = getCashReviewDisplayValue(flatApplication, column);
                           return (
-                            <td
-                              key={column}
-                              className={`border-b border-r border-slate-200 px-4 py-2 text-slate-700 ${
-                                column === 'application_code'
-                                  ? 'whitespace-nowrap font-mono font-bold text-teal-800'
-                                  : 'max-w-64'
-                              }`}
-                            >
-                              <div
-                                className={`truncate ${column === 'application_code' ? 'max-w-[320px]' : 'max-w-64'}`}
-                                title={cellValue}
-                              >
-                                {isUrl ? (
-                                  <a
-                                    href={resolveMemberRegistrationQrUrl(value)}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="font-semibold text-teal-700 underline"
-                                  >
-                                    {cellValue}
-                                  </a>
-                                ) : cellValue}
-                              </div>
-                            </td>
+                            <div key={column} className="min-w-0">
+                              <dt className="text-[10px] font-bold uppercase tracking-wide text-slate-500">{label}</dt>
+                              <dd className={`mt-1 break-words text-sm text-slate-800 ${
+                                column === 'payment_status' ? 'font-semibold' : ''
+                              }`}>
+                                {column === 'payment_status' ? (
+                                  <span className="inline-flex max-w-full rounded-lg bg-slate-100 px-2 py-1 text-xs font-bold leading-tight text-slate-700">
+                                    {displayValue}
+                                  </span>
+                                ) : displayValue}
+                              </dd>
+                            </div>
                           );
                         })}
-                        <td
-                          className="sticky right-0 z-30 isolate min-w-[220px] border-b border-l border-slate-200 bg-white px-4 py-2"
-                          style={{ backgroundColor: '#fff' }}
+                      </dl>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setDetailsApplication(application)}
+                          className="col-span-2 inline-flex w-full items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50"
                         >
-                          <div className="flex min-w-48 flex-wrap justify-end gap-2">
-                            <button
-                              type="button"
-                              disabled={busyCode === code}
-                              onClick={() => setDecisionModal({ application, status: positiveStatus, note: '' })}
-                              className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50"
-                            >
-                              <CheckCircle2 className="h-4 w-4" /> Received
-                            </button>
-                            <button
-                              type="button"
-                              disabled={busyCode === code}
-                              onClick={() => setDecisionModal({ application, status: negativeStatus, note: '' })}
-                              className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-800 disabled:opacity-50"
-                            >
-                              <AlertCircle className="h-4 w-4" /> Not received
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+                          <Eye className="h-4 w-4" /> View Details
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busyCode === code}
+                          onClick={() => setDecisionModal({ application, status: positiveStatus, note: '' })}
+                          className="w-full rounded-lg bg-emerald-600 px-3 py-2.5 text-sm font-bold text-white disabled:opacity-50"
+                        >
+                          Received
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busyCode === code}
+                          onClick={() => setDecisionModal({ application, status: negativeStatus, note: '' })}
+                          className="w-full rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-sm font-bold text-rose-800 disabled:opacity-50"
+                        >
+                          Not received
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+
+              <div className="hidden 2xl:block">
+                <table className="w-full table-fixed border-separate border-spacing-0 text-left text-xs sm:text-sm">
+                  <colgroup>
+                    <col style={{ width: '24%' }} />
+                    <col style={{ width: '10%' }} />
+                    <col style={{ width: '9%' }} />
+                    <col style={{ width: '7%' }} />
+                    <col style={{ width: '7%' }} />
+                    <col style={{ width: '15%' }} />
+                    <col style={{ width: '11%' }} />
+                    <col style={{ width: '17%' }} />
+                  </colgroup>
+                  <thead className="bg-slate-100 text-xs font-bold uppercase tracking-wide text-slate-600">
+                    <tr>
+                      {CASH_REVIEW_COLUMNS.map(([column, label]) => (
+                      <th
+                        key={column}
+                        className={`border-b border-r border-slate-200 px-2 py-3 align-middle ${
+                          column === 'application_code' ? 'text-center' : ''
+                        }`}
+                      >
+                          {label}
+                        </th>
+                      ))}
+                      <th className="border-b border-slate-200 bg-slate-100 px-2 py-3 text-center">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {applications.map((application, index) => {
+                      const code = getApplicationCode(application) || `application-${index}`;
+                      const flatApplication = flattenedApplications[index];
+                      return (
+                        <tr key={code} className={index % 2 === 0 ? 'bg-white' : 'bg-slate-50/70'}>
+                          {CASH_REVIEW_COLUMNS.map(([column]) => {
+                            const cellValue = getCashReviewDisplayValue(flatApplication, column);
+                            return (
+                              <td
+                                key={column}
+                                className={`border-b border-r border-slate-200 px-2 py-3 align-middle text-slate-700 ${
+                                  column === 'application_code'
+                                    ? 'whitespace-nowrap text-center font-mono text-xs font-bold text-teal-800'
+                                    : column === 'payment_status'
+                                      ? 'whitespace-nowrap'
+                                      : 'break-words'
+                                }`}
+                              >
+                                {column === 'payment_status' ? (
+                                  <span className="inline-flex max-w-full items-center rounded-lg bg-slate-100 px-2 py-1 text-[11px] font-bold leading-tight text-slate-700">
+                                    {cellValue}
+                                  </span>
+                                ) : cellValue}
+                              </td>
+                            );
+                          })}
+                          <td className="border-b border-slate-200 px-2 py-3 text-center align-middle">
+                            <div className="mx-auto grid max-w-[240px] grid-cols-1 gap-1 lg:grid-cols-2">
+                              <button
+                                type="button"
+                                onClick={() => setDetailsApplication(application)}
+                                className="inline-flex w-full items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white px-1.5 py-2 text-center text-[11px] font-bold leading-tight text-slate-700 hover:bg-slate-50 lg:col-span-2"
+                              >
+                                <Eye className="h-3.5 w-3.5 shrink-0" /> View Details
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busyCode === code}
+                                onClick={() => setDecisionModal({ application, status: positiveStatus, note: '' })}
+                                className="w-full rounded-lg bg-emerald-600 px-1.5 py-2 text-center text-[11px] font-bold leading-tight text-white disabled:opacity-50"
+                              >
+                                Received
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busyCode === code}
+                                onClick={() => setDecisionModal({ application, status: negativeStatus, note: '' })}
+                                className="w-full rounded-lg border border-rose-200 bg-rose-50 px-1.5 py-2 text-center text-[11px] font-bold leading-tight text-rose-800 disabled:opacity-50"
+                              >
+                                Not received
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
         </section>
         )}
       </div>
+      {detailsApplication && (
+        <div className="fixed inset-0 z-[65] flex items-center justify-center bg-slate-900/50 p-3 sm:p-6">
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="cash-application-details-title"
+            className="flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
+          >
+            <header className="flex items-start justify-between gap-4 border-b border-slate-200 px-5 py-4 sm:px-6">
+              <div className="min-w-0">
+                <p className="text-xs font-bold uppercase tracking-wide text-teal-800">Cash application details</p>
+                <h2 id="cash-application-details-title" className="mt-1 break-all text-lg font-black text-slate-900">
+                  {getApplicationCode(detailsApplication) || 'Application'}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDetailsApplication(null)}
+                aria-label="Close application details"
+                className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </header>
+            <div className="overflow-y-auto px-5 py-5 sm:px-6">
+              <div className="space-y-5">
+                {applicationDetailSections.map(([section, fields]) => (
+                  <section key={section}>
+                    <h3 className="mb-3 border-b border-slate-100 pb-2 text-sm font-bold text-teal-900">{section}</h3>
+                    <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      {fields.map(({ key, value }) => {
+                        if (key.toLowerCase().endsWith('workflow_audit')) {
+                          return (
+                            <div key={key} className="min-w-0 sm:col-span-2">
+                              <WorkflowAuditTimeline
+                                value={value}
+                                fallbackCreatedAt={detailsApplication.created_at || detailsApplication.created_on}
+                              />
+                            </div>
+                          );
+                        }
+                        const displayValue = formatDetailValue(value, key);
+                        const isUrl = typeof value === 'string' && /^https?:\/\//i.test(value);
+                        return (
+                          <div key={key} className="min-w-0 rounded-xl bg-slate-50 p-3">
+                            <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                              {formatColumnLabel(key)}
+                            </dt>
+                            <dd className="mt-1 break-words whitespace-pre-wrap text-sm text-slate-800">
+                              {isUrl ? (
+                                <a
+                                  href={resolveMemberRegistrationQrUrl(value)}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="break-all font-semibold text-teal-700 underline"
+                                >
+                                  {displayValue}
+                                </a>
+                              ) : displayValue}
+                            </dd>
+                          </div>
+                        );
+                      })}
+                    </dl>
+                  </section>
+                ))}
+              </div>
+            </div>
+            <footer className="flex justify-end border-t border-slate-200 px-5 py-4 sm:px-6">
+              <button
+                type="button"
+                onClick={() => setDetailsApplication(null)}
+                className="rounded-xl bg-teal-700 px-4 py-2 text-sm font-bold text-white hover:bg-teal-800"
+              >
+                Close
+              </button>
+            </footer>
+          </section>
+        </div>
+      )}
       {decisionModal && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/50 p-4">
           <form noValidate onSubmit={confirmDecision} className="w-full max-w-md space-y-4 rounded-2xl bg-white p-6 shadow-2xl">

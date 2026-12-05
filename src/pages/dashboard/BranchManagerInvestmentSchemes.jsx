@@ -370,7 +370,6 @@ export default function BranchManagerInvestmentSchemes({ embedded = false }) {
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {paginatedSchemes.map((scheme) => {
-  const { t } = useTranslation();
                     const schemeId = scheme.id || scheme.scheme_id;
                     const freq = String(scheme.contribution_frequency || 'daily').toLowerCase();
                     const estTotal =

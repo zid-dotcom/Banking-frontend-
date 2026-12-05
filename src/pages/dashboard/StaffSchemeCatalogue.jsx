@@ -106,14 +106,19 @@ function getSchemeCode(scheme) {
   return scheme.code || scheme.scheme_code || scheme.id;
 }
 
-export default function StaffSchemeCatalogue({ type: routeType } = {}) {
+export default function StaffSchemeCatalogue({ type: routeType, portal = 'staff' } = {}) {
   const navigate = useNavigate();
   const location = useLocation();
   const type = routeType || TYPE_BY_PATH[location.pathname] || 'loan';
   const config = STAFF_SCHEME_TYPES[type];
   const [user] = useState(() => {
     try {
-      return JSON.parse(localStorage.getItem('staff_user') || '{}');
+      const storedUser = portal === 'branch_manager'
+        ? localStorage.getItem('branch_user')
+          || localStorage.getItem('branch_manager_user')
+          || localStorage.getItem('staff_user')
+        : localStorage.getItem('staff_user');
+      return JSON.parse(storedUser || '{}');
     } catch {
       return {};
     }
@@ -130,7 +135,10 @@ export default function StaffSchemeCatalogue({ type: routeType } = {}) {
     const excluded = new Set(['id', 'code', 'scheme_code', 'status', 'is_active']);
     const fields = new Set(flatSchemes.flatMap((scheme) => Object.keys(scheme)));
     const preferred = ['name', 'description', 'created_at'];
-    const visibleFields = [...fields].filter((field) => !excluded.has(field));
+    const visibleFields = [...fields].filter((field) => (
+      !excluded.has(field)
+      && flatSchemes.some((scheme) => scheme[field] !== null && scheme[field] !== undefined && scheme[field] !== '')
+    ));
     return visibleFields.sort((first, second) => {
       const firstIndex = preferred.indexOf(first);
       const secondIndex = preferred.indexOf(second);
@@ -191,11 +199,22 @@ export default function StaffSchemeCatalogue({ type: routeType } = {}) {
 
   if (!config) return null;
 
-  const isCatalogueRoute = location.pathname === '/staff/schemes';
-  const activeTab = isCatalogueRoute ? 'schemes' : `${type}_schemes`;
+  const isCatalogueRoute = location.pathname === '/staff/schemes'
+    || (portal === 'branch_manager' && location.pathname === '/branch-manager/schemes');
+  const activeTab = isCatalogueRoute ? 'schemes' : `${type === 'fd' ? 'fd_mis' : type}_schemes`;
+  const getSchemeRoute = (schemeType) => (
+    portal === 'branch_manager'
+      ? {
+          loan: '/branch-manager/loan-schemes',
+          investment: '/branch-manager/investment-schemes',
+          fd: '/branch-manager/fd-mis-schemes',
+          savings: '/branch-manager/savings-schemes',
+        }[schemeType]
+      : STAFF_SCHEME_TYPES[schemeType].path
+  );
 
   return (
-    <DashboardLayout role="staff" user={user} activeTab={activeTab}>
+    <DashboardLayout role={portal === 'branch_manager' ? 'branch_manager' : 'staff'} user={user} activeTab={activeTab}>
       <div className="space-y-6 pb-12">
         <nav
           aria-label="Scheme categories"
@@ -208,7 +227,7 @@ export default function StaffSchemeCatalogue({ type: routeType } = {}) {
               type="button"
               role="tab"
               aria-selected={type === schemeType}
-              onClick={() => navigate(schemeConfig.path)}
+              onClick={() => navigate(getSchemeRoute(schemeType))}
               className={`shrink-0 rounded-xl px-4 py-2.5 text-sm font-bold transition-colors ${
                 type === schemeType
                   ? 'bg-[#00a99d] text-white shadow-sm'
@@ -223,9 +242,15 @@ export default function StaffSchemeCatalogue({ type: routeType } = {}) {
         <section className="rounded-3xl border border-teal-200/60 bg-gradient-to-r from-[#e3faf5] via-[#ecfcf8] to-[#d4f6ef] p-6 sm:p-8">
           <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
             <div>
-              <p className="mb-2 text-xs font-bold uppercase tracking-wide text-[#0f766e]">Staff Scheme Catalogue</p>
+              <p className="mb-2 text-xs font-bold uppercase tracking-wide text-[#0f766e]">
+                {portal === 'branch_manager' ? 'Branch Manager Scheme Catalogue' : 'Staff Scheme Catalogue'}
+              </p>
               <h1 className="text-2xl font-black text-slate-900 sm:text-3xl">{config.label}</h1>
-              <p className="mt-2 max-w-2xl text-sm text-slate-600">View scheme details available to your staff portal.</p>
+              <p className="mt-2 max-w-2xl text-sm text-slate-600">
+                {portal === 'branch_manager'
+                  ? 'View schemes and apply for an account using the latest catalogue.'
+                  : 'View scheme details available to your staff portal.'}
+              </p>
             </div>
             <button
               type="button"
@@ -281,17 +306,17 @@ export default function StaffSchemeCatalogue({ type: routeType } = {}) {
           </div>
         )}
 
-        <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white">
-          <div className="overflow-x-auto">
+        <section className="overflow-x-auto rounded-3xl border border-slate-200 bg-white">
+          <div>
             <table className="w-full min-w-max text-left">
               <thead className="bg-slate-50 text-[11px] uppercase tracking-wider text-slate-500">
                 <tr>
                   <th className="whitespace-nowrap px-5 py-4">ID</th>
-                  <th className="whitespace-nowrap px-5 py-4">Code</th>
+                  <th className="whitespace-nowrap px-4 py-3">Code</th>
                   {columns.map((column) => (
                     <th key={column} className="whitespace-nowrap px-5 py-4">{formatColumnLabel(column)}</th>
                   ))}
-                  <th className="whitespace-nowrap px-5 py-4">Status</th>
+                  <th className="whitespace-nowrap px-4 py-3">Status</th>
                   {supportsApplications && <th className="whitespace-nowrap px-5 py-4 text-right">Action</th>}
                 </tr>
               </thead>
@@ -315,7 +340,7 @@ export default function StaffSchemeCatalogue({ type: routeType } = {}) {
                   return (
                     <tr key={code} className="hover:bg-slate-50/70">
                       <td className="whitespace-nowrap px-5 py-4 font-mono text-xs text-slate-500">{scheme.id ?? '—'}</td>
-                      <td className="whitespace-nowrap px-5 py-4 font-mono text-xs font-bold text-slate-700">
+                      <td className="whitespace-nowrap px-4 py-3 font-mono text-xs font-bold text-slate-700">
                         {scheme.code || scheme.scheme_code || '—'}
                       </td>
                       {columns.map((column) => (
@@ -325,7 +350,7 @@ export default function StaffSchemeCatalogue({ type: routeType } = {}) {
                           </div>
                         </td>
                       ))}
-                      <td className="whitespace-nowrap px-5 py-4">
+                      <td className="whitespace-nowrap px-4 py-3">
                         <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${
                           active ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'
                         }`}>

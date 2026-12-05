@@ -106,7 +106,18 @@ const SIDEBAR_MESSAGES = {
   memberRegistrationApplications: { id: 'sidebar.memberRegistrationApplications', message: 'Member Registration' },
   memberRegistrationReview: { id: 'sidebar.memberRegistrationReview', message: 'Registration Payment Review' },
   cashPaymentReview: { id: 'sidebar.cashPaymentReview', message: 'Registration Payment Review' },
+  myApplications: { id: 'sidebar.myApplications', message: 'My Applications' },
+  myMemberRegistrations: { id: 'sidebar.myMemberRegistrations', message: 'Member Registrations' },
+  mySavingsApplications: { id: 'sidebar.mySavingsApplications', message: 'Savings Applications' },
 };
+
+const BRANCH_MANAGER_SCHEME_ITEMS = [
+  { id: 'schemes', label: 'Schemes', icon: Landmark, path: '/branch-manager/schemes' },
+  { id: 'loan_schemes', label: 'Loan Schemes', icon: Landmark, path: '/branch-manager/loan-schemes' },
+  { id: 'investment_schemes', label: 'Investment Schemes', icon: TrendingUp, path: '/branch-manager/investment-schemes' },
+  { id: 'fd_mis_schemes', label: 'FD / MIS Schemes', icon: Coins, path: '/branch-manager/fd-mis-schemes' },
+  { id: 'savings_schemes', label: 'Savings Schemes', icon: PiggyBank, path: '/branch-manager/savings-schemes' },
+];
 
 export default function DashboardSidebar({
   role = 'member',
@@ -122,7 +133,9 @@ export default function DashboardSidebar({
 
   const getTranslatedLabel = (item) => {
     const keyMap = {
-      overview: role === 'branch_manager' ? 'branchDashboard' : (role === 'staff' ? 'staffDashboard' : 'dashboard'),
+      overview: role === 'branch_manager' || isBranchManagerStaff
+        ? 'branchDashboard'
+        : (role === 'staff' ? 'staffDashboard' : 'dashboard'),
       profile: 'myProfile',
       nominee: 'nomineeDetails',
       nominees: 'branchNominees',
@@ -184,6 +197,17 @@ export default function DashboardSidebar({
     } catch {}
     return user || {};
   })();
+  const normalizedRoleDetails = [
+    effectiveUser?.staff_role?.name,
+    effectiveUser?.role_name,
+    effectiveUser?.account_role,
+    effectiveUser?.role,
+    effectiveUser?.staff_role_name,
+    effectiveUser?.staff_role?.role_name,
+    effectiveUser?.role_code,
+    effectiveUser?.staff_role?.code,
+  ].filter(Boolean).join(' ').toLowerCase().replace(/[_-]+/g, ' ');
+  const isBranchManagerStaff = role === 'staff' && normalizedRoleDetails.includes('branch manager');
 
   // Role based navigation menus with dedicated page routes
   const roleNavItems = {
@@ -204,6 +228,8 @@ export default function DashboardSidebar({
       { id: 'overview', label: t("sidebar.branchDashboard", "Branch Dashboard"), icon: LayoutDashboard, path: '/branch-manager/dashboard' },
       { id: 'member_registration_review', label: t("sidebar.memberRegistrationReview", "Registration Payment Review"), icon: Receipt, path: '/branch-manager/member-registration-review' },
       { id: 'member_registration_applications', label: t("sidebar.memberRegistrationApplications", "Member Registration"), icon: UserPlus, path: '/branch-manager/member-registration' },
+      { id: 'savings_account_applications', label: 'Savings Account Applications', icon: PiggyBank, path: '/branch-manager/savings-account-applications' },
+      { id: 'workflow_history', label: 'History', icon: History, path: '/branch-manager/workflow-history' },
     ],
     super_admin: [
       { id: 'overview', label: t("sidebar.dashboard", "Dashboard"), icon: LayoutDashboard, path: '/super-admin/dashboard' },
@@ -238,8 +264,7 @@ export default function DashboardSidebar({
       const isBranchManager =
         roleCode === 'BRANCH_MANAGER' ||
         staffRoleCode === 'BRANCH_MANAGER' ||
-        roleStr.includes('branch_manager') ||
-        roleStr.includes('branch manager');
+        normalizedRoleDetails.includes('branch manager');
       const isFieldAssistant =
         roleCode === 'FIELD_ASSISTANT' ||
         staffRoleCode === 'FIELD_ASSISTANT' ||
@@ -267,9 +292,24 @@ export default function DashboardSidebar({
         ...savingsAccountApplicationsItem,
         path: '/staff/account-applications/online/savings',
       };
+      const districtSavingsAccountApplicationsItem = {
+        ...savingsAccountApplicationsItem,
+        path: '/staff/account-applications/district/savings',
+      };
       const onlineFdAccountApplicationsItem = {
         ...fdAccountApplicationsItem,
         path: '/staff/account-applications/online/fd-mis',
+      };
+      const branchManagerSavingsApplicationsItem = {
+        ...savingsAccountApplicationsItem,
+        label: 'Savings Account Applications',
+        path: '/staff/account-applications/manager/savings',
+      };
+      const workflowHistoryItem = {
+        id: 'workflow_history',
+        label: 'History',
+        icon: History,
+        path: '/staff/workflow-history',
       };
       const cashPaymentReviewItem = {
         id: 'cash_payment_review',
@@ -315,6 +355,8 @@ export default function DashboardSidebar({
           { id: 'overview', label: i18n.t("sidebar.staffDashboard", "Staff Dashboard"), icon: LayoutDashboard, path: '/staff/dashboard' },
           memberRegistrationItem,
           registrationReviewItem,
+          branchManagerSavingsApplicationsItem,
+          workflowHistoryItem,
         ];
       }
 
@@ -362,8 +404,10 @@ export default function DashboardSidebar({
           memberRegistrationItem,
           registrationReviewItem,
           ...(isBranchAccountant
-            ? [onlineSavingsAccountApplicationsItem, onlineFdAccountApplicationsItem]
-            : []),
+            ? [onlineSavingsAccountApplicationsItem, onlineFdAccountApplicationsItem, workflowHistoryItem]
+            : isDistrictAccountant
+              ? [districtSavingsAccountApplicationsItem, workflowHistoryItem]
+              : []),
         ];
       }
       // Dedicated sidebar menu for Collection Agent
@@ -380,6 +424,7 @@ export default function DashboardSidebar({
           cashPaymentReviewItem,
           savingsAccountApplicationsItem,
           fdAccountApplicationsItem,
+          workflowHistoryItem,
         ];
       }
       // General Cashier / Teller / Default Staff
@@ -432,8 +477,6 @@ export default function DashboardSidebar({
       || currentStaffRoleName.includes('branch manager')
     ));
   const isDistrictAccountant = currentStaffRoleName.includes('district');
-  const isBranchManagerStaff = role === 'staff'
-    && (currentStaffRoleName.includes('branch_manager') || currentStaffRoleName.includes('branch manager'));
   const isBranchAccountant = role === 'staff'
     && !isDistrictAccountant
     && !isBranchManagerStaff
@@ -738,7 +781,84 @@ export default function DashboardSidebar({
             );
           })}
 
-          {role === 'staff' && (
+          {(role === 'staff' || role === 'branch_manager') && (
+            <div className="mt-4 border-t border-slate-100 pt-4">
+              <div className="px-3 pb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                {t(SIDEBAR_MESSAGES.myApplications.id, SIDEBAR_MESSAGES.myApplications.message)}
+              </div>
+              {[
+                {
+                  id: 'my_member_registrations',
+                  label: t(SIDEBAR_MESSAGES.myMemberRegistrations.id, SIDEBAR_MESSAGES.myMemberRegistrations.message),
+                  icon: UserPlus,
+                  path: `/${role === 'branch_manager' ? 'branch-manager' : 'staff'}/my-applications/member-registrations`,
+                },
+                {
+                  id: 'my_savings_applications',
+                  label: t(SIDEBAR_MESSAGES.mySavingsApplications.id, SIDEBAR_MESSAGES.mySavingsApplications.message),
+                  icon: PiggyBank,
+                  path: `/${role === 'branch_manager' ? 'branch-manager' : 'staff'}/my-applications/savings`,
+                },
+              ].map((item) => {
+                const Icon = item.icon;
+                const isActive = activeTab === item.id || location.pathname === item.path;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      if (location.pathname !== item.path) navigate(item.path);
+                      if (onTabChange) onTabChange(item.id);
+                      if (onClose) onClose();
+                    }}
+                    className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200 cursor-pointer ${
+                      isActive
+                        ? 'bg-gradient-to-r from-[#14b8a6] to-[#2dd4bf] text-white shadow-md shadow-teal-500/20'
+                        : 'text-slate-600 hover:bg-teal-50/70 hover:text-[#0f766e]'
+                    }`}
+                  >
+                    <Icon className={`w-4 h-4 flex-shrink-0 ${isActive ? 'text-white' : 'text-slate-400'}`} />
+                    <span className="min-w-0 flex-1 truncate whitespace-nowrap text-left">{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {(role === 'branch_manager' || isBranchManagerStaff) && (
+            <div className="mt-4 border-t border-slate-100 pt-4">
+              <div className="px-3 pb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                {t("sidebar.schemes", "SCHEMES")}
+              </div>
+              {BRANCH_MANAGER_SCHEME_ITEMS.map((item) => {
+                const Icon = item.icon;
+                const isActive = activeTab === item.id || location.pathname === item.path;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      if (location.pathname !== item.path) navigate(item.path);
+                      if (onTabChange) onTabChange(item.id);
+                      if (onClose) onClose();
+                    }}
+                    className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200 cursor-pointer ${
+                      isActive
+                        ? 'bg-gradient-to-r from-[#14b8a6] to-[#2dd4bf] text-white shadow-md shadow-teal-500/20'
+                        : 'text-slate-600 hover:bg-teal-50/70 hover:text-[#0f766e]'
+                    }`}
+                  >
+                    <Icon className={`w-4 h-4 flex-shrink-0 ${isActive ? 'text-white' : 'text-slate-400'}`} />
+                    <span className="min-w-0 flex-1 truncate whitespace-nowrap text-left">
+                      {getTranslatedLabel(item)}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {role === 'staff' && !isBranchManagerStaff && (
             <div className="mt-4 border-t border-slate-100 pt-4">
               <div className="px-3 pb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
                 {t("sidebar.schemes", "SCHEMES")}

@@ -174,7 +174,7 @@ export async function getMemberNominee() {
 export async function submitMemberNominee(data) {
   return { success: true, message: 'Nominee updated successfully.' };
 }
-
+ 
 export async function getMemberNomineeDocument() {
   return { url: 'https://via.placeholder.com/600x400.png?text=Nominee+KYC+Document' };
 }
@@ -182,7 +182,7 @@ export async function getMemberNomineeDocument() {
 export async function downloadMemberNomineeDocument() {
   return { url: 'https://via.placeholder.com/600x400.png?text=Nominee+KYC+Download' };
 }
-
+ 
 export {
   getMemberAnnouncements,
 } from './announcementService';

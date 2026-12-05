@@ -49,6 +49,10 @@ export function getStaffReferralCode() {
   return request('/member-registration/referral-code');
 }
 
+export function getStaffMyMemberRegistrationApplications(status) {
+  return request(`/staff/member-registration/my-applications/${encodeURIComponent(status)}`);
+}
+
 export function createStaffReferralCode() {
   return request('/member-registration/referral-code', { method: 'POST' });
 }
