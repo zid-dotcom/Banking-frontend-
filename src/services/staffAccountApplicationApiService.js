@@ -44,10 +44,10 @@ export function getCashierPendingSavingsApplications() {
   return request(`/cashier${SAVINGS_APPLICATION_PATH}/pending-cash`);
 }
 
-export function updateCashierSavingsCashReceipt(applicationCode, status) {
+export function updateCashierSavingsCashReceipt(applicationCode, status, note = '') {
   return request(
     `/cashier${SAVINGS_APPLICATION_PATH}/${encodeURIComponent(applicationCode)}/cash-receipt`,
-    { method: 'PATCH', body: { status } },
+    { method: 'PATCH', body: { status, ...(note.trim() ? { note: note.trim() } : {}) } },
   );
 }
 
@@ -57,6 +57,10 @@ export function getAccountantPendingSavingsCashApplications() {
 
 export function getAccountantPendingSavingsOnlineApplications() {
   return request(`/accountant${SAVINGS_APPLICATION_PATH}/pending-online`);
+}
+
+export function getAccountantApprovedSavingsApplications() {
+  return request(`/accountant${SAVINGS_APPLICATION_PATH}/approved`);
 }
 
 export function getStaffMySavingsApplications(status) {
@@ -130,6 +134,10 @@ export function getBranchManagerApprovedSavingsApplications() {
 
 export function getBranchManagerApprovedSavingsOnlineApplications() {
   return request(`/branch-manager${SAVINGS_APPLICATION_PATH}/approved-online`);
+}
+
+export function getDistrictAccountantBranches() {
+  return request('/district-accountant/branches');
 }
 
 export function getSavingsAccountWorkflowHistory(role, { fromDate, toDate, branchCode } = {}) {

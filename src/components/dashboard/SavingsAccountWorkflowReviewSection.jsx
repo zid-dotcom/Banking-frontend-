@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertCircle, CheckCircle2, Eye, Loader2, RefreshCw, Send, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Eye, Loader2, RefreshCw, Search, Send, X } from 'lucide-react';
 import {
   decideBranchManagerSavingsOnlineApplication,
   decideBranchManagerSavingsApplication,
   getAccountantPendingSavingsCashApplications,
   getAccountantPendingSavingsOnlineApplications,
+  getAccountantApprovedSavingsApplications,
   getBranchManagerApprovedSavingsApplications,
   getBranchManagerApprovedSavingsOnlineApplications,
   getBranchManagerPendingSavingsOnlineApplications,
@@ -23,6 +24,11 @@ import WorkflowAuditTimeline from './WorkflowAuditTimeline';
 
 const CASHIER_SUMMARY_FIELDS = [
   { id: 'application_code', label: 'Application Code', keys: ['application_code'] },
+  {
+    id: 'member_code',
+    label: 'Member Code',
+    keys: ['member_code', 'memberCode', 'user_code', 'member.member_code', 'user.member_code'],
+  },
   { id: 'member_name', label: 'Member Name', keys: ['member_name', 'full_name', 'name'] },
   { id: 'scheme_name', label: 'Savings Scheme', keys: ['scheme_name', 'scheme.name', 'product_name', 'account_type'] },
   { id: 'created_at', label: 'Created At', keys: ['created_at', 'created_on', 'submitted_at', 'application_date'] },
@@ -37,15 +43,15 @@ const VIEW_CONFIG = {
   accountant: [
     { id: 'online', label: 'Online Payment Pending Reviews' },
     { id: 'cash', label: 'Cash Payment Pending Reviews' },
+    { id: 'approved', label: 'Approved Savings Account Applications' },
   ],
   district_accountant: [
     { id: 'online', label: 'Online Payment Pending Reviews' },
   ],
   branch_manager: [
     { id: 'pending', label: 'Cash Pending Approval' },
-    { id: 'approved', label: 'Approved Cash Applications' },
     { id: 'online_pending', label: 'Online Payment Pending Approval' },
-    { id: 'online_approved', label: 'Approved Online Applications' },
+    { id: 'approved', label: 'Approved Savings Applications' },
   ],
 };
 
@@ -59,8 +65,12 @@ function getApplicationsResponse(response) {
     || response?.items
     || response?.results
     || response?.data?.applications
+    || response?.data?.approved_applications
+    || response?.data?.approved_savings_applications
     || response?.data?.history
     || response?.data?.workflow_history
+    || response?.data?.items
+    || response?.data?.results
     || response?.data;
 }
 
@@ -100,6 +110,17 @@ function flattenApplication(application, parentKey = '', result = {}) {
     }
   });
   return result;
+}
+
+function getFlattenedApplicationRow(application) {
+  return {
+    ...flattenApplication(application),
+    application_code: getApplicationCode(application),
+    member_name: application.member_name || application.full_name || application.name,
+    scheme_name: application.scheme_name || application.scheme?.name,
+    payment_status: application.payment_status || application.application_status || application.status,
+    created_at: application.created_at || application.created_on || application.submitted_at,
+  };
 }
 
 function flattenApplicationDetails(application) {
@@ -162,27 +183,61 @@ function normalizeStatus(value) {
   return String(value || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
 }
 
+function getSavingsApplicationPaymentType(application) {
+  const flattened = flattenApplication(application);
+  const paymentTypeFields = Object.entries(flattened)
+    .filter(([key]) => /(^|\.)(payment_method|payment_type|payment_mode)$/.test(key.toLowerCase()));
+
+  for (const [, value] of paymentTypeFields) {
+    const paymentType = normalizeStatus(value);
+    if (paymentType.includes('cash')) return 'cash';
+    if (/online|upi|neft|rtgs|card|net_banking|bank_transfer|digital/.test(paymentType)) return 'online';
+  }
+
+  const hasCashStatus = Object.entries(flattened).some(([key, value]) => (
+    /cash_(receipt|approval)|accountant_cash_approval/i.test(key) && hasColumnValue(value)
+  ));
+  if (hasCashStatus) return 'cash';
+
+  const hasOnlineStatus = Object.entries(flattened).some(([key, value]) => (
+    /(accountant|district_accountant|online)_payment_status/i.test(key) && hasColumnValue(value)
+  ));
+  return hasOnlineStatus ? 'online' : '';
+}
+
 export default function SavingsAccountWorkflowReviewSection({ reviewer }) {
   const views = VIEW_CONFIG[reviewer] || [];
   const showCompactView = ['cashier', 'accountant', 'district_accountant', 'branch_manager'].includes(reviewer);
   const [activeView, setActiveView] = useState(views[0]?.id || '');
+  const [approvedApplicationTypeFilter, setApprovedApplicationTypeFilter] = useState('all');
+  const [approvedSearchQuery, setApprovedSearchQuery] = useState('');
   const [applications, setApplications] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [busyCode, setBusyCode] = useState('');
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState(null);
+  const [cashierNoteModal, setCashierNoteModal] = useState(null);
+  const [cashierConfirmation, setCashierConfirmation] = useState(null);
   const [forwardConfirmation, setForwardConfirmation] = useState(null);
   const [paymentNoteModal, setPaymentNoteModal] = useState(null);
   const [detailsApplication, setDetailsApplication] = useState(null);
-  const flattenedApplications = useMemo(() => applications.map((application) => ({
-    ...flattenApplication(application),
-    application_code: getApplicationCode(application),
-    member_name: application.member_name || application.full_name || application.name,
-    scheme_name: application.scheme_name || application.scheme?.name,
-    payment_status: application.payment_status || application.application_status || application.status,
-    created_at: application.created_at || application.created_on || application.submitted_at,
-  })), [applications]);
+  const visibleApplications = useMemo(() => {
+    const query = approvedSearchQuery.trim().toLowerCase();
+    if (!['accountant', 'branch_manager'].includes(reviewer) || activeView !== 'approved' || !query) return applications;
+    return applications.filter((application) => Object.values(flattenApplication(application)).some((value) => (
+      hasColumnValue(value)
+      && String(Array.isArray(value) ? value.join(' ') : value).toLowerCase().includes(query)
+    )));
+  }, [activeView, applications, approvedSearchQuery, reviewer]);
+  const flattenedApplications = useMemo(
+    () => applications.map(getFlattenedApplicationRow),
+    [applications],
+  );
+  const flattenedVisibleApplications = useMemo(
+    () => visibleApplications.map(getFlattenedApplicationRow),
+    [visibleApplications],
+  );
   const columns = useMemo(() => {
     const keys = new Set(flattenedApplications.flatMap((application) => Object.keys(application)));
     return [...keys].filter((column) => flattenedApplications.some(
@@ -225,27 +280,51 @@ export default function SavingsAccountWorkflowReviewSection({ reviewer }) {
         if (reviewer === 'cashier') {
           response = await getCashierPendingSavingsApplications();
         } else if (reviewer === 'accountant') {
-          response = activeView === 'cash'
-            ? await getAccountantPendingSavingsCashApplications()
-            : await getAccountantPendingSavingsOnlineApplications();
+          if (activeView === 'approved') {
+            response = await getAccountantApprovedSavingsApplications();
+          } else {
+            response = activeView === 'cash'
+              ? await getAccountantPendingSavingsCashApplications()
+              : await getAccountantPendingSavingsOnlineApplications();
+          }
         } else if (reviewer === 'district_accountant') {
           response = await getDistrictAccountantPendingSavingsOnlineApplications();
         } else if (reviewer === 'branch_manager') {
           if (activeView === 'online_pending') {
             response = await getBranchManagerPendingSavingsOnlineApplications();
-          } else if (activeView === 'online_approved') {
-            response = await getBranchManagerApprovedSavingsOnlineApplications();
           } else if (activeView === 'approved') {
-            response = await getBranchManagerApprovedSavingsApplications();
+            if (approvedApplicationTypeFilter === 'cash') {
+              response = await getBranchManagerApprovedSavingsApplications();
+            } else if (approvedApplicationTypeFilter === 'online') {
+              response = await getBranchManagerApprovedSavingsOnlineApplications();
+            } else {
+              const [cashResponse, onlineResponse] = await Promise.all([
+                getBranchManagerApprovedSavingsApplications(),
+                getBranchManagerApprovedSavingsOnlineApplications(),
+              ]);
+              const cashApplications = getApplicationsResponse(cashResponse);
+              const onlineApplications = getApplicationsResponse(onlineResponse);
+              if (!Array.isArray(cashApplications) || !Array.isArray(onlineApplications)) {
+                throw new Error('The approved savings applications response is not a valid list.');
+              }
+              response = [...cashApplications, ...onlineApplications];
+            }
           } else {
             response = await getBranchManagerPendingSavingsApplications();
           }
         }
 
-        const list = getApplicationsResponse(response);
-        if (!Array.isArray(list)) {
+        const applicationsList = getApplicationsResponse(response);
+        if (!Array.isArray(applicationsList)) {
           throw new Error('The savings account applications response is not a valid list.');
         }
+        const list = reviewer === 'accountant'
+          && activeView === 'approved'
+          && approvedApplicationTypeFilter !== 'all'
+          ? applicationsList.filter(
+            (application) => getSavingsApplicationPaymentType(application) === approvedApplicationTypeFilter,
+          )
+          : applicationsList;
         if (active) {
           setApplications(list);
           setError('');
@@ -264,7 +343,7 @@ export default function SavingsAccountWorkflowReviewSection({ reviewer }) {
     return () => {
       active = false;
     };
-  }, [activeView, refreshVersion, reviewer]);
+  }, [activeView, approvedApplicationTypeFilter, refreshVersion, reviewer]);
 
   const updateApplication = async (application, status, note = '') => {
     const applicationCode = getApplicationCode(application);
@@ -282,7 +361,7 @@ export default function SavingsAccountWorkflowReviewSection({ reviewer }) {
     setFeedback(null);
     try {
       if (reviewer === 'cashier') {
-        await updateCashierSavingsCashReceipt(applicationCode, status);
+        await updateCashierSavingsCashReceipt(applicationCode, status, trimmedNote);
       } else if (reviewer === 'accountant' && activeView === 'cash') {
         await updateAccountantSavingsCashApproval(applicationCode, status);
       } else if (reviewer === 'accountant') {
@@ -294,7 +373,11 @@ export default function SavingsAccountWorkflowReviewSection({ reviewer }) {
       } else {
         await decideBranchManagerSavingsApplication(applicationCode, status);
       }
-      if (reviewer === 'accountant' && activeView === 'online') {
+      if (reviewer === 'accountant' && activeView === 'cash') {
+        setApplications((current) => current.filter(
+          (item) => getApplicationCode(item) !== applicationCode,
+        ));
+      } else if (reviewer === 'accountant' && activeView === 'online') {
         setApplications((current) => current.map((item) => (
           getApplicationCode(item) === applicationCode
             ? {
@@ -349,6 +432,32 @@ export default function SavingsAccountWorkflowReviewSection({ reviewer }) {
       paymentNoteModal.note,
     );
     if (updated) setPaymentNoteModal(null);
+  };
+
+  const openCashierNoteModal = (application, status) => {
+    setError('');
+    setFeedback(null);
+    setCashierNoteModal({ application, status, note: '' });
+  };
+
+  const confirmCashierDecision = async () => {
+    if (!cashierConfirmation) return;
+    const updated = await updateApplication(
+      cashierConfirmation.application,
+      cashierConfirmation.status,
+      cashierConfirmation.note,
+    );
+    if (updated) setCashierConfirmation(null);
+  };
+
+  const confirmCashierNote = (event) => {
+    event.preventDefault();
+    if (!cashierNoteModal) return;
+    setCashierConfirmation({
+      ...cashierNoteModal,
+      note: cashierNoteModal.note.trim(),
+    });
+    setCashierNoteModal(null);
   };
 
   const confirmForwardApplication = async () => {
@@ -408,7 +517,7 @@ export default function SavingsAccountWorkflowReviewSection({ reviewer }) {
           <button
             type="button"
             disabled={busyCode === code}
-            onClick={() => updateApplication(application, 'received')}
+            onClick={() => openCashierNoteModal(application, 'received')}
             className="w-full rounded-lg bg-emerald-600 px-1.5 py-2 text-center text-[11px] font-bold leading-tight text-white disabled:opacity-50"
           >
             Received
@@ -416,7 +525,7 @@ export default function SavingsAccountWorkflowReviewSection({ reviewer }) {
           <button
             type="button"
             disabled={busyCode === code}
-            onClick={() => updateApplication(application, 'not_received')}
+            onClick={() => openCashierNoteModal(application, 'not_received')}
             className="w-full rounded-lg border border-rose-200 bg-rose-50 px-1.5 py-2 text-center text-[11px] font-bold leading-tight text-rose-800 disabled:opacity-50"
           >
             Not received
@@ -425,6 +534,19 @@ export default function SavingsAccountWorkflowReviewSection({ reviewer }) {
       );
     }
     if (reviewer === 'accountant' && activeView === 'cash') {
+      const cashApprovalStatus = normalizeStatus(
+        application.accountant_cash_approval_status
+          || application.cash_approval_status
+          || application.accountant_cash_approval?.status
+          || application.cash_approval?.status,
+      );
+      if (cashApprovalStatus === 'approved') {
+        return (
+          <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800">
+            <CheckCircle2 className="h-4 w-4" /> Cash payment approved
+          </span>
+        );
+      }
       return (
         <>
           <button
@@ -564,6 +686,7 @@ export default function SavingsAccountWorkflowReviewSection({ reviewer }) {
                 setLoading(true);
                 setFeedback(null);
                 setActiveView(view.id);
+                if (view.id !== 'approved') setApprovedSearchQuery('');
               }}
               className={`rounded-xl px-4 py-2.5 text-sm font-bold transition-colors ${
                 activeView === view.id
@@ -588,9 +711,143 @@ export default function SavingsAccountWorkflowReviewSection({ reviewer }) {
         </button>
       </div>
 
-      {error && !forwardConfirmation && !paymentNoteModal && (
+      {['accountant', 'branch_manager'].includes(reviewer) && activeView === 'approved' && (
+        <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3">
+          <label htmlFor="approved-savings-payment-filter" className="text-sm font-bold text-slate-600">
+            Filter by payment type
+          </label>
+          <select
+            id="approved-savings-payment-filter"
+            value={approvedApplicationTypeFilter}
+            onChange={(event) => {
+              setLoading(true);
+              setApprovedApplicationTypeFilter(event.target.value);
+            }}
+            className="min-w-40 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 outline-none transition focus:border-teal-500 focus:ring-4 focus:ring-teal-100"
+          >
+            <option value="all">All applications</option>
+            <option value="cash">Cash</option>
+            <option value="online">Online</option>
+          </select>
+          {['accountant', 'branch_manager'].includes(reviewer) && (
+            <label htmlFor="approved-savings-search" className="relative block w-full sm:ml-auto sm:max-w-sm">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                id="approved-savings-search"
+                type="search"
+                value={approvedSearchQuery}
+                onChange={(event) => setApprovedSearchQuery(event.target.value)}
+                placeholder="Search member code, name, phone, application code"
+                className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm outline-none focus:border-teal-500"
+              />
+            </label>
+          )}
+        </div>
+      )}
+
+      {error && !forwardConfirmation && !paymentNoteModal && !cashierNoteModal && !cashierConfirmation && (
         <div role="alert" className="flex items-center gap-2 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
           <AlertCircle className="h-4 w-4 shrink-0" /> {error}
+        </div>
+      )}
+      {cashierNoteModal && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/50 p-4">
+          <form
+            noValidate
+            onSubmit={confirmCashierNote}
+            className="w-full max-w-md space-y-4 rounded-2xl bg-white p-6 shadow-2xl"
+          >
+            <div>
+              <h2 className="text-lg font-black text-slate-900">Add cash receipt note</h2>
+              <p className="mt-1 text-sm text-slate-600">
+                Add an optional note for {getApplicationCode(cashierNoteModal.application)}.
+              </p>
+            </div>
+            <label className="block text-sm font-bold text-slate-700">
+              Note (Optional)
+              <textarea
+                autoFocus
+                rows={4}
+                maxLength={1000}
+                value={cashierNoteModal.note}
+                onChange={(event) => setCashierNoteModal((current) => ({ ...current, note: event.target.value }))}
+                placeholder="Enter cash receipt note"
+                className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm font-normal outline-none focus:border-teal-500"
+              />
+            </label>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setCashierNoteModal(null)}
+                className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold text-slate-700"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className={`rounded-xl px-4 py-2 text-sm font-bold text-white ${
+                  cashierNoteModal.status === 'received' ? 'bg-emerald-600' : 'bg-rose-600'
+                }`}
+              >
+                Continue
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+      {cashierConfirmation && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/50 p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="cashier-receipt-confirmation-title"
+            className="w-full max-w-md space-y-4 rounded-2xl bg-white p-6 shadow-2xl"
+          >
+            <div>
+              <h2 id="cashier-receipt-confirmation-title" className="text-lg font-black text-slate-900">
+                Confirm cash {cashierConfirmation.status === 'received' ? 'received' : 'not received'}?
+              </h2>
+              <p className="mt-2 text-sm leading-6 text-slate-600">
+                Application <span className="font-bold text-slate-900">
+                  {getApplicationCode(cashierConfirmation.application)}
+                </span> will be marked as {cashierConfirmation.status.replace(/_/g, ' ')}.
+                Do you want to continue?
+              </p>
+              {cashierConfirmation.note && (
+                <p className="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700">
+                  <span className="font-semibold">Note: </span>{cashierConfirmation.note}
+                </p>
+              )}
+            </div>
+            {error && (
+              <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
+                {error}
+              </div>
+            )}
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={busyCode !== ''}
+                onClick={() => {
+                  setCashierNoteModal(cashierConfirmation);
+                  setCashierConfirmation(null);
+                }}
+                className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold text-slate-700 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={busyCode !== ''}
+                onClick={confirmCashierDecision}
+                className={`rounded-xl px-4 py-2 text-sm font-bold text-white disabled:opacity-50 ${
+                  cashierConfirmation.status === 'received' ? 'bg-emerald-600' : 'bg-rose-600'
+                }`}
+              >
+                {busyCode ? 'Saving...' : 'Confirm'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
       {paymentNoteModal && (
@@ -662,14 +919,18 @@ export default function SavingsAccountWorkflowReviewSection({ reviewer }) {
           <div className="flex items-center justify-center gap-2 p-12 text-sm text-slate-500">
             <Loader2 className="h-5 w-5 animate-spin text-teal-700" /> Loading savings account applications...
           </div>
-        ) : applications.length === 0 ? (
+        ) : visibleApplications.length === 0 ? (
           <div className="p-12 text-center text-sm text-slate-500">
-            No savings account applications are available in this view.
+            {['accountant', 'branch_manager'].includes(reviewer)
+              && activeView === 'approved'
+              && approvedSearchQuery.trim()
+              ? 'No approved savings applications match your search.'
+              : 'No savings account applications are available in this view.'}
           </div>
         ) : showCompactView ? (
           <>
             <div className="space-y-3 p-3 xl:hidden">
-              {applications.map((application, index) => {
+              {visibleApplications.map((application, index) => {
                 const code = getApplicationCode(application) || `application-${index}`;
                 return (
                   <article key={code} className="space-y-4 rounded-2xl border border-slate-200 p-4">
@@ -680,9 +941,9 @@ export default function SavingsAccountWorkflowReviewSection({ reviewer }) {
                             {field.label}
                           </dt>
                           <dd className="mt-1 break-words text-sm text-slate-800">
-                            {hasColumnValue(getCashierSummaryValue(flattenedApplications[index], field))
+                            {hasColumnValue(getCashierSummaryValue(flattenedVisibleApplications[index], field))
                               ? formatCashierSummaryValue(
-                                getCashierSummaryValue(flattenedApplications[index], field),
+                                getCashierSummaryValue(flattenedVisibleApplications[index], field),
                                 field,
                               )
                               : ''}
@@ -723,12 +984,12 @@ export default function SavingsAccountWorkflowReviewSection({ reviewer }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {applications.map((application, index) => {
+                  {visibleApplications.map((application, index) => {
                     const code = getApplicationCode(application) || `application-${index}`;
                     return (
                       <tr key={code} className={index % 2 === 0 ? 'bg-white' : 'bg-slate-50/70'}>
                         {cashierSummaryFields.map((field) => {
-                          const value = getCashierSummaryValue(flattenedApplications[index], field);
+                          const value = getCashierSummaryValue(flattenedVisibleApplications[index], field);
                           const cellValue = hasColumnValue(value) ? formatCashierSummaryValue(value, field) : '';
                           return (
                             <td
@@ -776,12 +1037,12 @@ export default function SavingsAccountWorkflowReviewSection({ reviewer }) {
                 </tr>
               </thead>
               <tbody>
-                {applications.map((application, index) => {
+                {visibleApplications.map((application, index) => {
                   const code = getApplicationCode(application) || `application-${index}`;
                   return (
                     <tr key={code} className={index % 2 === 0 ? 'bg-white' : 'bg-slate-50/70'}>
                       {columns.map((column) => {
-                        const value = flattenedApplications[index][column];
+                        const value = flattenedVisibleApplications[index][column];
                         const cellValue = formatCellValue(value, column);
                         const url = typeof value === 'string'
                           && (column.endsWith('_url') || /^https?:\/\//i.test(value))

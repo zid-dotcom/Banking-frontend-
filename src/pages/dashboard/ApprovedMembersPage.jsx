@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import DashboardLayout from '../../components/dashboard/DashboardLayout';
 import ApprovedMembersSection from '../../components/dashboard/ApprovedMembersSection';
+import SuperAdminApprovedMembersSection from '../../components/dashboard/SuperAdminApprovedMembersSection';
 import { getOffices } from '../../services/superadminApiService';
 
 export default function ApprovedMembersPage({ role = 'staff' }) {
@@ -51,9 +52,13 @@ export default function ApprovedMembersPage({ role = 'staff' }) {
       <div className="space-y-6">
         <section className="rounded-3xl border border-teal-200/70 bg-gradient-to-r from-[#e3faf5] to-[#d4f6ef] p-6">
           <p className="text-xs font-bold uppercase tracking-wide text-teal-800">Member registrations</p>
-          <h1 className="mt-1 text-2xl font-black text-slate-900">Branch Manager Approved Members</h1>
+          <h1 className="mt-1 text-2xl font-black text-slate-900">
+            {role === 'super_admin' ? 'Approved Members' : 'Branch Manager Approved Members'}
+          </h1>
           <p className="mt-2 text-sm text-slate-600">
-            View approved member registrations within your role's authorized scope.
+            {role === 'super_admin'
+              ? 'Search and review approved member registrations across branches.'
+              : "View approved member registrations within your role's authorized scope."}
           </p>
         </section>
         {role === 'super_admin' && (
@@ -79,7 +84,11 @@ export default function ApprovedMembersPage({ role = 'staff' }) {
             {branchError && <span role="alert" className="text-xs font-medium text-rose-700">{branchError}</span>}
           </section>
         )}
-        <ApprovedMembersSection branchCode={role === 'super_admin' ? selectedBranchCode : ''} />
+        {role === 'super_admin' ? (
+          <SuperAdminApprovedMembersSection key={selectedBranchCode} branchCode={selectedBranchCode} />
+        ) : (
+          <ApprovedMembersSection />
+        )}
       </div>
     </DashboardLayout>
   );

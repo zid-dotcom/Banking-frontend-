@@ -14,7 +14,10 @@ import {
 } from 'lucide-react';
 import DashboardLayout from '../../components/dashboard/DashboardLayout';
 import WorkflowAuditTimeline from '../../components/dashboard/WorkflowAuditTimeline';
-import { getSavingsAccountWorkflowHistory } from '../../services/staffAccountApplicationApiService';
+import {
+  getDistrictAccountantBranches,
+  getSavingsAccountWorkflowHistory,
+} from '../../services/staffAccountApplicationApiService';
 
 const HISTORY_SUMMARY_FIELDS = [
   {
@@ -105,6 +108,20 @@ function getHistoryResponse(response) {
     || response?.data?.workflow_history
     || response?.data?.history
     || response?.data;
+}
+
+function getBranchesResponse(response) {
+  if (Array.isArray(response)) return response;
+  const branches = response?.branches
+    || response?.items
+    || response?.results
+    || response?.data?.branches
+    || response?.data?.items
+    || response?.data;
+  if (!Array.isArray(branches)) {
+    throw new Error('The district branches response is not a valid list.');
+  }
+  return branches;
 }
 
 function flattenHistoryEntry(entry, parentKey = '', result = {}) {
@@ -223,21 +240,42 @@ function hasCashierReceivedAudit(application) {
 export default function StaffWorkflowHistoryPage({ portal = 'staff' }) {
   const [user] = useState(() => readStaffUser(portal));
   const reviewer = getReviewer(user);
-  const branchCode = user.branch_code
-    || user.branch?.branch_code
-    || user.office_code
-    || user.office?.branch_code
-    || '';
+  const [branches, setBranches] = useState([]);
+  const [branchesLoading, setBranchesLoading] = useState(reviewer === 'district_accountant');
+  const [branchesError, setBranchesError] = useState('');
+  const [branchCode, setBranchCode] = useState('');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [applicationTypeFilter, setApplicationTypeFilter] = useState('all');
   const [appliedRange, setAppliedRange] = useState(null);
   const [history, setHistory] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(reviewer !== 'district_accountant');
   const [error, setError] = useState('');
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [detailsEntry, setDetailsEntry] = useState(null);
   const requestId = useRef(0);
+
+  useEffect(() => {
+    if (reviewer !== 'district_accountant') return undefined;
+    let active = true;
+    getDistrictAccountantBranches()
+      .then((response) => {
+        const list = getBranchesResponse(response);
+        if (active) setBranches(list);
+      })
+      .catch((requestError) => {
+        if (active) {
+          setBranches([]);
+          setBranchesError(requestError.message || 'Unable to load district branches.');
+        }
+      })
+      .finally(() => {
+        if (active) setBranchesLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [reviewer]);
 
   const showApplicationTypeFilter = ['cashier', 'accountant', 'district_accountant', 'branch_manager'].includes(reviewer);
   const filteredHistory = useMemo(
@@ -324,6 +362,11 @@ export default function StaffWorkflowHistoryPage({ portal = 'staff' }) {
     if (!reviewer) return undefined;
     requestId.current += 1;
     const currentRequestId = requestId.current;
+    if (reviewer === 'district_accountant' && !branchCode) {
+      return () => {
+        if (requestId.current === currentRequestId) requestId.current += 1;
+      };
+    }
     const fetchHistory = async () => {
       try {
         const response = await getSavingsAccountWorkflowHistory(reviewer, {
@@ -370,7 +413,7 @@ export default function StaffWorkflowHistoryPage({ portal = 'staff' }) {
     setToDate('');
     setApplicationTypeFilter('all');
     setError('');
-    setLoading(true);
+    setLoading(reviewer !== 'district_accountant' || Boolean(branchCode));
     setAppliedRange(null);
   };
 
@@ -566,6 +609,45 @@ export default function StaffWorkflowHistoryPage({ portal = 'staff' }) {
                 className="rounded-xl border border-slate-200 px-3 py-2 font-normal"
               />
             </label>
+            {reviewer === 'district_accountant' && (
+              <label className="grid gap-1 text-sm font-semibold text-slate-700">
+                Branch
+                <select
+                  value={branchCode}
+                  disabled={branchesLoading}
+                  onChange={(event) => {
+                    const selectedBranchCode = event.target.value;
+                    setBranchCode(selectedBranchCode);
+                    setLoading(Boolean(selectedBranchCode));
+                    if (!selectedBranchCode) {
+                      setHistory([]);
+                      setError('');
+                    }
+                  }}
+                  className="min-w-52 rounded-xl border border-slate-200 bg-white px-3 py-2 font-normal disabled:opacity-50"
+                >
+                  <option value="">
+                    {branchesLoading ? 'Loading branches...' : 'Select a branch'}
+                  </option>
+                  {branches.map((branch, index) => {
+                    const code = branch.branch_code
+                      || branch.code
+                      || branch.branch?.branch_code;
+                    if (!code) return null;
+                    const name = branch.branch_name
+                      || branch.name
+                      || branch.office_name
+                      || branch.branch?.branch_name
+                      || code;
+                    return (
+                      <option key={code || index} value={code}>
+                        {name} ({code})
+                      </option>
+                    );
+                  })}
+                </select>
+              </label>
+            )}
             {showApplicationTypeFilter && (
               <label className="grid gap-1 text-sm font-semibold text-slate-700">
                 Application type
@@ -577,12 +659,13 @@ export default function StaffWorkflowHistoryPage({ portal = 'staff' }) {
                   <option value="all">All applications</option>
                   <option value="member_registration">Member Registration</option>
                   <option value="savings">Savings Schemes</option>
+                  <option value="shares">Shares</option>
                 </select>
               </label>
             )}
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || (reviewer === 'district_accountant' && !branchCode)}
               className="rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50"
             >
               Apply dates
@@ -598,10 +681,11 @@ export default function StaffWorkflowHistoryPage({ portal = 'staff' }) {
             <button
               type="button"
               onClick={() => {
+                if (reviewer === 'district_accountant' && !branchCode) return;
                 setLoading(true);
                 setRefreshVersion((version) => version + 1);
               }}
-              disabled={loading}
+              disabled={loading || (reviewer === 'district_accountant' && !branchCode)}
               className="ml-auto inline-flex items-center gap-2 rounded-xl border border-teal-200 bg-white px-4 py-2.5 text-sm font-bold text-teal-900 disabled:opacity-50"
             >
               <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> Refresh
@@ -611,6 +695,9 @@ export default function StaffWorkflowHistoryPage({ portal = 'staff' }) {
             <p className="mt-2 text-xs text-slate-500">
               All history is shown until you apply a date filter.
             </p>
+          )}
+          {branchesError && reviewer === 'district_accountant' && (
+            <p role="alert" className="mt-2 text-sm text-rose-700">{branchesError}</p>
           )}
         </section>
 
@@ -626,7 +713,11 @@ export default function StaffWorkflowHistoryPage({ portal = 'staff' }) {
               <Loader2 className="h-5 w-5 animate-spin text-teal-700" /> Loading workflow history...
             </div>
           ) : filteredHistory.length === 0 ? (
-            <div className="p-12 text-center text-sm text-slate-500">No workflow history is available for the selected filters.</div>
+            <div className="p-12 text-center text-sm text-slate-500">
+              {reviewer === 'district_accountant' && !branchCode
+                ? 'Select a branch to view workflow history.'
+                : 'No workflow history is available for the selected filters.'}
+            </div>
           ) : (
             <>
               <div className="space-y-3 p-3 xl:hidden">

@@ -1,14 +1,17 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Eye, FileText, Loader2, PiggyBank, RefreshCw, UserPlus, X } from 'lucide-react';
+import { Coins, Eye, FileText, Loader2, PiggyBank, RefreshCw, UserPlus, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import DashboardLayout from '../../components/dashboard/DashboardLayout';
+import WorkflowAuditTimeline from '../../components/dashboard/WorkflowAuditTimeline';
 import { getStaffMyMemberRegistrationApplications } from '../../services/memberRegistrationApiService';
 import { getStaffMySavingsApplications } from '../../services/staffAccountApplicationApiService';
+import { getStaffMyShareApplications } from '../../services/shareApplicationService';
 import { resolveMemberRegistrationQrUrl } from '../../services/memberRegistrationApiService';
 
 const APPLICATION_TYPES = [
-  { id: 'member', label: 'Member Registrations', icon: UserPlus },
-  { id: 'savings', label: 'Savings Applications', icon: PiggyBank },
+  { id: 'member', label: 'Member Registrations', icon: UserPlus, path: 'member-registrations' },
+  { id: 'savings', label: 'Savings Applications', icon: PiggyBank, path: 'savings' },
+  { id: 'shares', label: 'Share Application', icon: Coins, path: 'shares' },
 ];
 
 const APPLICATION_STATUSES = [
@@ -23,6 +26,7 @@ const SUMMARY_FIELDS = [
     keys: [
       'application_code',
       'applicationCode',
+      'share_application_code',
       'application_number',
       'application_no',
       'code',
@@ -44,6 +48,21 @@ const SUMMARY_FIELDS = [
       'member.name',
       'customer.full_name',
     ],
+  },
+  {
+    id: 'share_number',
+    label: 'Share Number',
+    keys: ['share_number', 'share_no', 'share_code'],
+  },
+  {
+    id: 'number_of_shares',
+    label: 'Number of Shares',
+    keys: ['number_of_shares', 'shares_count', 'quantity'],
+  },
+  {
+    id: 'payment_method',
+    label: 'Payment Method',
+    keys: ['payment_method'],
   },
   {
     id: 'phone',
@@ -89,14 +108,30 @@ function getApplicationsResponse(response) {
   if (Array.isArray(response)) return response;
   return response?.applications
     || response?.my_applications
+    || response?.shares
+    || response?.my_shares
+    || response?.share_applications
+    || response?.my_share_applications
     || response?.pending_applications
+    || response?.pending_shares
+    || response?.pending_share_applications
     || response?.approved_applications
+    || response?.approved_shares
+    || response?.approved_share_applications
     || response?.items
     || response?.results
     || response?.data?.applications
     || response?.data?.my_applications
+    || response?.data?.shares
+    || response?.data?.my_shares
+    || response?.data?.share_applications
+    || response?.data?.my_share_applications
     || response?.data?.pending_applications
+    || response?.data?.pending_shares
+    || response?.data?.pending_share_applications
     || response?.data?.approved_applications
+    || response?.data?.approved_shares
+    || response?.data?.approved_share_applications
     || response?.data;
 }
 
@@ -110,6 +145,18 @@ function flattenApplication(application, parentKey = '', result = {}) {
     }
   });
   return result;
+}
+
+function flattenApplicationDetails(application) {
+  const flattened = flattenApplication(application);
+  const workflowAudit = application?.workflow_audit || application?.workflowAudit;
+  if (workflowAudit) {
+    Object.keys(flattened)
+      .filter((key) => key.startsWith('workflow_audit.') || key.startsWith('workflowAudit.'))
+      .forEach((key) => delete flattened[key]);
+    flattened.workflow_audit = workflowAudit;
+  }
+  return flattened;
 }
 
 function formatColumnLabel(key) {
@@ -190,6 +237,10 @@ export default function StaffMyApplications({
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [detailsApplication, setDetailsApplication] = useState(null);
   const isMemberApplications = applicationType === 'member';
+  const isShareApplications = applicationType === 'shares';
+  const applicationTypes = portal === 'staff'
+    ? APPLICATION_TYPES
+    : APPLICATION_TYPES.filter((type) => type.id !== 'shares');
   const typeConfig = APPLICATION_TYPES.find((type) => type.id === applicationType) || APPLICATION_TYPES[0];
   const flattenedApplications = useMemo(
     () => applications.map((application) => flattenApplication(application)),
@@ -203,9 +254,10 @@ export default function StaffMyApplications({
   );
   const detailSections = useMemo(() => {
     if (!detailsApplication) return [];
-    const flattened = flattenApplication(detailsApplication);
+    const flattened = flattenApplicationDetails(detailsApplication);
     const sections = new Map();
     Object.entries(flattened).forEach(([key, value]) => {
+      if (key === 'workflow_audit') return;
       if (!hasApplicationValue(value)) return;
       const section = getDetailSection(key);
       if (!sections.has(section)) sections.set(section, []);
@@ -221,13 +273,19 @@ export default function StaffMyApplications({
       .filter((section) => sections.has(section))
       .map((section) => [section, sections.get(section)]);
   }, [detailsApplication]);
-  const activeTab = isMemberApplications ? 'my_member_registrations' : 'my_savings_applications';
+  const activeTab = isMemberApplications
+    ? 'my_member_registrations'
+    : isShareApplications
+      ? 'my_share_applications'
+      : 'my_savings_applications';
 
   const loadApplications = useCallback(async () => {
     try {
       const response = isMemberApplications
         ? await getStaffMyMemberRegistrationApplications(status)
-        : await getStaffMySavingsApplications(status);
+        : isShareApplications
+          ? await getStaffMyShareApplications(status)
+          : await getStaffMySavingsApplications(status);
       const list = getApplicationsResponse(response);
       if (!Array.isArray(list)) {
         throw new Error('The my applications response is not a valid list.');
@@ -239,7 +297,7 @@ export default function StaffMyApplications({
     } finally {
       setLoading(false);
     }
-  }, [isMemberApplications, status]);
+  }, [isMemberApplications, isShareApplications, status]);
 
   useEffect(() => {
     loadApplications();
@@ -255,7 +313,7 @@ export default function StaffMyApplications({
               <FileText className="h-6 w-6 text-teal-700" /> My Applications
             </h1>
             <p className="mt-2 text-sm text-slate-600">
-              View the status of member registrations and savings applications you submitted.
+              View the status of applications you submitted.
             </p>
           </div>
           <button
@@ -274,11 +332,11 @@ export default function StaffMyApplications({
 
         <section className="space-y-4">
           <div className="flex flex-wrap gap-2 rounded-2xl border border-slate-200 bg-white p-2" role="tablist" aria-label="Application type">
-            {APPLICATION_TYPES.map((type) => {
+            {applicationTypes.map((type) => {
               const Icon = type.icon;
               const selected = type.id === applicationType;
               const pathPrefix = portal === 'branch_manager' ? '/branch-manager' : '/staff';
-              const path = `${pathPrefix}/my-applications/${type.id === 'member' ? 'member-registrations' : 'savings'}`;
+              const path = `${pathPrefix}/my-applications/${type.path}`;
               return (
                 <Link
                   key={type.id}
@@ -462,46 +520,56 @@ export default function StaffMyApplications({
               </button>
             </header>
             <div className="overflow-y-auto px-5 py-5 sm:px-6">
-              {detailSections.length > 0 ? (
-                <div className="space-y-5">
-                  {detailSections.map(([section, fields]) => (
-                    <section key={section}>
-                      <h3 className="mb-3 border-b border-slate-100 pb-2 text-sm font-bold text-teal-900">
-                        {section}
-                      </h3>
-                      <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        {fields.map(({ key, value }) => {
-                          const displayValue = formatDetailValue(value, key);
-                          const isUrl = typeof value === 'string'
-                            && (key.endsWith('_url') || /^https?:\/\//i.test(value));
-                          const href = isUrl ? resolveMemberRegistrationQrUrl(value) : '';
-                          return (
-                            <div key={key} className="min-w-0 rounded-xl bg-slate-50 p-3">
-                              <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                                {formatColumnLabel(key)}
-                              </dt>
-                              <dd className="mt-1 break-words whitespace-pre-wrap text-sm text-slate-800">
-                                {href ? (
-                                  <a
-                                    href={href}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="break-all font-semibold text-teal-700 underline"
-                                  >
-                                    {displayValue}
-                                  </a>
-                                ) : displayValue}
-                              </dd>
-                            </div>
-                          );
-                        })}
-                      </dl>
-                    </section>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-sm text-slate-500">No populated details are available for this application.</p>
-              )}
+              <div className="space-y-5">
+                {detailSections.map(([section, fields]) => (
+                  <section key={section}>
+                    <h3 className="mb-3 border-b border-slate-100 pb-2 text-sm font-bold text-teal-900">
+                      {section}
+                    </h3>
+                    <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      {fields.map(({ key, value }) => {
+                        const displayValue = formatDetailValue(value, key);
+                        const isUrl = typeof value === 'string'
+                          && (key.endsWith('_url') || /^https?:\/\//i.test(value));
+                        const href = isUrl ? resolveMemberRegistrationQrUrl(value) : '';
+                        return (
+                          <div key={key} className="min-w-0 rounded-xl bg-slate-50 p-3">
+                            <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                              {formatColumnLabel(key)}
+                            </dt>
+                            <dd className="mt-1 break-words whitespace-pre-wrap text-sm text-slate-800">
+                              {href ? (
+                                <a
+                                  href={href}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="break-all font-semibold text-teal-700 underline"
+                                >
+                                  {displayValue}
+                                </a>
+                              ) : displayValue}
+                            </dd>
+                          </div>
+                        );
+                      })}
+                    </dl>
+                  </section>
+                ))}
+                <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+                  <h3 className="mb-4 border-b border-slate-100 pb-3 text-sm font-black text-slate-900 sm:text-base">
+                    Workflow Audit Information
+                  </h3>
+                  <WorkflowAuditTimeline
+                    value={detailsApplication.workflow_audit || detailsApplication.workflowAudit}
+                    fallbackCreatedAt={detailsApplication.created_at || detailsApplication.createdAt}
+                  />
+                </section>
+                {detailSections.length === 0 && !hasApplicationValue(
+                  detailsApplication.workflow_audit || detailsApplication.workflowAudit,
+                ) && (
+                  <p className="text-sm text-slate-500">No populated details are available for this application.</p>
+                )}
+              </div>
             </div>
             <footer className="flex justify-end border-t border-slate-200 px-5 py-4 sm:px-6">
               <button

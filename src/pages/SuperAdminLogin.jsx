@@ -48,13 +48,14 @@ export default function SuperAdminLogin() {
     const expiredMsg = sessionStorage.getItem('auth_expired_message');
     const stateMsg = location.state?.error || location.state?.message;
 
-    if (stateMsg) {
+    if (expiredQuery || expiredMsg || stateMsg) {
       setAuthStatus({
         type: 'error',
-        message: stateMsg,
+        message: stateMsg || expiredMsg || t("login.superAdmin.sessionExpired", "Token is expired please login again"),
       });
+      sessionStorage.removeItem('auth_expired_message');
     }
-  }, [location, searchParams]);
+  }, [location, searchParams, t]);
 
   const handleLoginDemo = (customName = null) => {
     setIsLoading(true);

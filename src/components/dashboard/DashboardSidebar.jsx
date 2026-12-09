@@ -18,13 +18,10 @@ import {
   HelpCircle,
   X,
   UserCheck,
+  User,
   PiggyBank,
   Coins,
-  HeartHandshake,
-  Megaphone,
-  Bell,
   Headset,
-  User,
   AlertOctagon,
   ShieldAlert,
   Calculator,
@@ -109,6 +106,7 @@ const SIDEBAR_MESSAGES = {
   myApplications: { id: 'sidebar.myApplications', message: 'My Applications' },
   myMemberRegistrations: { id: 'sidebar.myMemberRegistrations', message: 'Member Registrations' },
   mySavingsApplications: { id: 'sidebar.mySavingsApplications', message: 'Savings Applications' },
+  myShareApplications: { id: 'sidebar.myShareApplications', message: 'Share Application' },
 };
 
 const BRANCH_MANAGER_SCHEME_ITEMS = [
@@ -214,20 +212,13 @@ export default function DashboardSidebar({
     member: [
       { id: 'overview', label: t("sidebar.dashboard", "Dashboard"), icon: LayoutDashboard, path: '/member/dashboard' },
       { id: 'profile', label: t("sidebar.myProfile", "My Profile"), icon: User, path: '/member/profile' },
-      { id: 'nominee', label: t("sidebar.nomineeDetails", "Nominee Details"), icon: HeartHandshake, path: '/member/nominee' },
-      { id: 'savings_schemes', label: t("sidebar.savingsSchemes", "Savings Schemes"), icon: PiggyBank, path: '/member/savings-schemes' },
-      { id: 'fd_mis_schemes', label: t("sidebar.fdMisSchemes", "FD / MIS Schemes"), icon: Coins, path: '/member/fd-mis-schemes' },
-      { id: 'investment_schemes', label: t("sidebar.investmentSchemes", "Investment Schemes"), icon: TrendingUp, path: '/member/investment-schemes' },
-      { id: 'loan_schemes', label: t("sidebar.loanSchemes", "Loan Schemes"), icon: Landmark, path: '/member/loan-schemes' },
-      { id: 'announcements', label: t("sidebar.announcements", "Announcements"), icon: Megaphone, path: '/member/announcements' },
-      { id: 'notifications', label: t("sidebar.notifications", "Notifications"), icon: Bell, path: '/member/notifications' },
-      { id: 'security_events', label: t("dashboardSidebar.securityAccess", "Security & Access"), icon: ShieldCheck, path: '/member/security' },
-      { id: 'password_update', label: t("dashboardModule.passwordUpdate.badge", "Password Update"), icon: KeyRound, path: '/member/password-update' },
     ],
     branch_manager: [
       { id: 'overview', label: t("sidebar.branchDashboard", "Branch Dashboard"), icon: LayoutDashboard, path: '/branch-manager/dashboard' },
       { id: 'member_registration_review', label: t("sidebar.memberRegistrationReview", "Registration Payment Review"), icon: Receipt, path: '/branch-manager/member-registration-review' },
       { id: 'member_registration_applications', label: t("sidebar.memberRegistrationApplications", "Member Registration"), icon: UserPlus, path: '/branch-manager/member-registration' },
+      { id: 'share_applications', label: 'Shares', icon: Coins, path: '/branch-manager/shares' },
+      { id: 'share_approvals', label: 'Share Approvals', icon: Coins, path: '/branch-manager/share-approvals' },
       { id: 'savings_account_applications', label: 'Savings Account Applications', icon: PiggyBank, path: '/branch-manager/savings-account-applications' },
       { id: 'workflow_history', label: 'History', icon: History, path: '/branch-manager/workflow-history' },
     ],
@@ -323,6 +314,24 @@ export default function DashboardSidebar({
         icon: UserPlus,
         path: '/staff/member-registration',
       };
+      const shareVerificationItem = {
+        id: 'share_verification',
+        label: 'Share Verification',
+        icon: Coins,
+        path: '/staff/share-verification',
+      };
+      const shareApprovalsItem = {
+        id: 'share_approvals',
+        label: 'Share Approvals',
+        icon: Coins,
+        path: '/staff/share-approvals',
+      };
+      const shareCashReceiptsItem = {
+        id: 'share_cash_receipts',
+        label: 'Share Cash Verification',
+        icon: Coins,
+        path: '/staff/share-cash-receipts',
+      };
 
       if (isItAdmin) {
         return [
@@ -355,6 +364,7 @@ export default function DashboardSidebar({
           { id: 'overview', label: i18n.t("sidebar.staffDashboard", "Staff Dashboard"), icon: LayoutDashboard, path: '/staff/dashboard' },
           memberRegistrationItem,
           registrationReviewItem,
+          shareApprovalsItem,
           branchManagerSavingsApplicationsItem,
           workflowHistoryItem,
         ];
@@ -403,6 +413,7 @@ export default function DashboardSidebar({
           { id: 'overview', label: i18n.t("sidebar.staffDashboard", "Staff Dashboard"), icon: LayoutDashboard, path: '/staff/dashboard' },
           memberRegistrationItem,
           registrationReviewItem,
+          ...(isBranchAccountant || isDistrictAccountant ? [shareVerificationItem] : []),
           ...(isBranchAccountant
             ? [onlineSavingsAccountApplicationsItem, onlineFdAccountApplicationsItem, workflowHistoryItem]
             : isDistrictAccountant
@@ -422,6 +433,7 @@ export default function DashboardSidebar({
           { id: 'overview', label: i18n.t("sidebar.staffDashboard", "Staff Dashboard"), icon: LayoutDashboard, path: '/staff/dashboard' },
           memberRegistrationItem,
           cashPaymentReviewItem,
+          shareCashReceiptsItem,
           savingsAccountApplicationsItem,
           fdAccountApplicationsItem,
           workflowHistoryItem,
@@ -435,7 +447,20 @@ export default function DashboardSidebar({
     })()
   };
 
-  const currentNavItems = roleNavItems[role] || roleNavItems.member;
+  const baseNavItems = roleNavItems[role] || roleNavItems.member;
+  const currentNavItems = role === 'staff'
+    ? [
+        ...baseNavItems.slice(0, 2),
+        { id: 'share_applications', label: 'Shares', icon: Coins, path: '/staff/shares' },
+        ...baseNavItems.slice(2),
+      ]
+    : baseNavItems;
+  const canIssueMemberActivationCode = role === 'super_admin' || role === 'branch_manager' || isBranchManagerStaff;
+  const memberActivationPath = role === 'super_admin'
+    ? '/super-admin/member-activation'
+    : role === 'branch_manager'
+      ? '/branch-manager/member-activation'
+      : '/staff/member-activation';
   const staffSchemeItems = [
     { id: 'schemes', label: 'Schemes', icon: Landmark, path: '/staff/schemes' },
     { id: 'loan_schemes', label: 'Loan Schemes', icon: Landmark, path: '/staff/loan-schemes' },
@@ -781,6 +806,34 @@ export default function DashboardSidebar({
             );
           })}
 
+          {canIssueMemberActivationCode && (
+            <div className="mt-4 border-t border-slate-100 pt-4">
+              <div className="px-3 pb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                Member Activation
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  if (location.pathname !== memberActivationPath) navigate(memberActivationPath);
+                  if (onTabChange) onTabChange('member_activation_code');
+                  if (onClose) onClose();
+                }}
+                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200 cursor-pointer ${
+                  activeTab === 'member_activation_code' || location.pathname === memberActivationPath
+                    ? 'bg-gradient-to-r from-[#14b8a6] to-[#2dd4bf] text-white shadow-md shadow-teal-500/20'
+                    : 'text-slate-600 hover:bg-teal-50/70 hover:text-[#0f766e]'
+                }`}
+              >
+                <KeyRound className={`w-4 h-4 flex-shrink-0 ${
+                  activeTab === 'member_activation_code' || location.pathname === memberActivationPath
+                    ? 'text-white'
+                    : 'text-slate-400'
+                }`} />
+                <span className="min-w-0 flex-1 truncate whitespace-nowrap text-left">Issue Activation Code</span>
+              </button>
+            </div>
+          )}
+
           {(role === 'staff' || role === 'branch_manager') && (
             <div className="mt-4 border-t border-slate-100 pt-4">
               <div className="px-3 pb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
@@ -799,6 +852,12 @@ export default function DashboardSidebar({
                   icon: PiggyBank,
                   path: `/${role === 'branch_manager' ? 'branch-manager' : 'staff'}/my-applications/savings`,
                 },
+                ...(role === 'staff' ? [{
+                  id: 'my_share_applications',
+                  label: t(SIDEBAR_MESSAGES.myShareApplications.id, SIDEBAR_MESSAGES.myShareApplications.message),
+                  icon: Coins,
+                  path: '/staff/my-applications/shares',
+                }] : []),
               ].map((item) => {
                 const Icon = item.icon;
                 const isActive = activeTab === item.id || location.pathname === item.path;
@@ -923,44 +982,57 @@ export default function DashboardSidebar({
                   {t("sidebar.approvedMembers", "Branch Manager Approved Members")}
                 </span>
               </button>
+              {role === 'super_admin' && [
+                {
+                  id: 'approved_savings_applications',
+                  label: t("sidebar.approvedSavingsApplications", "Approved Savings Applications"),
+                  icon: PiggyBank,
+                  path: '/super-admin/approved-savings-applications',
+                },
+                {
+                  id: 'approved_shares',
+                  label: t("sidebar.approvedShares", "Approved Shares"),
+                  icon: Coins,
+                  path: '/super-admin/approved-shares',
+                },
+              ].map((item) => {
+                const Icon = item.icon;
+                const isActive = activeTab === item.id || location.pathname === item.path;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      if (location.pathname !== item.path) navigate(item.path);
+                      if (onTabChange) onTabChange(item.id);
+                      if (onClose) onClose();
+                    }}
+                    className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200 cursor-pointer ${
+                      isActive
+                        ? 'bg-gradient-to-r from-[#14b8a6] to-[#2dd4bf] text-white shadow-md shadow-teal-500/20'
+                        : 'text-slate-600 hover:bg-teal-50/70 hover:text-[#0f766e]'
+                    }`}
+                  >
+                    <Icon className={`w-4 h-4 flex-shrink-0 ${isActive ? 'text-white' : 'text-slate-400'}`} />
+                    <span className="min-w-0 flex-1 truncate whitespace-nowrap text-left">{item.label}</span>
+                  </button>
+                );
+              })}
             </div>
           )}
 
-          {role !== 'super_admin' && role !== 'branch_manager' && role !== 'staff' && (
+          {role !== 'super_admin' && role !== 'branch_manager' && role !== 'staff' && role !== 'member' && (
             <>
               <div className="pt-4 px-3 pb-2 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
                 {t("sidebar.supportHelp", "SUPPORT & HELP")}
               </div>
-
-              {role === 'member' ? (
-                <button
-                  onClick={() => {
-                    navigate('/member/helpdesk');
-                    if (onTabChange) onTabChange('helpdesk');
-                    if (onClose) onClose();
-                  }}
-                  className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200 cursor-pointer ${
-                    location.pathname === '/member/helpdesk' || location.pathname === '/member/service-requests' || activeTab === 'helpdesk'
-                      ? 'bg-gradient-to-r from-[#14b8a6] to-[#2dd4bf] text-white shadow-md shadow-teal-500/20'
-                      : 'text-slate-600 hover:bg-teal-50/70 hover:text-[#0f766e]'
-                  }`}
-                >
-                  <HelpCircle className={`w-4 h-4 ${
-                    location.pathname === '/member/helpdesk' || location.pathname === '/member/service-requests' || activeTab === 'helpdesk'
-                      ? 'text-white'
-                      : 'text-slate-400'
-                  }`} />
-                  <span>{t("sidebar.societyHelpdesk", "Society Helpdesk")}</span>
-                </button>
-              ) : (
-                <Link
-                  to="/contact"
-                  className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors"
-                >
-                  <HelpCircle className="w-4 h-4 text-slate-400" />
-                  <span>{t("sidebar.societyHelpdesk", "Society Helpdesk")}</span>
-                </Link>
-              )}
+              <Link
+                to="/contact"
+                className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors"
+              >
+                <HelpCircle className="w-4 h-4 text-slate-400" />
+                <span>{t("sidebar.societyHelpdesk", "Society Helpdesk")}</span>
+              </Link>
             </>
           )}
         </div>
@@ -991,16 +1063,7 @@ export default function DashboardSidebar({
           return (
             <div className="p-4 border-t border-slate-100 bg-slate-50/50">
               <div
-                onClick={() => {
-                  if (role === 'member') {
-                    navigate('/member/profile');
-                    if (onClose) onClose();
-                  }
-                }}
-                className={`flex items-center gap-3 mb-3 p-1.5 -m-1.5 rounded-xl transition-colors ${
-                  role === 'member' ? 'hover:bg-teal-50/70 cursor-pointer group' : ''
-                }`}
-                title={role === 'member' ? t("dashboardHeader.viewMyFullProfile", "View My Full Profile") : ''}
+                className="flex items-center gap-3 mb-3 p-1.5 -m-1.5 rounded-xl transition-colors"
               >
                 <div className="w-9 h-9 rounded-full bg-teal-50 text-[#0f766e] font-bold flex items-center justify-center text-sm border border-teal-200/60 group-hover:scale-105 transition-transform">
                   {resolvedSidebarAvatar}

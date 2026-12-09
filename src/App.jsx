@@ -23,10 +23,12 @@ import MemberHelpdesk from './pages/dashboard/MemberHelpdesk';
 import MemberAnnouncements from './pages/dashboard/MemberAnnouncements';
 import MemberNotifications from './pages/dashboard/MemberNotifications';
 import MemberNominee from './pages/dashboard/MemberNominee';
-import MemberProfile from './pages/dashboard/MemberProfile';
+import MyProfile from './pages/dashboard/MyProfile';
 import MemberSecurityEvents from './pages/dashboard/MemberSecurityEvents';
 import StaffDashboard from './pages/dashboard/StaffDashboard';
 import StaffMyApplications from './pages/dashboard/StaffMyApplications';
+import StaffSharesPage from './pages/dashboard/StaffSharesPage';
+import StaffShareWorkflowPage from './pages/dashboard/StaffShareWorkflowPage';
 import StaffCashReconciliation from './pages/dashboard/StaffCashReconciliation';
 import StaffCashOperations from './pages/dashboard/StaffCashOperations';
 import StaffServiceRequests from './pages/dashboard/StaffServiceRequests';
@@ -52,6 +54,7 @@ import SuperAdminDashboard from './pages/dashboard/SuperAdminDashboard';
 import SuperAdminOffices from './pages/dashboard/SuperAdminOffices';
 import SuperAdminAccountProductCodes from './pages/dashboard/SuperAdminAccountProductCodes';
 import SuperAdminShareSettings from './pages/dashboard/SuperAdminShareSettings';
+import SuperAdminApprovedRecordsPage from './pages/dashboard/SuperAdminApprovedRecordsPage';
 import SuperAdminRoles from './pages/dashboard/SuperAdminRoles';
 import SuperAdminEmployees from './pages/dashboard/SuperAdminEmployees';
 import SuperAdminUsers from './pages/dashboard/SuperAdminUsers';
@@ -66,6 +69,7 @@ import SuperAdminStaff from './pages/dashboard/SuperAdminStaff';
 import SuperAdminMembers from './pages/dashboard/SuperAdminMembers';
 import SuperAdminSchemeCatalogue from './pages/dashboard/SuperAdminSchemeCatalogue';
 import SuperAdminMemberRegistrationSettings from './pages/dashboard/SuperAdminMemberRegistrationSettings';
+import MemberActivationCodePage from './pages/dashboard/MemberActivationCodePage';
 import StaffMemberRegistrationApplication from './pages/dashboard/StaffMemberRegistrationApplication';
 import MemberRegistrationPaymentReview from './pages/dashboard/MemberRegistrationPaymentReview';
 import CashPaymentReview from './pages/dashboard/CashPaymentReview';
@@ -209,11 +213,14 @@ function MainApp() {
         <Route path="/super-admin/offices" element={<SuperAdminOffices />} />
         <Route path="/super-admin/account-product-codes" element={<SuperAdminAccountProductCodes />} />
         <Route path="/super-admin/share-settings" element={<SuperAdminShareSettings />} />
+        <Route path="/super-admin/approved-savings-applications" element={<SuperAdminApprovedRecordsPage recordType="savings" />} />
+        <Route path="/super-admin/approved-shares" element={<SuperAdminApprovedRecordsPage recordType="shares" />} />
         <Route path="/super-admin/cost-centres" element={<CostCentres role="super_admin" />} />
         <Route path="/super-admin/roles" element={<SuperAdminRoles />} />
         <Route path="/super-admin/employees" element={<SuperAdminEmployees />} />
         <Route path="/super-admin/users" element={<SuperAdminUsers />} />
         <Route path="/super-admin/member-registration-settings" element={<SuperAdminMemberRegistrationSettings />} />
+        <Route path="/super-admin/member-activation" element={<MemberActivationCodePage portal="super_admin" />} />
         <Route path="/super-admin/approved-members" element={<ApprovedMembersPage role="super_admin" />} />
 
         {/* Super Admin Legacy Redirects */}
@@ -280,6 +287,12 @@ function MainApp() {
         <Route path="/branch-admin/approved-members" element={<ApprovedMembersPage role="branch_manager" />} />
         <Route path="/branch-manager/member-registration" element={<StaffMemberRegistrationApplication portal="branch_manager" />} />
         <Route path="/branch-admin/member-registration" element={<StaffMemberRegistrationApplication portal="branch_manager" />} />
+        <Route path="/branch-manager/member-activation" element={<MemberActivationCodePage portal="branch_manager" />} />
+        <Route path="/branch-admin/member-activation" element={<MemberActivationCodePage portal="branch_manager" />} />
+        <Route path="/branch-manager/shares" element={<StaffSharesPage portal="branch_manager" />} />
+        <Route path="/branch-admin/shares" element={<StaffSharesPage portal="branch_manager" />} />
+        <Route path="/branch-manager/share-approvals" element={<StaffShareWorkflowPage portal="branch_manager" reviewer="branch_manager" />} />
+        <Route path="/branch-admin/share-approvals" element={<StaffShareWorkflowPage portal="branch_manager" reviewer="branch_manager" />} />
         <Route path="/branch-manager/nominees" element={<BranchManagerNominees />} />
         <Route path="/branch-admin/nominees" element={<BranchManagerNominees />} />
         <Route path="/branch-manager/nominee" element={<BranchManagerNominees />} />
@@ -338,8 +351,8 @@ function MainApp() {
 
         {/* Member Page Routes */}
         <Route path="/member/dashboard" element={<MemberDashboard />} />
-        <Route path="/member/profile" element={<MemberProfile />} />
-        <Route path="/member/profile/full" element={<MemberProfile />} />
+        <Route path="/member/profile" element={<MyProfile />} />
+        <Route path="/member/profile/full" element={<MyProfile />} />
         <Route path="/member/nominee" element={<MemberNominee />} />
         <Route path="/member/nominees" element={<MemberNominee />} />
         <Route path="/member/savings-schemes" element={<MemberSavingsSchemes />} />
@@ -364,6 +377,12 @@ function MainApp() {
         <Route path="/staff/dashboard" element={<StaffDashboard />} />
         <Route path="/staff/my-applications/member-registrations" element={<StaffMyApplications applicationType="member" />} />
         <Route path="/staff/my-applications/savings" element={<StaffMyApplications applicationType="savings" />} />
+        <Route path="/staff/my-applications/shares" element={<StaffMyApplications applicationType="shares" />} />
+        <Route path="/staff/member-activation" element={<MemberActivationCodePage portal="staff" />} />
+        <Route path="/staff/shares" element={<StaffSharesPage />} />
+        <Route path="/staff/share-verification" element={<StaffShareWorkflowPage />} />
+        <Route path="/staff/share-approvals" element={<StaffShareWorkflowPage reviewer="branch_manager" />} />
+        <Route path="/staff/share-cash-receipts" element={<StaffShareWorkflowPage reviewer="cashier" />} />
         <Route path="/staff/member-registration" element={<StaffMemberRegistrationApplication />} />
         <Route path="/staff/member-registration-review" element={<MemberRegistrationPaymentReview />} />
         <Route path="/staff/cash-payment-review" element={<CashPaymentReview />} />

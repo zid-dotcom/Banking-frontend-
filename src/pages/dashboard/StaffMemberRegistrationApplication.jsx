@@ -33,6 +33,16 @@ const REQUIRED_DOCUMENTS = [
 
 const INPUT_CLASS = 'mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none transition focus:border-teal-500 focus:bg-white';
 
+function formatCurrency(value) {
+  const amount = Number(value);
+  return new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(Number.isFinite(amount) ? amount : 0);
+}
+
 export default function StaffMemberRegistrationApplication({ portal = 'staff' }) {
   const [fields, setFields] = useState(EMPTY_FIELDS);
   const [documents, setDocuments] = useState({});
@@ -77,6 +87,13 @@ export default function StaffMemberRegistrationApplication({ portal = 'staff' })
   }, [settingsRetry]);
 
   const qrImageUrl = resolveMemberRegistrationQrUrl(registrationSettings?.qr_image_url);
+  const membershipFee = Number(registrationSettings?.membership_fee ?? 0);
+  const shareAmount = Number(registrationSettings?.share_amount ?? 0);
+  const initialShareCount = Number(registrationSettings?.initial_share_count ?? 0);
+  const initialShareTotal = Number(
+    registrationSettings?.initial_share_total ?? shareAmount * initialShareCount,
+  );
+  const totalDue = Number(registrationSettings?.total_due ?? membershipFee + initialShareTotal);
   const settingsReady = Number(registrationSettings?.membership_fee) > 0 && Boolean(qrImageUrl);
   const isOnlinePayment = fields.payment_method === 'online';
   const isCashPayment = fields.payment_method === 'cash';
@@ -293,6 +310,31 @@ export default function StaffMemberRegistrationApplication({ portal = 'staff' })
 
           <section className="border-t border-slate-100 pt-6">
             <h2 className="mb-4 text-lg font-black text-slate-900">Payment method</h2>
+            {settingsLoading ? (
+              <p className="mb-5 flex items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-500">
+                <Loader2 className="h-4 w-4 animate-spin" /> Loading registration charges...
+              </p>
+            ) : registrationSettings && (
+              <div className="mb-5 rounded-2xl border border-teal-100 bg-teal-50/60 p-4 sm:p-5">
+                <h3 className="mb-3 text-sm font-black text-slate-900">Registration charges</h3>
+                <dl className="space-y-2 text-sm">
+                  <div className="flex items-center justify-between gap-4">
+                    <dt className="text-slate-600">Membership Fee</dt>
+                    <dd className="font-semibold text-slate-900">{formatCurrency(membershipFee)}</dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-4">
+                    <dt className="text-slate-600">Share Price</dt>
+                    <dd className="text-right font-semibold text-slate-900">
+                      {formatCurrency(initialShareTotal)}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-4 border-t border-teal-200 pt-2">
+                    <dt className="font-black text-slate-900">Total Estimate</dt>
+                    <dd className="text-lg font-black text-teal-800">{formatCurrency(totalDue)}</dd>
+                  </div>
+                </dl>
+              </div>
+            )}
             <label className="mb-5 block max-w-sm text-sm font-bold text-slate-700">Payment method *
               <select name="payment_method" required value={fields.payment_method} onChange={setField} className={INPUT_CLASS}>
                 <option value="" disabled>Please select a payment method</option>
@@ -305,7 +347,7 @@ export default function StaffMemberRegistrationApplication({ portal = 'staff' })
                 <h3 className="mb-4 text-lg font-black text-slate-900">Payment and documents</h3>
             <div className="mb-5 grid gap-4 rounded-2xl border border-teal-100 bg-teal-50/60 p-4 sm:grid-cols-[minmax(0,1fr)_180px] sm:items-center">
               <div>
-                <p className="text-sm font-bold text-slate-800">Membership fee</p>
+                <p className="text-sm font-bold text-slate-800">Total amount to pay</p>
                 {settingsLoading ? (
                   <p className="mt-2 flex items-center gap-2 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading payment details...</p>
                 ) : settingsError ? (
@@ -324,8 +366,8 @@ export default function StaffMemberRegistrationApplication({ portal = 'staff' })
                   </div>
                 ) : settingsReady ? (
                   <>
-                    <p className="mt-1 text-2xl font-black text-teal-800">₹{registrationSettings.membership_fee}</p>
-                    <p className="mt-1 text-xs text-slate-600">Scan this QR code to pay, then enter the transaction ID and upload the receipt.</p>
+                    <p className="mt-1 text-2xl font-black text-teal-800">{formatCurrency(totalDue)}</p>
+                    <p className="mt-1 text-xs text-slate-600">Scan this QR code to pay the total shown above, then enter the transaction ID and upload the receipt.</p>
                   </>
                 ) : (
                   <p className="mt-2 text-sm text-slate-500">Payment setup is unavailable. Retry loading or contact an administrator.</p>

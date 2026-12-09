@@ -393,16 +393,22 @@ export default function MemberRegistrationPaymentReview({ portal = 'staff' }) {
           ?? updated?.application?.payment_status
           ?? updated?.data?.payment_status
           ?? action;
-        setApplications((current) => current.map((item) => (
-          getApplicationCode(item) === applicationCode
-            ? {
-                ...item,
-                ...(updated || {}),
-                payment_status: updatedPaymentStatus,
-                ...(trimmedNote ? { payment_note: trimmedNote } : {}),
-              }
-            : item
-        )));
+        if (isDistrictAccountant) {
+          setApplications((current) => current.filter(
+            (item) => getApplicationCode(item) !== applicationCode,
+          ));
+        } else {
+          setApplications((current) => current.map((item) => (
+            getApplicationCode(item) === applicationCode
+              ? {
+                  ...item,
+                  ...(updated || {}),
+                  payment_status: updatedPaymentStatus,
+                  ...(trimmedNote ? { payment_note: trimmedNote } : {}),
+                }
+              : item
+          )));
+        }
         setFeedback({
           type: 'success',
           title: action === 'credited' ? 'Payment marked as credited' : 'Payment marked as not credited',
@@ -417,6 +423,7 @@ export default function MemberRegistrationPaymentReview({ portal = 'staff' }) {
       } else if (action === 'forward_to_manager') {
         await forwardBranchAccountantApplicationToManager(applicationCode);
         setApplications((current) => current.filter((item) => getApplicationCode(item) !== applicationCode));
+        setCashApplications((current) => current.filter((item) => getApplicationCode(item) !== applicationCode));
         setFeedback({ type: 'success', title: 'Forwarded to manager', message: `${applicationCode} was forwarded to the branch manager.` });
         window.dispatchEvent(new Event('member-registration-pending-updated'));
       } else {
@@ -483,9 +490,9 @@ export default function MemberRegistrationPaymentReview({ portal = 'staff' }) {
         || application.cash_approval?.status
         || application.approval_status,
     );
-    const cashAlreadyReviewed = cashStatus === 'approved' || cashStatus === 'not_approved';
-    const useFullWidthActions = isBranchAccountant
-      && (paymentTab === 'online' || paymentTab === 'cash');
+    const useFullWidthActions = isManager || (
+      isBranchAccountant && (paymentTab === 'online' || paymentTab === 'cash')
+    );
 
     return (
       <div className={`${
@@ -494,11 +501,15 @@ export default function MemberRegistrationPaymentReview({ portal = 'staff' }) {
           : 'flex flex-wrap justify-end gap-2'
       }`}>
         {isCashReview ? (
-          cashAlreadyReviewed ? (
-            <span className={`inline-flex items-center gap-1 rounded-lg px-3 py-2 text-xs font-bold ${
-              cashStatus === 'approved' ? 'bg-emerald-50 text-emerald-800' : 'bg-rose-50 text-rose-800'
-            } ${useFullWidthActions ? 'col-span-2 justify-center' : ''}`}>
-              {cashStatus === 'approved' ? 'Cash payment approved' : 'Cash payment not approved'}
+          cashStatus === 'approved' ? (
+            <span className="col-span-2 inline-flex items-center justify-center gap-1 rounded-lg bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800">
+              <CheckCircle2 className="h-4 w-4" /> Cash payment approved
+            </span>
+          ) : cashStatus === 'not_approved' ? (
+            <span className={`inline-flex items-center gap-1 rounded-lg bg-rose-50 px-3 py-2 text-xs font-bold text-rose-800 ${
+              useFullWidthActions ? 'col-span-2 justify-center' : ''
+            }`}>
+              Cash payment not approved
             </span>
           ) : (
             <>
@@ -583,7 +594,7 @@ export default function MemberRegistrationPaymentReview({ portal = 'staff' }) {
               type="button"
               disabled={busyCode === code}
               onClick={() => openNoteModal(application, 'approved')}
-              className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50"
+              className="inline-flex w-full items-center justify-center rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50"
             >
               Approve
             </button>
@@ -591,7 +602,7 @@ export default function MemberRegistrationPaymentReview({ portal = 'staff' }) {
               type="button"
               disabled={busyCode === code}
               onClick={() => openNoteModal(application, 'rejected')}
-              className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-800 disabled:opacity-50"
+              className="inline-flex w-full items-center justify-center rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-800 disabled:opacity-50"
             >
               Reject
             </button>
@@ -665,6 +676,7 @@ export default function MemberRegistrationPaymentReview({ portal = 'staff' }) {
           <ApprovedMembersSection
             title={isManager ? 'Approved Members' : undefined}
             compactView
+            searchable
           />
         ) : (
         <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">

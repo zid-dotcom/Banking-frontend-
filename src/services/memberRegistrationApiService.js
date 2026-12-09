@@ -1,6 +1,7 @@
 import { getAuthHeaders, parseApiError } from './superadminApiService';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'https://banking-backend-qdoh.onrender.com';
+let branchManagerPendingApprovalsRequest;
 
 async function request(path, options = {}) {
   const headers = options.auth === false ? { Accept: 'application/json' } : getAuthHeaders();
@@ -122,12 +123,78 @@ export function forwardBranchAccountantApplicationToManager(applicationCode) {
 }
 
 export function getBranchManagerPendingMemberApprovals() {
-  return request('/branch-manager/member-registration/applications/pending-approval');
+  if (!branchManagerPendingApprovalsRequest) {
+    branchManagerPendingApprovalsRequest = request('/branch-manager/member-registration/applications/pending-approval')
+      .finally(() => {
+        branchManagerPendingApprovalsRequest = null;
+      });
+  }
+  return branchManagerPendingApprovalsRequest;
 }
 
 export function getBranchManagerApprovedMemberApplications({ branchCode } = {}) {
   const query = branchCode ? `?branch_code=${encodeURIComponent(branchCode)}` : '';
   return request(`/member-registration/applications/approved${query}`);
+}
+
+export function getSuperAdminApprovedMemberApplications({
+  branchCode = '',
+  search = '',
+  limit = 10,
+  offset = 0,
+} = {}) {
+  const query = new URLSearchParams({
+    limit: String(limit),
+    offset: String(offset),
+  });
+  if (branchCode) query.set('branch_code', branchCode);
+  if (search.trim()) query.set('search', search.trim());
+  return request(`/super-admin/member-registration/applications/approved?${query.toString()}`);
+}
+
+export function getSuperAdminApprovedMemberApplicationDetail(memberCode) {
+  const normalizedMemberCode = String(memberCode || '').trim();
+  if (!normalizedMemberCode) {
+    throw new Error('A member code is required to load approved member details.');
+  }
+  return request(
+    `/super-admin/member-registration/applications/approved/${encodeURIComponent(normalizedMemberCode)}`,
+  );
+}
+
+export function updateSuperAdminApprovedMemberReferralCode(memberCode, referralCode) {
+  const normalizedMemberCode = String(memberCode || '').trim();
+  if (!normalizedMemberCode) {
+    throw new Error('A member code is required to update the referral code.');
+  }
+  return request(
+    `/super-admin/member-registration/applications/approved/${encodeURIComponent(normalizedMemberCode)}/referral-code`,
+    {
+      method: 'PATCH',
+      json: true,
+      body: JSON.stringify({ referral_code: referralCode || null }),
+    },
+  );
+}
+
+function getSuperAdminApprovedRecordQuery({ branchCode = '', search = '', limit = 10, offset = 0 } = {}) {
+  const query = new URLSearchParams({
+    limit: String(limit),
+    offset: String(offset),
+  });
+  if (branchCode.trim()) query.set('branch_code', branchCode.trim());
+  if (search.trim()) query.set('search', search.trim());
+  return query.toString();
+}
+
+export function getSuperAdminApprovedSavingsApplications(filters = {}) {
+  const query = getSuperAdminApprovedRecordQuery(filters);
+  return request(`/super-admin/savings-account-applications/approved?${query}`);
+}
+
+export function getSuperAdminApprovedShares(filters = {}) {
+  const query = getSuperAdminApprovedRecordQuery(filters);
+  return request(`/super-admin/shares/approved?${query}`);
 }
 
 export function decideBranchManagerMemberRegistrationApplication(applicationCode, { status, note } = {}) {

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Eye, Loader2, RefreshCw, X } from 'lucide-react';
+import { Eye, Loader2, RefreshCw, Search, X } from 'lucide-react';
 import {
   getBranchManagerApprovedMemberApplications,
   resolveMemberRegistrationQrUrl,
@@ -8,6 +8,7 @@ import WorkflowAuditTimeline from './WorkflowAuditTimeline';
 
 const CASHIER_APPROVED_COLUMNS = [
   ['application_code', 'Application Code'],
+  ['member_code', 'Member Code'],
   ['full_name', 'Full Name'],
   ['phone', 'Phone Number'],
   ['branch_code', 'Branch Code'],
@@ -74,6 +75,13 @@ function formatCellValue(value, key) {
 function getCashierApprovedValue(application, column) {
   if (column === 'application_code') {
     return application.application_code || application.applicationCode || application.code;
+  }
+  if (column === 'member_code') {
+    return application.member_code
+      || application.memberCode
+      || application.user_code
+      || application['member.member_code']
+      || application['user.member_code'];
   }
   if (column === 'full_name') {
     return application.full_name || application.member_name || application.name;
@@ -147,16 +155,29 @@ export default function ApprovedMembersSection({
   branchCode = '',
   cashierView = false,
   compactView = false,
+  searchable = false,
 }) {
   const [applications, setApplications] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [detailsApplication, setDetailsApplication] = useState(null);
+  const [searchQuery, setSearchQuery] = useState('');
   const showCompactView = cashierView || compactView;
   const flattenedApplications = useMemo(
     () => applications.map((application) => flattenApplication(application)),
     [applications],
   );
+  const filteredApplications = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    if (!searchable || !query) return applications;
+    return applications.filter((application, index) => (
+      Object.values(flattenedApplications[index]).some((value) => (
+        value !== null
+        && value !== undefined
+        && String(Array.isArray(value) ? value.join(' ') : value).toLowerCase().includes(query)
+      ))
+    ));
+  }, [applications, flattenedApplications, searchable, searchQuery]);
   const columns = useMemo(() => {
     const keys = new Set(flattenedApplications.flatMap((application) => Object.keys(application)));
     const preferredOrder = ['application_code', 'full_name', 'created_at', 'phone', 'email', 'branch_code'];
@@ -253,14 +274,29 @@ export default function ApprovedMembersSection({
               : 'Approved member registrations available to your role and office scope.'}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={loadApplications}
-          disabled={loading}
-          className="inline-flex items-center justify-center gap-2 rounded-xl border border-teal-200 bg-white px-4 py-2.5 text-sm font-bold text-teal-900 disabled:opacity-50"
-        >
-          <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> Refresh
-        </button>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          {searchable && (
+            <label htmlFor="approved-member-search" className="relative block w-full sm:max-w-xs">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                id="approved-member-search"
+                type="search"
+                value={searchQuery}
+                onChange={(event) => setSearchQuery(event.target.value)}
+                placeholder="Search member code, name, phone, application code"
+                className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-3 text-sm outline-none focus:border-teal-500"
+              />
+            </label>
+          )}
+          <button
+            type="button"
+            onClick={loadApplications}
+            disabled={loading}
+            className="inline-flex items-center justify-center gap-2 rounded-xl border border-teal-200 bg-white px-4 py-2.5 text-sm font-bold text-teal-900 disabled:opacity-50"
+          >
+            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> Refresh
+          </button>
+        </div>
       </div>
       {loading ? (
         <div className="flex items-center justify-center gap-2 p-12 text-sm text-slate-500">
@@ -268,13 +304,17 @@ export default function ApprovedMembersSection({
         </div>
       ) : error ? (
         <div role="alert" className="p-8 text-center text-sm font-medium text-rose-700">{error}</div>
-      ) : applications.length === 0 ? (
-        <div className="p-12 text-center text-sm text-slate-500">There are no branch manager approved members to display.</div>
+      ) : filteredApplications.length === 0 ? (
+        <div className="p-12 text-center text-sm text-slate-500">
+          {searchable && searchQuery.trim()
+            ? 'No approved members match your search.'
+            : 'There are no branch manager approved members to display.'}
+        </div>
       ) : showCompactView ? (
         <div>
           <div className="space-y-3 p-3 xl:hidden">
-            {applications.map((application, index) => {
-              const row = flattenedApplications[index];
+            {filteredApplications.map((application, index) => {
+              const row = flattenApplication(application);
               const key = application.application_code
                 || application.applicationCode
                 || application.id
@@ -335,8 +375,8 @@ export default function ApprovedMembersSection({
                 </tr>
               </thead>
               <tbody>
-                {applications.map((application, index) => {
-                  const row = flattenedApplications[index];
+                {filteredApplications.map((application, index) => {
+                  const row = flattenApplication(application);
                   const key = application.application_code
                     || application.applicationCode
                     || application.id
@@ -389,8 +429,8 @@ export default function ApprovedMembersSection({
               </tr>
             </thead>
             <tbody>
-              {applications.map((application, index) => {
-                const row = flattenedApplications[index];
+              {filteredApplications.map((application, index) => {
+                const row = flattenApplication(application);
                 const key = application.application_code
                   || application.applicationCode
                   || application.id

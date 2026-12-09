@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useLocation, useSearchParams } from 'react-router-dom';
-import { User, Lock, Eye, EyeOff, ArrowLeft, CheckCircle2, AlertCircle, Users, UserPlus } from 'lucide-react';
+import { User, Lock, Eye, EyeOff, ArrowLeft, CheckCircle2, AlertCircle, KeyRound, Users } from 'lucide-react';
 import memberIllustration from '../assets/Modern Fintech Membership Illustration.png';
 import { memberLogin } from '../services/memberService';
+import { setMemberPassword } from '../services/memberAuthService';
+import { validateStrongPassword } from '../utils/passwordValidation';
 import MemberRegistrationModal from '../components/MemberRegistrationModal';
-import MemberForgotPasswordModal from '../components/MemberForgotPasswordModal';
 
 
 // Exact Solid Bank Temple Icon matching reference logo & badge
@@ -40,7 +41,13 @@ export default function MemberLogin() {
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [authStatus, setAuthStatus] = useState(null);
-  const [forgotModalOpen, setForgotModalOpen] = useState(false);
+  const [authMode, setAuthMode] = useState('login');
+  const [activationCode, setActivationCode] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [passwordCreatedOpen, setPasswordCreatedOpen] = useState(false);
   const [regModalOpen, setRegModalOpen] = useState(false);
   const [regMode, setRegMode] = useState('register');
 
@@ -58,31 +65,6 @@ export default function MemberLogin() {
     }
   }, [location, searchParams]);
 
-  const handleQuickDemoLogin = async () => {
-    setMemberId('MEM-183188');
-    setPassword('demo123');
-    setIsLoading(true);
-    setAuthStatus(null);
-    try {
-      await memberLogin({
-        username: 'MEM-183188',
-        password: 'demo123',
-      });
-      sessionStorage.removeItem('nominee_modal_dismissed');
-      setAuthStatus({
-        type: 'success',
-        message: t("login.member.loginSuccess", "Member credentials verified! Accessing Member Dashboard..."),
-      });
-      setTimeout(() => {
-        navigate('/member/dashboard');
-      }, 500);
-    } catch (err) {
-      navigate('/member/dashboard');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
   const handleSubmit = async (e) => {
     e.preventDefault();
     setIsLoading(true);
@@ -90,8 +72,8 @@ export default function MemberLogin() {
 
     try {
       await memberLogin({
-        username: memberId.trim() || 'MEM-183188',
-        password: password.trim() || 'demo123',
+        member_code: memberId.trim(),
+        password,
       });
 
       sessionStorage.removeItem('nominee_modal_dismissed');
@@ -113,6 +95,66 @@ export default function MemberLogin() {
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const handleSetPassword = async (event) => {
+    event.preventDefault();
+    const normalizedMemberCode = memberId.trim();
+    const passwordValidation = validateStrongPassword(newPassword);
+    if (!normalizedMemberCode || !activationCode.trim()) {
+      setAuthStatus({ type: 'error', message: 'Enter your Member ID and activation code.' });
+      return;
+    }
+    if (!passwordValidation.isValid) {
+      setAuthStatus({ type: 'error', message: passwordValidation.message });
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setAuthStatus({ type: 'error', message: 'Password and confirmation do not match.' });
+      return;
+    }
+
+    setIsLoading(true);
+    setAuthStatus(null);
+    try {
+      await setMemberPassword({
+        memberCode: normalizedMemberCode,
+        activationCode,
+        password: newPassword,
+        confirmPassword,
+      });
+      setMemberId(normalizedMemberCode);
+      setPassword('');
+      setActivationCode('');
+      setNewPassword('');
+      setShowNewPassword(false);
+      setConfirmPassword('');
+      setShowConfirmPassword(false);
+      setAuthMode('login');
+      setPasswordCreatedOpen(true);
+    } catch (err) {
+      setAuthStatus({
+        type: 'error',
+        message: err.message || 'Unable to set your password. Check your member ID and activation code.',
+      });
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleOpenSetPassword = () => {
+    setAuthMode('set_password');
+    setAuthStatus(null);
+    setActivationCode('');
+    setNewPassword('');
+    setShowNewPassword(false);
+    setConfirmPassword('');
+    setShowConfirmPassword(false);
+  };
+
+  const handleReturnToLogin = () => {
+    setAuthMode('login');
+    setAuthStatus(null);
   };
 
   const handleOpenRegistration = (mode = 'register') => {
@@ -140,15 +182,6 @@ export default function MemberLogin() {
     setAuthStatus({
       type: 'success',
       message: t("login.member.registrationSuccess", "Application submitted! Your Member Code is #{memberCode}. You can log in once approved.", { memberCode }),
-    });
-  };
-
-  const handlePasswordResetSuccess = ({ memberCode: resetCode, newPassword: pwd }) => {
-    if (resetCode) setMemberId(resetCode);
-    if (pwd) setPassword(pwd);
-    setAuthStatus({
-      type: 'success',
-      message: t("login.member.passwordResetSuccess", "Password reset successfully for Member #{memberCode}! You can now sign in with your new password.", { memberCode: resetCode }),
     });
   };
 
@@ -210,21 +243,25 @@ export default function MemberLogin() {
         {/* Center Section: Main Login Form Content */}
         <div className="w-full max-w-[560px] xl:max-w-[620px] 2xl:max-w-[660px] mx-auto my-auto py-4 sm:py-6">
           
-          {/* Member Login Pill Badge */}
+          {/* Member access mode badge */}
           <div className="mb-3.5 sm:mb-4">
             <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#e6f7f6] border border-[#008f85]/30 text-[#008f85] text-xs sm:text-sm font-semibold tracking-wide shadow-xs">
-              <Users className="w-4 h-4 text-[#008f85]" />
-              <span>{t("login.member.title", "Member Login")}</span>
+              {authMode === 'login'
+                ? <Users className="w-4 h-4 text-[#008f85]" />
+                : <KeyRound className="w-4 h-4 text-[#008f85]" />}
+              <span>{authMode === 'login' ? t("login.member.title", "Member Login") : 'Set Password'}</span>
             </div>
           </div>
 
           {/* Heading & Subtitle */}
           <div className="mb-5 sm:mb-6">
             <h1 className="text-3xl sm:text-4xl lg:text-[40px] font-sans font-extrabold text-slate-900 tracking-tight leading-tight">
-              {t("login.member.title", "Member Login")}
+              {authMode === 'login' ? t("login.member.title", "Member Login") : 'Set Password'}
             </h1>
             <p className="text-slate-500 text-sm sm:text-base lg:text-lg font-normal mt-1.5 sm:mt-2">
-              {t("login.member.subtitle", "Please enter your details to access your account")}
+              {authMode === 'login'
+                ? t("login.member.subtitle", "Please enter your details to access your account")
+                : 'Use the activation code provided to you to create your member password.'}
             </p>
           </div>
 
@@ -262,10 +299,7 @@ export default function MemberLogin() {
             </div>
           )}
 
-          {/* Form */}
-          <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-5">
-            
-            {/* Member ID Field */}
+          <form onSubmit={authMode === 'login' ? handleSubmit : handleSetPassword} className="space-y-4 sm:space-y-5">
             <div>
               <label className="block text-slate-900 text-sm sm:text-base font-semibold mb-2">
                 {t("members.memberId", "Member ID")}
@@ -278,111 +312,192 @@ export default function MemberLogin() {
                   type="text"
                   required
                   value={memberId}
-                  onChange={(e) => setMemberId(e.target.value)}
+                  onChange={(event) => setMemberId(event.target.value)}
                   placeholder={t("login.member.memberIdPlaceholder", "Enter your Member ID")}
+                  autoComplete="username"
                   className="w-full h-12 sm:h-13.5 pl-12 pr-4 bg-white border border-slate-300 rounded-2xl text-slate-900 placeholder:text-slate-400 text-sm sm:text-base focus:outline-none focus:border-[#008f85] focus:ring-4 focus:ring-teal-100 transition-all shadow-xs"
                 />
               </div>
             </div>
 
-            {/* Password Field */}
-            <div>
-              <label className="block text-slate-900 text-sm sm:text-base font-semibold mb-2">
-                {t("login.member.password", "Password")}
-              </label>
-              <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-400">
-                  <Lock className="w-5 h-5 stroke-[1.8]" />
+            {authMode === 'login' ? (
+              <>
+                <div>
+                  <label className="block text-slate-900 text-sm sm:text-base font-semibold mb-2">
+                    {t("login.member.password", "Password")}
+                  </label>
+                  <div className="relative">
+                    <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-400">
+                      <Lock className="w-5 h-5 stroke-[1.8]" />
+                    </div>
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      required
+                      value={password}
+                      onChange={(event) => setPassword(event.target.value)}
+                      placeholder={t("login.member.passwordPlaceholder", "Enter your password")}
+                      autoComplete="current-password"
+                      className="w-full h-12 sm:h-13.5 pl-12 pr-12 bg-white border border-slate-300 rounded-2xl text-slate-900 placeholder:text-slate-400 text-sm sm:text-base focus:outline-none focus:border-[#008f85] focus:ring-4 focus:ring-teal-100 transition-all shadow-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(!showPassword)}
+                      aria-label={showPassword ? t("login.member.hidePassword", "Hide password") : t("login.member.showPassword", "Show password")}
+                      className="absolute inset-y-0 right-0 pr-4 flex items-center text-slate-400 hover:text-slate-600 focus:outline-none cursor-pointer"
+                    >
+                      {showPassword ? <Eye className="w-5 h-5 stroke-[1.8]" /> : <EyeOff className="w-5 h-5 stroke-[1.8]" />}
+                    </button>
+                  </div>
                 </div>
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder={t("login.member.passwordPlaceholder", "Enter your password")}
-                  className="w-full h-12 sm:h-13.5 pl-12 pr-12 bg-white border border-slate-300 rounded-2xl text-slate-900 placeholder:text-slate-400 text-sm sm:text-base focus:outline-none focus:border-[#008f85] focus:ring-4 focus:ring-teal-100 transition-all shadow-xs"
-                />
+
+                <div className="space-y-2 pt-0.5">
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={handleOpenSetPassword}
+                      className="text-[#008f85] hover:text-[#007068] font-semibold text-sm sm:text-base hover:underline cursor-pointer transition-colors"
+                    >
+                      Set Password
+                    </button>
+                  </div>
+                  <p className="rounded-xl border border-teal-100 bg-teal-50/70 px-3.5 py-3 text-xs sm:text-sm leading-relaxed text-slate-600">
+                    {t(
+                      "login.member.firstTimePasswordInstructions",
+                      "New to member online banking? Select Set Password and use your Member ID and activation code provided by your branch to create your password. Then sign in with your Member ID and password."
+                    )}
+                  </p>
+                </div>
+
                 <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  aria-label={showPassword ? t("login.member.hidePassword", "Hide password") : t("login.member.showPassword", "Show password")}
-                  className="absolute inset-y-0 right-0 pr-4 flex items-center text-slate-400 hover:text-slate-600 focus:outline-none cursor-pointer"
+                  type="submit"
+                  disabled={isLoading}
+                  className="w-full h-12 sm:h-13.5 px-6 rounded-2xl bg-[#008579] hover:bg-[#007469] active:bg-[#006359] text-white font-bold text-base sm:text-lg shadow-md hover:shadow-xl shadow-teal-800/20 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-70 mt-1"
                 >
-                  {showPassword ? (
-                    <Eye className="w-5 h-5 stroke-[1.8]" />
+                  {isLoading ? (
+                    <>
+                      <svg className="animate-spin h-5 w-5 text-white" viewBox="0 0 24 24" fill="none">
+                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l-2.647-2.647z" />
+                      </svg>
+                      <span>{t("common.signingIn", "Signing in...")}</span>
+                    </>
                   ) : (
-                    <EyeOff className="w-5 h-5 stroke-[1.8]" />
+                    <span>{t("common.signIn", "Sign In")}</span>
                   )}
                 </button>
-              </div>
-            </div>
 
-            {/* Forgot Password Link */}
-            <div className="flex justify-end pt-0.5">
-              <button
-                type="button"
-                onClick={() => setForgotModalOpen(true)}
-                className="text-[#008f85] hover:text-[#007068] font-semibold text-sm sm:text-base hover:underline cursor-pointer transition-colors"
-              >
-                {t("login.member.forgotPassword", "Forgot password?")}
-              </button>
-            </div>
-
-            {/* Sign In Button */}
-            <button
-              type="submit"
-              disabled={isLoading}
-              className="w-full h-12 sm:h-13.5 px-6 rounded-2xl bg-[#008579] hover:bg-[#007469] active:bg-[#006359] text-white font-bold text-base sm:text-lg shadow-md hover:shadow-xl shadow-teal-800/20 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-70 mt-1"
-            >
-              {isLoading ? (
-                <>
-                  <svg className="animate-spin h-5 w-5 text-white" viewBox="0 0 24 24" fill="none">
-                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-                  </svg>
-                  <span>{t("common.signingIn", "Signing in...")}</span>
-                </>
-              ) : (
-                <span>{t("common.signIn", "Sign In")}</span>
-              )}
-            </button>
-
-            {/* Quick Demo Access Button */}
-            <button
-              type="button"
-              onClick={handleQuickDemoLogin}
-              disabled={isLoading}
-              className="w-full h-12 px-6 rounded-2xl bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-slate-900 font-bold text-sm sm:text-base shadow-sm hover:shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-70 mt-2"
-            >
-              <span>{t("login.member.quickDemoLogin", "⚡ Quick Demo Login (Member)")}</span>
-            </button>
-
-            {/* New User Registration & Reapply Options */}
-            <div className="pt-2 text-center space-y-1.5 border-t border-slate-100">
-              <p className="text-sm text-slate-600">
-                {t("login.member.newUserPrompt", "Are you a new user?")}{' '}
+                <div className="pt-2 text-center space-y-1.5 border-t border-slate-100">
+                  <p className="text-sm text-slate-600">
+                    {t("login.member.newUserPrompt", "Are you a new user?")}{' '}
+                    <button
+                      type="button"
+                      onClick={() => handleOpenRegistration('register')}
+                      className="font-bold text-[#008f85] hover:text-[#007068] hover:underline cursor-pointer transition-colors"
+                    >
+                      {t("login.member.registerHere", "Apply for Membership / Register Here")}
+                    </button>
+                  </p>
+                  {isRejectedError && (
+                    <p className="text-xs sm:text-sm text-rose-600 font-medium animate-fadeIn pt-0.5">
+                      {t("login.member.rejectedPrompt", "Need to update a rejected application?")}{' '}
+                      <button
+                        type="button"
+                        onClick={() => handleOpenRegistration('reapply')}
+                        className="font-bold text-rose-600 hover:text-rose-800 underline cursor-pointer transition-colors"
+                      >
+                        {t("login.member.reapplyMember", "Reapply Member")}
+                      </button>
+                    </p>
+                  )}
+                </div>
+              </>
+            ) : (
+              <>
+                <div>
+                  <label htmlFor="member-activation-code" className="block text-slate-900 text-sm sm:text-base font-semibold mb-2">
+                    Activation Code
+                  </label>
+                  <input
+                    id="member-activation-code"
+                    type="text"
+                    required
+                    value={activationCode}
+                    onChange={(event) => setActivationCode(event.target.value)}
+                    placeholder="Enter the code provided by your branch"
+                    autoComplete="one-time-code"
+                    className="w-full h-12 sm:h-13.5 px-4 bg-white border border-slate-300 rounded-2xl text-slate-900 placeholder:text-slate-400 text-sm sm:text-base focus:outline-none focus:border-[#008f85] focus:ring-4 focus:ring-teal-100 transition-all shadow-xs"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="member-new-password" className="block text-slate-900 text-sm sm:text-base font-semibold mb-2">
+                    Create Password
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="member-new-password"
+                      type={showNewPassword ? 'text' : 'password'}
+                      required
+                      value={newPassword}
+                      onChange={(event) => setNewPassword(event.target.value)}
+                      autoComplete="new-password"
+                      className="w-full h-12 sm:h-13.5 pl-4 pr-12 bg-white border border-slate-300 rounded-2xl text-slate-900 text-sm sm:text-base focus:outline-none focus:border-[#008f85] focus:ring-4 focus:ring-teal-100 transition-all shadow-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowNewPassword((visible) => !visible)}
+                      aria-label={showNewPassword ? 'Hide password' : 'Show password'}
+                      aria-pressed={showNewPassword}
+                      className="absolute inset-y-0 right-0 flex w-12 items-center justify-center rounded-r-2xl text-slate-500 transition hover:text-teal-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal-600"
+                    >
+                      {showNewPassword ? <Eye className="h-5 w-5" /> : <EyeOff className="h-5 w-5" />}
+                    </button>
+                  </div>
+                  <p className="mt-1.5 text-xs text-slate-500">
+                    Use at least 8 characters with uppercase and lowercase letters, a number, and a symbol.
+                  </p>
+                </div>
+                <div>
+                  <label htmlFor="member-confirm-password" className="block text-slate-900 text-sm sm:text-base font-semibold mb-2">
+                    Confirm Password
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="member-confirm-password"
+                      type={showConfirmPassword ? 'text' : 'password'}
+                      required
+                      value={confirmPassword}
+                      onChange={(event) => setConfirmPassword(event.target.value)}
+                      autoComplete="new-password"
+                      className="w-full h-12 sm:h-13.5 pl-4 pr-12 bg-white border border-slate-300 rounded-2xl text-slate-900 text-sm sm:text-base focus:outline-none focus:border-[#008f85] focus:ring-4 focus:ring-teal-100 transition-all shadow-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowConfirmPassword((visible) => !visible)}
+                      aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                      aria-pressed={showConfirmPassword}
+                      className="absolute inset-y-0 right-0 flex w-12 items-center justify-center rounded-r-2xl text-slate-500 transition hover:text-teal-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal-600"
+                    >
+                      {showConfirmPassword ? <Eye className="h-5 w-5" /> : <EyeOff className="h-5 w-5" />}
+                    </button>
+                  </div>
+                </div>
+                <button
+                  type="submit"
+                  disabled={isLoading}
+                  className="w-full h-12 sm:h-13.5 px-6 rounded-2xl bg-[#008579] hover:bg-[#007469] text-white font-bold text-base sm:text-lg shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-70"
+                >
+                  {isLoading ? 'Creating Password...' : 'Create Password'}
+                </button>
                 <button
                   type="button"
-                  onClick={() => handleOpenRegistration('register')}
-                  className="font-bold text-[#008f85] hover:text-[#007068] hover:underline cursor-pointer transition-colors"
+                  onClick={handleReturnToLogin}
+                  disabled={isLoading}
+                  className="w-full py-2 text-sm font-semibold text-[#008f85] hover:text-[#007068] hover:underline disabled:opacity-50"
                 >
-                  {t("login.member.registerHere", "Apply for Membership / Register Here")}
+                  Back to Sign In
                 </button>
-              </p>
-
-              {isRejectedError && (
-                <p className="text-xs sm:text-sm text-rose-600 font-medium animate-fadeIn pt-0.5">
-                  {t("login.member.rejectedPrompt", "Need to update a rejected application?")}{' '}
-                  <button
-                    type="button"
-                    onClick={() => handleOpenRegistration('reapply')}
-                    className="font-bold text-rose-600 hover:text-rose-800 underline cursor-pointer transition-colors"
-                  >
-                    {t("login.member.reapplyMember", "Reapply Member")}
-                  </button>
-                </p>
-              )}
-            </div>
+              </>
+            )}
           </form>
 
         </div>
@@ -417,16 +532,6 @@ export default function MemberLogin() {
       </div>
 
       {/* =====================================================================
-          Forgot Password Modal for Members (POST /member/forgot-password & /member/reset-password)
-         ===================================================================== */}
-      <MemberForgotPasswordModal
-        isOpen={forgotModalOpen}
-        initialMemberCode={memberId}
-        onClose={() => setForgotModalOpen(false)}
-        onResetSuccess={handlePasswordResetSuccess}
-      />
-
-      {/* =====================================================================
           Member Registration & Reapply Modal
          ===================================================================== */}
       {regModalOpen && (
@@ -437,6 +542,34 @@ export default function MemberLogin() {
           onClose={() => setRegModalOpen(false)}
           onRegistrationSuccess={handleRegistrationSuccess}
         />
+      )}
+
+      {passwordCreatedOpen && (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/55 p-4">
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="member-password-created-title"
+            className="w-full max-w-md rounded-3xl bg-white p-7 text-center shadow-2xl"
+          >
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+              <CheckCircle2 className="h-8 w-8" />
+            </div>
+            <h2 id="member-password-created-title" className="mt-4 text-xl font-black text-slate-900">
+              Password Created Successfully
+            </h2>
+            <p className="mt-2 text-sm text-slate-600">
+              Your password is ready. Sign in using Member ID <strong>{memberId}</strong> and your new password.
+            </p>
+            <button
+              type="button"
+              onClick={() => setPasswordCreatedOpen(false)}
+              className="mt-6 w-full rounded-xl bg-[#008579] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#007469]"
+            >
+              Continue to Sign In
+            </button>
+          </section>
+        </div>
       )}
 
     </div>

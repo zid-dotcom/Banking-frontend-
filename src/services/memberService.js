@@ -1,5 +1,6 @@
-// Member Service - Demo Mode (Offline Mock)
-import { mockDb, initialMembers } from './mockData';
+// Member authentication is live; other member features still use local mocks.
+import { mockDb } from './mockData';
+import { getMemberAuthMe, loginMember } from './memberAuthService';
 
 export const NOTIFICATIONS_UPDATED_EVENT = 'aurumfx:notifications_updated';
 
@@ -28,62 +29,16 @@ export async function getMemberBranches() {
   return mockDb.getBranches();
 }
 
-export async function memberLogin({ username, password }) {
-  const memberUser = {
-    id: 183188,
-    user_code: username || 'MEM-183188',
-    member_code: username ? username.replace(/\D/g, '') || '183188' : '183188',
-    name: 'Manu Sharma',
-    full_name: 'Manu Sharma',
-    email: 'manu@aurumfx.com',
-    phone: '9876543210',
-    role: 'member',
-    account_role: 'member',
-    branch_id: 1,
-    branch_name: 'Kozhikode North Agro Hub',
-    branch_code: 'KN-01',
-    is_active: true,
-  };
-  localStorage.setItem('member_token', 'demo-member-token');
-  localStorage.setItem('token', 'demo-member-token');
-  localStorage.setItem('access_token', 'demo-member-token');
-  localStorage.setItem('member_user', JSON.stringify(memberUser));
-  return { access_token: 'demo-member-token', user: memberUser };
+export async function memberLogin({ member_code, username, password }) {
+  return loginMember({ memberCode: member_code || username || '', password });
 }
 
 export async function getMemberMe() {
-  const cached = localStorage.getItem('member_user');
-  if (cached) {
-    try {
-      return JSON.parse(cached);
-    } catch {}
-  }
-  return initialMembers[0];
+  return getMemberAuthMe();
 }
 
 export async function getMemberFullProfile() {
-  return {
-    ...initialMembers[0],
-    father_name: 'Ramesh Sharma',
-    mother_name: 'Sita Sharma',
-    dob: '1988-06-14',
-    gender: 'Male',
-    marital_status: 'Married',
-    occupation: 'Organic Farmer',
-    address_line_1: 'Plot 44, Agro Green Valley',
-    address_line_2: 'Near Mavoor River Bank',
-    city: 'Kozhikode',
-    state: 'Kerala',
-    pincode: '673001',
-    pan_number: 'ABCDE1234F',
-    aadhaar_number: 'XXXXXXXX1234',
-    nominee: {
-      name: 'Ananya Sharma',
-      relation: 'Spouse',
-      phone: '9876543219',
-      allocation: 100,
-    },
-  };
+  return getMemberAuthMe();
 }
 
 export async function getMemberProfileDocument() {

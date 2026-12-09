@@ -4,8 +4,11 @@ import './index.css'
 import App from './App.jsx'
 import { I18nextProvider } from 'react-i18next'
 import { i18n, initializeI18n } from './i18n/index.js'
+import { installAuthExpiryHandler } from './services/authExpiryHandler.js'
 
 const root = createRoot(document.getElementById('root'))
+
+installAuthExpiryHandler()
 
 try {
   await initializeI18n()
