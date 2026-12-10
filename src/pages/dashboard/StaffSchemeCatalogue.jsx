@@ -1,7 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { AlertCircle, Loader2, RefreshCw, Search } from 'lucide-react';
+import { AlertCircle, Building2, Landmark, Loader2, Search } from 'lucide-react';
 import DashboardLayout from '../../components/dashboard/DashboardLayout';
+import StaffPageBanner from '../../components/dashboard/StaffPageBanner';
+import cooperativeBankSavingsGrowth from '../../assets/Cooperative Bank Savings Growth.webp';
+import mintFdMisGrowth from '../../assets/Mint FD & MIS Investment Growth.webp';
 import StaffSchemeApplicationModal from '../../components/dashboard/StaffSchemeApplicationModal';
 import { getStaffSchemes, STAFF_SCHEME_TYPES } from '../../services/staffSchemeApiService';
 
@@ -129,7 +132,7 @@ export default function StaffSchemeCatalogue({ type: routeType, portal = 'staff'
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [applicationScheme, setApplicationScheme] = useState(null);
-  const supportsApplications = type === 'savings' || type === 'fd';
+  const supportsApplications = type === 'savings' || type === 'fd' || type === 'investment';
   const flatSchemes = useMemo(() => schemes.map((scheme) => flattenScheme(scheme)), [schemes]);
   const columns = useMemo(() => {
     const excluded = new Set(['id', 'code', 'scheme_code', 'status', 'is_active']);
@@ -239,29 +242,25 @@ export default function StaffSchemeCatalogue({ type: routeType, portal = 'staff'
           ))}
         </nav>
 
-        <section className="rounded-3xl border border-teal-200/60 bg-gradient-to-r from-[#e3faf5] via-[#ecfcf8] to-[#d4f6ef] p-6 sm:p-8">
-          <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
-            <div>
-              <p className="mb-2 text-xs font-bold uppercase tracking-wide text-[#0f766e]">
-                {portal === 'branch_manager' ? 'Branch Manager Scheme Catalogue' : 'Staff Scheme Catalogue'}
-              </p>
-              <h1 className="text-2xl font-black text-slate-900 sm:text-3xl">{config.label}</h1>
-              <p className="mt-2 max-w-2xl text-sm text-slate-600">
-                {portal === 'branch_manager'
-                  ? 'View schemes and apply for an account using the latest catalogue.'
-                  : 'View scheme details available to your staff portal.'}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => loadSchemes()}
-              disabled={loading}
-              className="flex items-center gap-2 rounded-xl border border-teal-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 disabled:opacity-50"
-            >
-              <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> Refresh
-            </button>
-          </div>
-        </section>
+        <StaffPageBanner
+          portalLabel={portal === 'branch_manager' ? 'Branch Manager Portal' : 'Staff Portal'}
+          moduleLabel="Scheme Catalogue"
+          moduleIcon={Landmark}
+          title={config.label}
+          description={
+            portal === 'branch_manager'
+              ? 'View society scheme parameters and apply for member accounts using the latest catalogue.'
+              : 'View active society scheme details, interest rates, and eligibility criteria.'
+          }
+          chips={[
+            { icon: Landmark, label: 'Total Schemes', value: loading ? '...' : schemes.length, mono: true },
+            ...((user?.branch?.name || user?.branch_name || user?.office_name)
+              ? [{ icon: Building2, label: 'Branch', value: user?.branch?.name || user?.branch_name || user?.office_name }]
+              : []),
+          ]}
+          imageSrc={type === 'savings' ? cooperativeBankSavingsGrowth : type === 'fd' ? mintFdMisGrowth : null}
+          imageAlt={type === 'savings' ? 'Cooperative Bank Savings Growth' : type === 'fd' ? 'Mint FD & MIS Investment Growth' : ''}
+        />
 
         <section className="grid gap-4 sm:grid-cols-3">
           <div className="rounded-2xl border border-slate-200 bg-white p-5">

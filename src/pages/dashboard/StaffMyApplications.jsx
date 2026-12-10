@@ -1,17 +1,20 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Coins, Eye, FileText, Loader2, PiggyBank, RefreshCw, UserPlus, X } from 'lucide-react';
+import { Building2, Coins, Eye, FileText, Loader2, PiggyBank, RefreshCw, TrendingUp, UserPlus, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import DashboardLayout from '../../components/dashboard/DashboardLayout';
+import StaffPageBanner from '../../components/dashboard/StaffPageBanner';
 import WorkflowAuditTimeline from '../../components/dashboard/WorkflowAuditTimeline';
 import { getStaffMyMemberRegistrationApplications } from '../../services/memberRegistrationApiService';
 import { getStaffMySavingsApplications } from '../../services/staffAccountApplicationApiService';
 import { getStaffMyShareApplications } from '../../services/shareApplicationService';
 import { resolveMemberRegistrationQrUrl } from '../../services/memberRegistrationApiService';
+import { getStaffMyInvestmentEnrollments } from '../../services/investmentEnrollmentApiService';
 
 const APPLICATION_TYPES = [
   { id: 'member', label: 'Member Registrations', icon: UserPlus, path: 'member-registrations' },
   { id: 'savings', label: 'Savings Applications', icon: PiggyBank, path: 'savings' },
   { id: 'shares', label: 'Share Application', icon: Coins, path: 'shares' },
+  { id: 'investment', label: 'Investment Enrollments', icon: TrendingUp, path: 'investments' },
 ];
 
 const APPLICATION_STATUSES = [
@@ -26,12 +29,18 @@ const SUMMARY_FIELDS = [
     keys: [
       'application_code',
       'applicationCode',
+      'enrollment_code',
       'share_application_code',
       'application_number',
       'application_no',
       'code',
       'application.application_code',
     ],
+  },
+  {
+    id: 'member_code',
+    label: 'Member Code',
+    keys: ['member_code', 'user_code', 'member.member_code', 'user.member_code'],
   },
   {
     id: 'applicant_name',
@@ -48,6 +57,26 @@ const SUMMARY_FIELDS = [
       'member.name',
       'customer.full_name',
     ],
+  },
+  {
+    id: 'scheme_code',
+    label: 'Scheme Code',
+    keys: ['scheme_code', 'scheme.scheme_code', 'scheme.code'],
+  },
+  {
+    id: 'scheme_name',
+    label: 'Investment Scheme',
+    keys: ['scheme_name', 'scheme.name', 'product_name'],
+  },
+  {
+    id: 'payment_frequency',
+    label: 'Frequency',
+    keys: ['payment_frequency', 'frequency'],
+  },
+  {
+    id: 'deposit_amount',
+    label: 'Amount',
+    keys: ['contribution_amount', 'installment_amount', 'deposit_amount', 'amount'],
   },
   {
     id: 'share_number',
@@ -96,6 +125,7 @@ const SUMMARY_FIELDS = [
     label: 'Status',
     keys: [
       'status',
+      'payment_status',
       'application_status',
       'workflow_status',
       'workflow_audit.status',
@@ -108,6 +138,10 @@ function getApplicationsResponse(response) {
   if (Array.isArray(response)) return response;
   return response?.applications
     || response?.my_applications
+    || response?.enrollments
+    || response?.pending_enrollments
+    || response?.approved_enrollments
+    || response?.investment_enrollments
     || response?.shares
     || response?.my_shares
     || response?.share_applications
@@ -122,6 +156,10 @@ function getApplicationsResponse(response) {
     || response?.results
     || response?.data?.applications
     || response?.data?.my_applications
+    || response?.data?.enrollments
+    || response?.data?.pending_enrollments
+    || response?.data?.approved_enrollments
+    || response?.data?.investment_enrollments
     || response?.data?.shares
     || response?.data?.my_shares
     || response?.data?.share_applications
@@ -178,6 +216,13 @@ function formatCellValue(value, key) {
   if (!hasApplicationValue(value)) return '';
   if (typeof value === 'boolean') return value ? 'Yes' : 'No';
   if (Array.isArray(value)) return value.join(', ');
+  if (key === 'deposit_amount' && Number.isFinite(Number(value))) {
+    return new Intl.NumberFormat('en-IN', {
+      style: 'currency',
+      currency: 'INR',
+      maximumFractionDigits: 2,
+    }).format(Number(value));
+  }
   if ((key.endsWith('_at') || key.endsWith('_on')) && value) {
     const date = new Date(value);
     if (!Number.isNaN(date.getTime())) return date.toLocaleString();
@@ -238,9 +283,10 @@ export default function StaffMyApplications({
   const [detailsApplication, setDetailsApplication] = useState(null);
   const isMemberApplications = applicationType === 'member';
   const isShareApplications = applicationType === 'shares';
+  const isInvestmentApplications = applicationType === 'investment';
   const applicationTypes = portal === 'staff'
     ? APPLICATION_TYPES
-    : APPLICATION_TYPES.filter((type) => type.id !== 'shares');
+    : APPLICATION_TYPES.filter((type) => type.id !== 'shares' && type.id !== 'investment');
   const typeConfig = APPLICATION_TYPES.find((type) => type.id === applicationType) || APPLICATION_TYPES[0];
   const flattenedApplications = useMemo(
     () => applications.map((application) => flattenApplication(application)),
@@ -277,7 +323,9 @@ export default function StaffMyApplications({
     ? 'my_member_registrations'
     : isShareApplications
       ? 'my_share_applications'
-      : 'my_savings_applications';
+      : isInvestmentApplications
+        ? 'my_investment_enrollments'
+        : 'my_savings_applications';
 
   const loadApplications = useCallback(async () => {
     try {
@@ -285,7 +333,9 @@ export default function StaffMyApplications({
         ? await getStaffMyMemberRegistrationApplications(status)
         : isShareApplications
           ? await getStaffMyShareApplications(status)
-          : await getStaffMySavingsApplications(status);
+          : isInvestmentApplications
+            ? await getStaffMyInvestmentEnrollments(status)
+            : await getStaffMySavingsApplications(status);
       const list = getApplicationsResponse(response);
       if (!Array.isArray(list)) {
         throw new Error('The my applications response is not a valid list.');
@@ -297,7 +347,7 @@ export default function StaffMyApplications({
     } finally {
       setLoading(false);
     }
-  }, [isMemberApplications, isShareApplications, status]);
+  }, [isInvestmentApplications, isMemberApplications, isShareApplications, status]);
 
   useEffect(() => {
     loadApplications();
@@ -306,29 +356,33 @@ export default function StaffMyApplications({
   return (
     <DashboardLayout role={portal} user={user} activeTab={activeTab}>
       <div className="space-y-6">
-        <section className="flex flex-col gap-4 rounded-3xl border border-teal-200/70 bg-gradient-to-r from-[#e3faf5] to-[#d4f6ef] p-6 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-wide text-teal-800">Staff portal</p>
-            <h1 className="mt-1 flex items-center gap-2 text-2xl font-black text-slate-900">
-              <FileText className="h-6 w-6 text-teal-700" /> My Applications
-            </h1>
-            <p className="mt-2 text-sm text-slate-600">
-              View the status of applications you submitted.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              setLoading(true);
-              setError('');
-              setRefreshVersion((version) => version + 1);
-            }}
-            disabled={loading}
-            className="inline-flex items-center justify-center gap-2 rounded-xl border border-teal-200 bg-white px-4 py-2.5 text-sm font-bold text-teal-900 disabled:opacity-50"
-          >
-            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> Refresh
-          </button>
-        </section>
+        <StaffPageBanner
+          portalLabel={portal === 'branch_manager' ? 'Branch Manager Portal' : 'Staff Portal'}
+          moduleLabel="Submitted Applications"
+          moduleIcon={FileText}
+          title="My Applications"
+          description="Track the approval progress, payment verification, and status of applications you submitted."
+          chips={[
+            { icon: FileText, label: 'Records', value: loading ? '...' : applications.length, mono: true },
+            ...((user?.branch?.name || user?.branch_name || user?.office_name)
+              ? [{ icon: Building2, label: 'Branch', value: user?.branch?.name || user?.branch_name || user?.office_name }]
+              : []),
+          ]}
+          actions={
+            <button
+              type="button"
+              onClick={() => {
+                setLoading(true);
+                setError('');
+                setRefreshVersion((version) => version + 1);
+              }}
+              disabled={loading}
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-teal-200 bg-white px-4 py-2.5 text-sm font-bold text-teal-900 shadow-xs transition hover:bg-teal-50 disabled:opacity-50"
+            >
+              <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> Refresh
+            </button>
+          }
+        />
 
         <section className="space-y-4">
           <div className="flex flex-wrap gap-2 rounded-2xl border border-slate-200 bg-white p-2" role="tablist" aria-label="Application type">

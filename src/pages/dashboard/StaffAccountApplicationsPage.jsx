@@ -1,5 +1,9 @@
 import React, { useState } from 'react';
+import { Building2, FileText, Landmark, PiggyBank } from 'lucide-react';
 import DashboardLayout from '../../components/dashboard/DashboardLayout';
+import StaffPageBanner from '../../components/dashboard/StaffPageBanner';
+import cooperativeBankSavingsGrowth from '../../assets/Cooperative Bank Savings Growth.webp';
+import mintFdMisGrowth from '../../assets/Mint FD & MIS Investment Growth.webp';
 import StaffAccountApplicationsReviewSection from '../../components/dashboard/StaffAccountApplicationsReviewSection';
 import SavingsAccountWorkflowReviewSection from '../../components/dashboard/SavingsAccountWorkflowReviewSection';
 
@@ -54,19 +58,27 @@ export default function StaffAccountApplicationsPage({ reviewer, accountType, po
   return (
     <DashboardLayout role={portal === 'branch_manager' ? 'branch_manager' : 'staff'} user={user} activeTab={activeTab}>
       <div className="space-y-6">
-        <section className="rounded-3xl border border-teal-200/70 bg-gradient-to-r from-[#e3faf5] to-[#d4f6ef] p-6 sm:p-8">
-          <p className="text-xs font-bold uppercase tracking-wide text-teal-800">
-            {reviewerLabel} portal
-          </p>
-          <h1 className="mt-1 text-2xl font-black text-slate-900">{accountLabel}</h1>
-          <p className="mt-2 text-sm text-slate-600">
-            {reviewer === 'branch_manager'
+        <StaffPageBanner
+          portalLabel={`${reviewerLabel} Portal`}
+          moduleLabel={accountType === 'fd' ? 'Term Deposit Desk' : 'Savings Desk'}
+          moduleIcon={accountType === 'fd' ? Landmark : PiggyBank}
+          title={accountLabel}
+          description={
+            reviewer === 'branch_manager'
               ? 'Review pending cash and online savings applications and view approved applications.'
               : reviewer === 'district_accountant'
                 ? 'Review online savings account payments forwarded by branch accountants.'
-              : `Review pending ${paymentType} ${accountType === 'fd' ? 'FD/MIS' : 'savings'} account applications for your branch.`}
-          </p>
-        </section>
+                : `Review pending ${paymentType} ${accountType === 'fd' ? 'FD/MIS' : 'savings'} account applications for your branch.`
+          }
+          chips={[
+            { icon: FileText, label: 'Payment Scope', value: paymentType },
+            ...((user?.branch?.name || user?.branch_name || user?.office_name)
+              ? [{ icon: Building2, label: 'Branch', value: user?.branch?.name || user?.branch_name || user?.office_name }]
+              : []),
+          ]}
+          imageSrc={accountType === 'savings' ? cooperativeBankSavingsGrowth : accountType === 'fd' ? mintFdMisGrowth : null}
+          imageAlt={accountType === 'savings' ? 'Cooperative Bank Savings Growth' : accountType === 'fd' ? 'Mint FD & MIS Investment Growth' : ''}
+        />
 
         {isAuthorized ? (
           accountType === 'savings'

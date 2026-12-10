@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { CheckCircle2, Coins, Loader2, QrCode, RefreshCw, Upload } from 'lucide-react';
+import { Building2, CheckCircle2, Coins, Loader2, QrCode, RefreshCw, ShieldCheck, Upload, Users } from 'lucide-react';
 import DashboardLayout from '../../components/dashboard/DashboardLayout';
+import glossyBankGrowthIllustration from '../../assets/Glossy Bank Growth Illustration.png';
 import {
   getPublicMemberRegistrationSettings,
   resolveMemberRegistrationQrUrl,
@@ -277,12 +278,76 @@ export default function StaffSharesPage({ portal = 'staff' }) {
   return (
     <DashboardLayout role={portal} user={user} activeTab="share_applications">
       <div className="space-y-6">
-        <section className="rounded-3xl border border-teal-200/70 bg-gradient-to-r from-[#e3faf5] to-[#d4f6ef] p-6">
-          <p className="text-xs font-bold uppercase tracking-wide text-teal-800">Staff portal</p>
-          <h1 className="mt-1 flex items-center gap-2 text-2xl font-black text-slate-900">
-            <Coins className="h-6 w-6 text-teal-700" /> Shares
-          </h1>
-          <p className="mt-2 text-sm text-slate-600">Submit a share application and review the shares you have submitted.</p>
+        <section className="relative overflow-hidden rounded-3xl border border-teal-200/70 bg-gradient-to-r from-[#d8f6f0] via-[#e5faf5] to-[#cbf3eb] p-6 shadow-sm sm:p-7 lg:p-8 flex flex-col md:flex-row items-center justify-between gap-6">
+          <div className="relative z-10 flex-1 max-w-2xl">
+            <div className="flex flex-wrap items-center gap-2 mb-3.5">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/95 backdrop-blur-xs text-xs font-semibold border border-teal-200/80 shadow-2xs text-[#0f766e]">
+                <ShieldCheck className="w-3.5 h-3.5 text-[#00b4a7]" />
+                <span>{portal === 'branch_manager' ? 'Branch Manager Portal' : 'Staff Portal'}</span>
+              </div>
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/95 backdrop-blur-xs text-xs font-semibold border border-teal-200/80 shadow-2xs text-slate-700">
+                <Coins className="w-3.5 h-3.5 text-teal-600" />
+                <span>Share Capital &amp; Issuance</span>
+              </div>
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50/95 backdrop-blur-xs text-xs font-semibold border border-emerald-200 shadow-2xs text-emerald-700">
+                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                <span>Active</span>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3">
+              <span className="w-1.5 h-8 sm:h-9 bg-[#00b4a7] rounded-full flex-shrink-0" />
+              <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black text-slate-900 tracking-tight">
+                Shares
+              </h1>
+            </div>
+            <p className="mt-2.5 text-sm text-slate-600 leading-relaxed max-w-xl">
+              Submit share applications for approved society members, verify payment references, and track issuance status in real time.
+            </p>
+
+            <div className="mt-4 flex flex-wrap items-center gap-2 sm:gap-2.5">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/90 border border-teal-200/70 shadow-2xs text-xs text-slate-700 backdrop-blur-xs">
+                <Users className="w-3.5 h-3.5 text-teal-600" />
+                <span className="text-slate-500 font-medium">Approved Members:</span>
+                <span className="font-bold text-slate-900">{approvedMembersLoading ? '...' : approvedMembers.length}</span>
+              </div>
+
+              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/90 border border-teal-200/70 shadow-2xs text-xs text-slate-700 backdrop-blur-xs">
+                <CheckCircle2 className="w-3.5 h-3.5 text-teal-600" />
+                <span className="text-slate-500 font-medium">Submitted:</span>
+                <span className="font-mono font-bold text-teal-800 bg-teal-50 px-1.5 py-0.5 rounded border border-teal-200/60">
+                  {loading ? '...' : shares.length}
+                </span>
+              </div>
+
+              {sharePriceReady && (
+                <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/90 border border-teal-200/70 shadow-2xs text-xs text-slate-700 backdrop-blur-xs">
+                  <Coins className="w-3.5 h-3.5 text-teal-600" />
+                  <span className="text-slate-500 font-medium">Share Value:</span>
+                  <span className="font-bold text-slate-900">{formatCurrency(sharePrice)}</span>
+                </div>
+              )}
+
+              {(user?.branch?.name || user?.branch_name || user?.office_name) && (
+                <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/90 border border-teal-200/70 shadow-2xs text-xs text-slate-700 backdrop-blur-xs">
+                  <Building2 className="w-3.5 h-3.5 text-teal-600" />
+                  <span className="text-slate-500 font-medium">Branch:</span>
+                  <span className="font-bold text-slate-900">{user?.branch?.name || user?.branch_name || user?.office_name}</span>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="relative z-10 my-[-10px] sm:my-[-20px] lg:my-[-30px] flex justify-end pointer-events-none">
+            <img
+              src={glossyBankGrowthIllustration}
+              alt="Glossy Bank Growth Illustration"
+              className="h-44 sm:h-52 lg:h-64 w-auto object-contain drop-shadow-md select-none"
+            />
+          </div>
+
+          <div className="absolute -right-16 -top-16 w-64 h-64 rounded-full bg-teal-200/30 blur-3xl pointer-events-none" />
+          <div className="absolute -left-16 -bottom-16 w-64 h-64 rounded-full bg-emerald-200/30 blur-3xl pointer-events-none" />
         </section>
 
         <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">

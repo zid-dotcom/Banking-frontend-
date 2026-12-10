@@ -97,7 +97,7 @@ const SIDEBAR_MESSAGES = {
   employeeRegistry: { id: 'sidebar.employeeRegistry', message: 'Employee Registry' },
   officesDesignations: { id: 'sidebar.officesDesignations', message: 'Offices & Designations' },
   costCentres: { id: 'sidebar.costCentres', message: 'Cost Centres' },
-  depositSchemes: { id: 'sidebar.depositSchemes', message: 'Deposit Schemes' },
+  depositSchemes: { id: 'sidebar.depositSchemes', message: 'FD / MIS Schemes' },
   schemes: { id: 'sidebar.schemes', message: 'Schemes' },
   memberRegistrationSettings: { id: 'sidebar.memberRegistrationSettings', message: 'Member Registration Settings' },
   memberRegistrationApplications: { id: 'sidebar.memberRegistrationApplications', message: 'Member Registration' },
@@ -107,6 +107,7 @@ const SIDEBAR_MESSAGES = {
   myMemberRegistrations: { id: 'sidebar.myMemberRegistrations', message: 'Member Registrations' },
   mySavingsApplications: { id: 'sidebar.mySavingsApplications', message: 'Savings Applications' },
   myShareApplications: { id: 'sidebar.myShareApplications', message: 'Share Application' },
+  myInvestmentEnrollments: { id: 'sidebar.myInvestmentEnrollments', message: 'Investment Enrollments' },
 };
 
 const BRANCH_MANAGER_SCHEME_ITEMS = [
@@ -220,6 +221,7 @@ export default function DashboardSidebar({
       { id: 'share_applications', label: 'Shares', icon: Coins, path: '/branch-manager/shares' },
       { id: 'share_approvals', label: 'Share Approvals', icon: Coins, path: '/branch-manager/share-approvals' },
       { id: 'savings_account_applications', label: 'Savings Account Applications', icon: PiggyBank, path: '/branch-manager/savings-account-applications' },
+      { id: 'investment_enrollments', label: 'Investment Enrollments', icon: TrendingUp, path: '/branch-manager/investment-enrollments' },
       { id: 'workflow_history', label: 'History', icon: History, path: '/branch-manager/workflow-history' },
     ],
     super_admin: [
@@ -230,7 +232,7 @@ export default function DashboardSidebar({
       { id: 'schemes', label: t("sidebar.schemes", "Schemes"), icon: Landmark, path: '/super-admin/schemes' },
       { id: 'loan_schemes', label: t("sidebar.loanSchemes", "Loan Schemes"), icon: Landmark, path: '/super-admin/loan-schemes' },
       { id: 'investment_schemes', label: t("sidebar.investmentSchemes", "Investment Schemes"), icon: TrendingUp, path: '/super-admin/investment-schemes' },
-      { id: 'deposit_schemes', label: t("sidebar.depositSchemes", "Deposit Schemes"), icon: Coins, path: '/super-admin/deposit-schemes' },
+      { id: 'deposit_schemes', label: t("sidebar.fdMisSchemes", "FD / MIS Schemes"), icon: Coins, path: '/super-admin/deposit-schemes' },
       { id: 'savings_schemes', label: t("sidebar.savingsSchemes", "Savings Schemes"), icon: PiggyBank, path: '/super-admin/savings-schemes' },
       { id: 'member_registration_settings', label: t("sidebar.memberRegistrationSettings", "Member Registration Settings"), icon: QrCode, path: '/super-admin/member-registration-settings' },
       { id: 'roles', label: t("sidebar.roles", "Roles"), icon: ShieldCheck, path: '/super-admin/roles' },
@@ -295,6 +297,24 @@ export default function DashboardSidebar({
         ...savingsAccountApplicationsItem,
         label: 'Savings Account Applications',
         path: '/staff/account-applications/manager/savings',
+      };
+      const cashierInvestmentEnrollmentsItem = {
+        id: 'investment_enrollments',
+        label: 'Investment Enrollments',
+        icon: TrendingUp,
+        path: '/staff/investment-enrollments/cashier',
+      };
+      const accountantInvestmentEnrollmentsItem = {
+        id: 'investment_enrollments',
+        label: 'Investment Enrollments',
+        icon: TrendingUp,
+        path: '/staff/investment-enrollments/accountant',
+      };
+      const managerInvestmentEnrollmentsItem = {
+        id: 'investment_enrollments',
+        label: 'Investment Enrollments',
+        icon: TrendingUp,
+        path: '/staff/investment-enrollments/manager',
       };
       const workflowHistoryItem = {
         id: 'workflow_history',
@@ -366,6 +386,7 @@ export default function DashboardSidebar({
           registrationReviewItem,
           shareApprovalsItem,
           branchManagerSavingsApplicationsItem,
+          managerInvestmentEnrollmentsItem,
           workflowHistoryItem,
         ];
       }
@@ -415,7 +436,7 @@ export default function DashboardSidebar({
           registrationReviewItem,
           ...(isBranchAccountant || isDistrictAccountant ? [shareVerificationItem] : []),
           ...(isBranchAccountant
-            ? [onlineSavingsAccountApplicationsItem, onlineFdAccountApplicationsItem, workflowHistoryItem]
+            ? [onlineSavingsAccountApplicationsItem, onlineFdAccountApplicationsItem, accountantInvestmentEnrollmentsItem, workflowHistoryItem]
             : isDistrictAccountant
               ? [districtSavingsAccountApplicationsItem, workflowHistoryItem]
               : []),
@@ -436,6 +457,7 @@ export default function DashboardSidebar({
           shareCashReceiptsItem,
           savingsAccountApplicationsItem,
           fdAccountApplicationsItem,
+          cashierInvestmentEnrollmentsItem,
           workflowHistoryItem,
         ];
       }
@@ -857,6 +879,11 @@ export default function DashboardSidebar({
                   label: t(SIDEBAR_MESSAGES.myShareApplications.id, SIDEBAR_MESSAGES.myShareApplications.message),
                   icon: Coins,
                   path: '/staff/my-applications/shares',
+                }, {
+                  id: 'my_investment_enrollments',
+                  label: t(SIDEBAR_MESSAGES.myInvestmentEnrollments.id, SIDEBAR_MESSAGES.myInvestmentEnrollments.message),
+                  icon: TrendingUp,
+                  path: '/staff/my-applications/investments',
                 }] : []),
               ].map((item) => {
                 const Icon = item.icon;

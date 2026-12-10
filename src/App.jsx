@@ -74,6 +74,7 @@ import StaffMemberRegistrationApplication from './pages/dashboard/StaffMemberReg
 import MemberRegistrationPaymentReview from './pages/dashboard/MemberRegistrationPaymentReview';
 import CashPaymentReview from './pages/dashboard/CashPaymentReview';
 import StaffAccountApplicationsPage from './pages/dashboard/StaffAccountApplicationsPage';
+import StaffInvestmentEnrollmentsPage from './pages/dashboard/StaffInvestmentEnrollmentsPage';
 import StaffWorkflowHistoryPage from './pages/dashboard/StaffWorkflowHistoryPage';
 import ApprovedMembersPage from './pages/dashboard/ApprovedMembersPage';
 import StaffSchemeCatalogue from './pages/dashboard/StaffSchemeCatalogue';
@@ -293,6 +294,8 @@ function MainApp() {
         <Route path="/branch-admin/shares" element={<StaffSharesPage portal="branch_manager" />} />
         <Route path="/branch-manager/share-approvals" element={<StaffShareWorkflowPage portal="branch_manager" reviewer="branch_manager" />} />
         <Route path="/branch-admin/share-approvals" element={<StaffShareWorkflowPage portal="branch_manager" reviewer="branch_manager" />} />
+        <Route path="/branch-manager/investment-enrollments" element={<StaffInvestmentEnrollmentsPage reviewer="branch_manager" portal="branch_manager" />} />
+        <Route path="/branch-admin/investment-enrollments" element={<StaffInvestmentEnrollmentsPage reviewer="branch_manager" portal="branch_manager" />} />
         <Route path="/branch-manager/nominees" element={<BranchManagerNominees />} />
         <Route path="/branch-admin/nominees" element={<BranchManagerNominees />} />
         <Route path="/branch-manager/nominee" element={<BranchManagerNominees />} />
@@ -378,6 +381,7 @@ function MainApp() {
         <Route path="/staff/my-applications/member-registrations" element={<StaffMyApplications applicationType="member" />} />
         <Route path="/staff/my-applications/savings" element={<StaffMyApplications applicationType="savings" />} />
         <Route path="/staff/my-applications/shares" element={<StaffMyApplications applicationType="shares" />} />
+        <Route path="/staff/my-applications/investments" element={<StaffMyApplications applicationType="investment" />} />
         <Route path="/staff/member-activation" element={<MemberActivationCodePage portal="staff" />} />
         <Route path="/staff/shares" element={<StaffSharesPage />} />
         <Route path="/staff/share-verification" element={<StaffShareWorkflowPage />} />
@@ -392,6 +396,9 @@ function MainApp() {
         <Route path="/staff/account-applications/online/fd-mis" element={<StaffAccountApplicationsPage reviewer="accountant" accountType="fd" />} />
         <Route path="/staff/account-applications/district/savings" element={<StaffAccountApplicationsPage reviewer="district_accountant" accountType="savings" />} />
         <Route path="/staff/account-applications/manager/savings" element={<StaffAccountApplicationsPage reviewer="branch_manager" accountType="savings" />} />
+        <Route path="/staff/investment-enrollments/cashier" element={<StaffInvestmentEnrollmentsPage reviewer="cashier" />} />
+        <Route path="/staff/investment-enrollments/accountant" element={<StaffInvestmentEnrollmentsPage reviewer="accountant" />} />
+        <Route path="/staff/investment-enrollments/manager" element={<StaffInvestmentEnrollmentsPage reviewer="branch_manager" />} />
         <Route path="/staff/workflow-history" element={<StaffWorkflowHistoryPage />} />
         <Route path="/staff/approved-members" element={<ApprovedMembersPage />} />
         <Route path="/staff/schemes" element={<StaffSchemeCatalogue key="loan" type="loan" />} />

@@ -4,7 +4,7 @@ const API_BASE_URL = import.meta.env.VITE_API_URL || 'https://banking-backend-qd
 
 export const STAFF_SCHEME_TYPES = {
   loan: { path: '/staff/loan-schemes', label: 'Loan Schemes' },
-  investment: { path: '/staff/investment-schemes', label: 'Investment Schemes' },
+  investment: { path: '/staff/investment-schemes?active_only=true', label: 'Investment Schemes' },
   fd: { path: '/staff/fd-schemes', label: 'FD / MIS Schemes' },
   savings: { path: '/staff/savings-schemes', label: 'Savings Schemes' },
 };
@@ -42,16 +42,23 @@ export async function getStaffSchemes(type) {
 const STAFF_SCHEME_APPLICATION_PATHS = {
   savings: '/staff/savings-account-applications',
   fd: '/staff/fd-account-applications',
+  investment: '/staff/investment-enrollments',
 };
 
-export async function submitStaffSchemeApplication(type, formData) {
+export async function submitStaffSchemeApplication(type, payload) {
   const path = STAFF_SCHEME_APPLICATION_PATHS[type];
   if (!path) throw new Error(`Applications are not available for ${type} schemes.`);
 
+  const isFormData = typeof FormData !== 'undefined' && payload instanceof FormData;
+  const headers = getAuthHeaders();
+  if (!isFormData) {
+    headers['Content-Type'] = 'application/json';
+  }
+
   const response = await fetch(`${API_BASE_URL}${path}`, {
     method: 'POST',
-    headers: getAuthHeaders(),
-    body: formData,
+    headers,
+    body: isFormData ? payload : JSON.stringify(payload),
   });
   const data = response.status === 204 ? null : await response.json().catch(() => null);
 

@@ -1,7 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { AlertCircle, CheckCircle2, Eye, Loader2, Pencil, PlusCircle, RefreshCw, Search, Trash2, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Eye, Landmark, Loader2, Pencil, PlusCircle, Search, Trash2, X } from 'lucide-react';
 import DashboardLayout from '../../components/dashboard/DashboardLayout';
+import StaffPageBanner from '../../components/dashboard/StaffPageBanner';
+import cooperativeBankSavingsGrowth from '../../assets/Cooperative Bank Savings Growth.webp';
+import mintFdMisGrowth from '../../assets/Mint FD & MIS Investment Growth.webp';
 import {
   createSuperAdminScheme,
   deactivateSuperAdminScheme,
@@ -287,23 +290,20 @@ export default function SuperAdminSchemeCatalogue({ type: fallbackType = 'loan' 
             </button>
           ))}
         </nav>
-        <section className="rounded-3xl border border-teal-200/60 bg-gradient-to-r from-[#e3faf5] via-[#ecfcf8] to-[#d4f6ef] p-6 sm:p-8">
-          <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
-            <div>
-              <p className="mb-2 text-xs font-bold uppercase tracking-wide text-[#0f766e]">Super Admin Product Configuration</p>
-              <h1 className="text-2xl font-black text-slate-900 sm:text-3xl">{config.label}</h1>
-              <p className="mt-2 max-w-2xl text-sm text-slate-600">Create and maintain scheme terms, eligibility settings, and operational status.</p>
-            </div>
-            <div className="flex gap-2">
-              <button type="button" onClick={loadSchemes} disabled={isLoading} className="flex items-center gap-2 rounded-xl border border-teal-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 disabled:opacity-50">
-                    <RefreshCw className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} /> Refresh
-              </button>
-              <button type="button" onClick={() => openForm('create')} className="flex items-center gap-2 rounded-xl bg-[#00b4a7] px-4 py-2.5 text-sm font-bold text-white">
-                <PlusCircle className="h-4 w-4" /> Create Scheme
-              </button>
-            </div>
-          </div>
-        </section>
+        <StaffPageBanner
+          portalLabel="Super Admin Portal"
+          moduleLabel="Product Configuration"
+          moduleIcon={Landmark}
+          title={config.label}
+          description="Create and maintain scheme terms, eligibility settings, and operational status."
+          chips={[
+            { icon: Landmark, label: 'Total Schemes', value: isLoading ? '...' : schemes.length, mono: true },
+            { icon: CheckCircle2, label: 'Active', value: isLoading ? '...' : schemes.filter(isSchemeActive).length, mono: true },
+            { icon: AlertCircle, label: 'Inactive', value: isLoading ? '...' : schemes.filter((scheme) => !isSchemeActive(scheme)).length, mono: true },
+          ]}
+          imageSrc={type === 'savings' ? cooperativeBankSavingsGrowth : type === 'deposit' ? mintFdMisGrowth : null}
+          imageAlt={type === 'savings' ? 'Cooperative Bank Savings Growth' : type === 'deposit' ? 'Mint FD & MIS Investment Growth' : ''}
+        />
 
         {toast && (
           <div className={`fixed right-6 top-6 z-[70] flex items-center gap-2 rounded-xl px-5 py-3 text-sm font-bold text-white shadow-xl ${toast.isError ? 'bg-rose-600' : 'bg-slate-900'}`}>
@@ -323,9 +323,18 @@ export default function SuperAdminSchemeCatalogue({ type: fallbackType = 'loan' 
             <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by scheme name or code..." className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-10 pr-4 text-sm outline-none focus:border-teal-500" />
           </div>
-          <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
-            <option value="all">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option>
-          </select>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
+              <option value="all">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option>
+            </select>
+            <button
+              type="button"
+              onClick={() => openForm('create')}
+              className="inline-flex items-center gap-2 rounded-xl bg-[#00b4a7] px-4 py-2.5 text-sm font-bold text-white shadow-xs transition hover:bg-[#009b90]"
+            >
+              <PlusCircle className="h-4 w-4" /> Create Scheme
+            </button>
+          </div>
         </section>
 
         {error && (

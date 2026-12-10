@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertCircle, CheckCircle2, Eye, Loader2, RefreshCw, Send, X } from 'lucide-react';
+import { AlertCircle, Building2, CheckCircle2, Eye, FileText, Loader2, Send, ShieldCheck, X } from 'lucide-react';
 import DashboardLayout from '../../components/dashboard/DashboardLayout';
+import StaffPageBanner from '../../components/dashboard/StaffPageBanner';
+import loanDocumentReviewIllustration from '../../assets/Loan Document Review Illustration.png';
 import ApprovedMembersSection from '../../components/dashboard/ApprovedMembersSection';
 import FeedbackModal from '../../components/dashboard/FeedbackModal';
 import WorkflowAuditTimeline from '../../components/dashboard/WorkflowAuditTimeline';
@@ -619,23 +621,21 @@ export default function MemberRegistrationPaymentReview({ portal = 'staff' }) {
       activeTab={isManager ? 'member_registration_review' : 'member_registration_review'}
     >
       <div className="space-y-6">
-        <section className="flex flex-col gap-4 rounded-3xl border border-teal-200/70 bg-gradient-to-r from-[#e3faf5] to-[#d4f6ef] p-6 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-wide text-teal-800">
-              {isManager ? 'Branch manager portal' : isDistrictAccountant ? 'District accountant portal' : 'Branch accountant portal'}
-            </p>
-            <h1 className="mt-1 text-2xl font-black text-slate-900">{title}</h1>
-            <p className="mt-2 text-sm text-slate-600">{pageDescription}</p>
-          </div>
-          <button
-            type="button"
-            onClick={loadApplications}
-            disabled={loading}
-            className="inline-flex items-center justify-center gap-2 rounded-xl border border-teal-200 bg-white px-4 py-2.5 text-sm font-bold text-teal-900 disabled:opacity-50"
-          >
-            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> Refresh
-          </button>
-        </section>
+        <StaffPageBanner
+          portalLabel={isManager ? 'Branch Manager Portal' : isDistrictAccountant ? 'District Accountant Portal' : 'Branch Accountant Portal'}
+          moduleLabel="Registration Payment Review"
+          moduleIcon={ShieldCheck}
+          title={title}
+          description={pageDescription}
+          chips={[
+            { icon: FileText, label: 'Applications', value: loading ? '...' : applications.length, mono: true },
+            ...((user?.branch?.name || user?.branch_name || user?.office_name)
+              ? [{ icon: Building2, label: 'Branch', value: user?.branch?.name || user?.branch_name || user?.office_name }]
+              : []),
+          ]}
+          imageSrc={loanDocumentReviewIllustration}
+          imageAlt="Loan Document Review Illustration"
+        />
 
         {hasPaymentTabs && (
           <div className="flex flex-wrap gap-2 rounded-2xl border border-slate-200 bg-white p-2" role="tablist" aria-label="Payment review type">

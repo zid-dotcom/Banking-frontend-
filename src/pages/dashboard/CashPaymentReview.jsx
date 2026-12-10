@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Eye, Loader2, RefreshCw, X } from 'lucide-react';
+import { Banknote, Building2, Eye, FileText, Loader2, X } from 'lucide-react';
 import DashboardLayout from '../../components/dashboard/DashboardLayout';
+import StaffPageBanner from '../../components/dashboard/StaffPageBanner';
+import loanDocumentReviewIllustration from '../../assets/Loan Document Review Illustration.png';
 import ApprovedMembersSection from '../../components/dashboard/ApprovedMembersSection';
 import FeedbackModal from '../../components/dashboard/FeedbackModal';
 import WorkflowAuditTimeline from '../../components/dashboard/WorkflowAuditTimeline';
@@ -329,25 +331,21 @@ export default function CashPaymentReview() {
   return (
     <DashboardLayout role="staff" user={user} activeTab="cash_payment_review">
       <div className="space-y-6">
-        <section className="flex flex-col gap-4 rounded-3xl border border-teal-200/70 bg-gradient-to-r from-[#e3faf5] to-[#d4f6ef] p-6 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-wide text-teal-800">{portalLabel}</p>
-            <h1 className="mt-1 text-2xl font-black text-slate-900">Cash Payment Pending Review</h1>
-            <p className="mt-2 text-sm text-slate-600">
-              Confirm cash received from the applicant or report a missing payment.
-            </p>
-          </div>
-          {reviewTab === 'cash' && (
-            <button
-              type="button"
-              onClick={() => loadApplications()}
-              disabled={loading}
-              className="inline-flex items-center justify-center gap-2 rounded-xl border border-teal-200 bg-white px-4 py-2.5 text-sm font-bold text-teal-900 disabled:opacity-50"
-            >
-              <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> Refresh
-            </button>
-          )}
-        </section>
+        <StaffPageBanner
+          portalLabel="Cashier Portal"
+          moduleLabel="Registration Cash Review"
+          moduleIcon={Banknote}
+          title="Cash Payment Pending Review"
+          description="Confirm cash received from the applicant or report a missing payment."
+          chips={[
+            { icon: FileText, label: 'Pending Cash', value: loading ? '...' : applications.length, mono: true },
+            ...((user?.branch?.name || user?.branch_name || user?.office_name)
+              ? [{ icon: Building2, label: 'Branch', value: user?.branch?.name || user?.branch_name || user?.office_name }]
+              : []),
+          ]}
+          imageSrc={loanDocumentReviewIllustration}
+          imageAlt="Loan Document Review Illustration"
+        />
 
         <div className="flex flex-wrap gap-2 rounded-2xl border border-slate-200 bg-white p-2" role="tablist" aria-label="Cashier member registration">
           {[

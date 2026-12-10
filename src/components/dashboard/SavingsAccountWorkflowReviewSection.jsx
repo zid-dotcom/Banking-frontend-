@@ -135,6 +135,17 @@ function flattenApplicationDetails(application) {
   return flattened;
 }
 
+function getSubmittedByAudit(application) {
+  const submittedBy = application?.submitted_by || application?.submittedBy;
+  if (!hasColumnValue(submittedBy)) return null;
+  return [{
+    stage: 'submission',
+    decision: 'submitted',
+    reviewed_by: submittedBy,
+    reviewed_at: application.created_at || application.created_on || application.submitted_at,
+  }];
+}
+
 function getApplicationDetailSection(key) {
   const normalizedKey = key.toLowerCase();
   if (/workflow|audit|history|reviewed_by|forwarded|created_by|updated_by/.test(normalizedKey)) {
@@ -253,6 +264,14 @@ export default function SavingsAccountWorkflowReviewSection({ reviewer }) {
   const cashierDetailSections = useMemo(() => {
     if (!detailsApplication) return [];
     const flattened = flattenApplicationDetails(detailsApplication);
+    const workflowAudit = detailsApplication.workflow_audit || detailsApplication.workflowAudit;
+    const hasWorkflowAudit = Array.isArray(workflowAudit)
+      ? workflowAudit.length > 0
+      : hasColumnValue(workflowAudit);
+    if (reviewer === 'cashier' && !hasWorkflowAudit) {
+      const submittedByAudit = getSubmittedByAudit(detailsApplication);
+      if (submittedByAudit) flattened.workflow_audit = submittedByAudit;
+    }
     const sections = new Map();
     Object.entries(flattened).forEach(([key, value]) => {
       if (!hasColumnValue(value)) return;
@@ -270,7 +289,7 @@ export default function SavingsAccountWorkflowReviewSection({ reviewer }) {
     return sectionOrder
       .filter((section) => sections.has(section))
       .map((section) => [section, sections.get(section)]);
-  }, [detailsApplication]);
+  }, [detailsApplication, reviewer]);
 
   useEffect(() => {
     let active = true;

@@ -5,7 +5,7 @@ const API_BASE_URL = import.meta.env.VITE_API_URL || 'https://banking-backend-qd
 export const SUPER_ADMIN_SCHEME_TYPES = {
   loan: { path: '/superadmin/loan-schemes', label: 'Loan Schemes' },
   investment: { path: '/superadmin/investment-schemes', label: 'Investment Schemes' },
-  deposit: { path: '/superadmin/deposit-schemes', label: 'Deposit Schemes' },
+  deposit: { path: '/superadmin/deposit-schemes', label: 'FD / MIS Schemes' },
   savings: { path: '/superadmin/savings-schemes', label: 'Savings Schemes' },
 };
 

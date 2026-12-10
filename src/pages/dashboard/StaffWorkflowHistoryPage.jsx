@@ -3,6 +3,7 @@ import {
   AlertCircle,
   BadgeCheck,
   Banknote,
+  Building2,
   Clock3,
   Eye,
   FileText,
@@ -13,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import DashboardLayout from '../../components/dashboard/DashboardLayout';
+import StaffPageBanner from '../../components/dashboard/StaffPageBanner';
 import WorkflowAuditTimeline from '../../components/dashboard/WorkflowAuditTimeline';
 import {
   getDistrictAccountantBranches,
@@ -430,20 +432,25 @@ export default function StaffWorkflowHistoryPage({ portal = 'staff' }) {
   return (
     <DashboardLayout role={portal === 'branch_manager' ? 'branch_manager' : 'staff'} user={user} activeTab="workflow_history">
       <div className="space-y-6">
-        <section className="flex flex-col gap-4 rounded-3xl border border-teal-200/70 bg-gradient-to-r from-[#e3faf5] to-[#d4f6ef] p-6 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-wide text-teal-800">
-              {reviewer === 'district_accountant' ? 'District accountant portal' : 'Staff portal'}
-            </p>
-            <h1 className="mt-1 text-2xl font-black text-slate-900">Workflow History</h1>
-            <p className="mt-2 text-sm text-slate-600">
-              Review member registration and savings account workflow activity.
-            </p>
-          </div>
-          <div className="rounded-xl border border-teal-200 bg-white/70 px-4 py-2 text-sm font-bold text-teal-900">
-            Today: {getTodayDisplayDate()}
-          </div>
-        </section>
+        <StaffPageBanner
+          portalLabel={
+            portal === 'branch_manager'
+              ? 'Branch Manager Portal'
+              : reviewer === 'district_accountant'
+                ? 'District Accountant Portal'
+                : 'Staff Portal'
+          }
+          moduleLabel="Audit &amp; Activity Log"
+          moduleIcon={Clock3}
+          title="Workflow History"
+          description="Review member registration, savings account, and branch workflow activity."
+          chips={[
+            { icon: Clock3, label: 'Date', value: getTodayDisplayDate() },
+            ...((user?.branch?.name || user?.branch_name || user?.office_name)
+              ? [{ icon: Building2, label: 'Branch', value: user?.branch?.name || user?.branch_name || user?.office_name }]
+              : []),
+          ]}
+        />
 
         {portal === 'branch_manager' && (
           <section aria-label="Workflow history summary" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -659,6 +666,7 @@ export default function StaffWorkflowHistoryPage({ portal = 'staff' }) {
                   <option value="all">All applications</option>
                   <option value="member_registration">Member Registration</option>
                   <option value="savings">Savings Schemes</option>
+                  <option value="investment">Investment Scheme</option>
                   <option value="shares">Shares</option>
                 </select>
               </label>

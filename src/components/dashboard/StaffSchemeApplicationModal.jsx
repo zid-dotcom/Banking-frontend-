@@ -23,7 +23,9 @@ function getMinimumDeposit(scheme) {
 }
 
 export default function StaffSchemeApplicationModal({ scheme, type, onClose }) {
+  const isInvestment = type === 'investment';
   const [paymentMethod, setPaymentMethod] = useState('');
+  const [paymentFrequency, setPaymentFrequency] = useState('daily');
   const [memberCode, setMemberCode] = useState('');
   const [depositAmount, setDepositAmount] = useState(() => {
     const minimum = getMinimumDeposit(scheme);
@@ -84,6 +86,28 @@ export default function StaffSchemeApplicationModal({ scheme, type, onClose }) {
       setError('Enter the member code to continue.');
       return;
     }
+
+    if (isInvestment) {
+      if (!paymentFrequency) {
+        setError('Select a payment frequency to continue.');
+        return;
+      }
+      setSubmitting(true);
+      try {
+        await submitStaffSchemeApplication(type, {
+          member_code: memberCode.trim(),
+          scheme_code: schemeCode,
+          payment_frequency: paymentFrequency,
+        });
+        setSubmitted(true);
+      } catch (requestError) {
+        setError(requestError.message || 'Unable to submit the investment enrollment.');
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+
     if (!paymentMethod) {
       setError('Select a payment method to continue.');
       return;
@@ -159,7 +183,7 @@ export default function StaffSchemeApplicationModal({ scheme, type, onClose }) {
         <header className="flex items-start justify-between gap-4 border-b border-teal-100 bg-gradient-to-r from-[#e3faf5] to-[#d4f6ef] p-5 sm:p-6">
           <div>
             <p className="text-xs font-bold uppercase tracking-wide text-teal-800">
-              {type === 'fd' ? 'FD / MIS Scheme' : 'Savings Scheme'}
+              {type === 'fd' ? 'FD / MIS Scheme' : type === 'investment' ? 'Investment Scheme' : 'Savings Scheme'}
             </p>
             <h2 id="scheme-application-title" className="mt-1 text-xl font-black text-slate-900">
               {submitted ? 'Application submitted' : 'Apply for this scheme'}
@@ -206,97 +230,125 @@ export default function StaffSchemeApplicationModal({ scheme, type, onClose }) {
               />
             </label>
 
-            <label className="block text-sm font-bold text-slate-700">
-              {type === 'fd' ? 'Deposit amount (₹) *' : 'Initial deposit amount (₹) *'}
-              {minimumDeposit > 0 && (
-                <span className="ml-2 text-xs font-medium text-slate-500">
-                  Minimum: {new Intl.NumberFormat('en-IN', {
-                    style: 'currency',
-                    currency: 'INR',
-                    maximumFractionDigits: 2,
-                  }).format(minimumDeposit)}
-                </span>
-              )}
-              <input
-                name="deposit_amount"
-                type="number"
-                required
-                min={minimumDeposit > 0 ? minimumDeposit : 0.01}
-                step="0.01"
-                value={depositAmount}
-                onChange={(event) => setDepositAmount(event.target.value)}
-                placeholder="Enter deposit amount"
-                className={INPUT_CLASS}
-              />
-            </label>
-
-            <fieldset className="space-y-3 rounded-2xl border border-slate-200 p-4">
-              <legend className="px-1 text-sm font-bold text-slate-700">Nominee details</legend>
+            {isInvestment ? (
               <label className="block text-sm font-bold text-slate-700">
-                Nominee name *
-                <input
-                  name="nominee_name"
+                Payment frequency *
+                <select
+                  name="payment_frequency"
                   required
-                  minLength={2}
-                  maxLength={150}
-                  value={nomineeName}
-                  onChange={(event) => setNomineeName(event.target.value)}
+                  value={paymentFrequency}
+                  onChange={(event) => {
+                    setPaymentFrequency(event.target.value);
+                    setError('');
+                  }}
                   className={INPUT_CLASS}
-                />
+                >
+                  <option value="daily">
+                    Daily{Number(scheme.daily_contribution) > 0 ? ` (₹${Number(scheme.daily_contribution).toLocaleString('en-IN')})` : ''}
+                  </option>
+                  <option value="weekly">
+                    Weekly{Number(scheme.weekly_contribution) > 0 ? ` (₹${Number(scheme.weekly_contribution).toLocaleString('en-IN')})` : ''}
+                  </option>
+                  <option value="monthly">
+                    Monthly{Number(scheme.monthly_contribution) > 0 ? ` (₹${Number(scheme.monthly_contribution).toLocaleString('en-IN')})` : ''}
+                  </option>
+                </select>
               </label>
-              <div className="grid gap-3 sm:grid-cols-2">
+            ) : (
+              <>
                 <label className="block text-sm font-bold text-slate-700">
-                  Relationship *
+                  {type === 'fd' ? 'Deposit amount (₹) *' : 'Initial deposit amount (₹) *'}
+                  {minimumDeposit > 0 && (
+                    <span className="ml-2 text-xs font-medium text-slate-500">
+                      Minimum: {new Intl.NumberFormat('en-IN', {
+                        style: 'currency',
+                        currency: 'INR',
+                        maximumFractionDigits: 2,
+                      }).format(minimumDeposit)}
+                    </span>
+                  )}
                   <input
-                    name="nominee_relationship"
+                    name="deposit_amount"
+                    type="number"
                     required
-                    minLength={2}
-                    maxLength={60}
-                    value={nomineeRelationship}
-                    onChange={(event) => setNomineeRelationship(event.target.value)}
+                    min={minimumDeposit > 0 ? minimumDeposit : 0.01}
+                    step="0.01"
+                    value={depositAmount}
+                    onChange={(event) => setDepositAmount(event.target.value)}
+                    placeholder="Enter deposit amount"
                     className={INPUT_CLASS}
                   />
                 </label>
-                <label className="block text-sm font-bold text-slate-700">
-                  Date of birth *
-                  <input
-                    name="nominee_date_of_birth"
-                    type="date"
-                    required
-                    value={nomineeDateOfBirth}
-                    onChange={(event) => setNomineeDateOfBirth(event.target.value)}
-                    className={INPUT_CLASS}
-                  />
-                </label>
-              </div>
-              <label className="block text-sm font-bold text-slate-700">
-                Nominee Aadhaar number
-                <input
-                  name="nominee_aadhaar_number"
-                  inputMode="numeric"
-                  maxLength={12}
-                  value={nomineeAadhaarNumber}
-                  onChange={(event) => setNomineeAadhaarNumber(event.target.value)}
-                  placeholder="Optional"
-                  className={INPUT_CLASS}
-                />
-              </label>
-            </fieldset>
 
-            <label className="block text-sm font-bold text-slate-700">
-              Payment method *
-              <select
-                name="payment_method"
-                required
-                value={paymentMethod}
-                onChange={handlePaymentMethodChange}
-                className={INPUT_CLASS}
-              >
-                <option value="" disabled>Please select a payment method</option>
-                <option value="online">Online Payment</option>
-                <option value="cash">Cash Payment</option>
-              </select>
-            </label>
+                <fieldset className="space-y-3 rounded-2xl border border-slate-200 p-4">
+                  <legend className="px-1 text-sm font-bold text-slate-700">Nominee details</legend>
+                  <label className="block text-sm font-bold text-slate-700">
+                    Nominee name *
+                    <input
+                      name="nominee_name"
+                      required
+                      minLength={2}
+                      maxLength={150}
+                      value={nomineeName}
+                      onChange={(event) => setNomineeName(event.target.value)}
+                      className={INPUT_CLASS}
+                    />
+                  </label>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <label className="block text-sm font-bold text-slate-700">
+                      Relationship *
+                      <input
+                        name="nominee_relationship"
+                        required
+                        minLength={2}
+                        maxLength={60}
+                        value={nomineeRelationship}
+                        onChange={(event) => setNomineeRelationship(event.target.value)}
+                        className={INPUT_CLASS}
+                      />
+                    </label>
+                    <label className="block text-sm font-bold text-slate-700">
+                      Date of birth *
+                      <input
+                        name="nominee_date_of_birth"
+                        type="date"
+                        required
+                        value={nomineeDateOfBirth}
+                        onChange={(event) => setNomineeDateOfBirth(event.target.value)}
+                        className={INPUT_CLASS}
+                      />
+                    </label>
+                  </div>
+                  <label className="block text-sm font-bold text-slate-700">
+                    Nominee Aadhaar number
+                    <input
+                      name="nominee_aadhaar_number"
+                      inputMode="numeric"
+                      maxLength={12}
+                      value={nomineeAadhaarNumber}
+                      onChange={(event) => setNomineeAadhaarNumber(event.target.value)}
+                      placeholder="Optional"
+                      className={INPUT_CLASS}
+                    />
+                  </label>
+                </fieldset>
+
+                <label className="block text-sm font-bold text-slate-700">
+                  Payment method *
+                  <select
+                    name="payment_method"
+                    required
+                    value={paymentMethod}
+                    onChange={handlePaymentMethodChange}
+                    className={INPUT_CLASS}
+                  >
+                    <option value="" disabled>Please select a payment method</option>
+                    <option value="online">Online Payment</option>
+                    <option value="cash">Cash Payment</option>
+                  </select>
+                </label>
+              </>
+            )}
 
             {paymentMethod === 'online' && (
               <div className="space-y-4">

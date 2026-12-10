@@ -1,8 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Eye, Loader2, RefreshCw, Search, Send, X } from 'lucide-react';
+import { Building2, Coins, Eye, FileText, Loader2, Search, Send, X } from 'lucide-react';
 import DashboardLayout from '../../components/dashboard/DashboardLayout';
+import StaffPageBanner from '../../components/dashboard/StaffPageBanner';
+import bankingVerificationIllustration from '../../assets/Banking Verification and Secure Transactions.png';
 import FeedbackModal from '../../components/dashboard/FeedbackModal';
+import WorkflowAuditTimeline from '../../components/dashboard/WorkflowAuditTimeline';
 import {
   decideBranchManagerCashShare,
   decideBranchManagerShare,
@@ -674,35 +677,37 @@ export default function StaffShareWorkflowPage({
       activeTab={isCashier ? 'share_cash_receipts' : isManager ? 'share_approvals' : 'share_verification'}
     >
       <div className="space-y-6">
-        <section className="rounded-3xl border border-teal-200/70 bg-gradient-to-r from-[#e3faf5] to-[#d4f6ef] p-6">
-          <p className="text-xs font-bold uppercase tracking-wide text-teal-800">
-            {isCashier
+        <StaffPageBanner
+          portalLabel={
+            isCashier
               ? 'Cashier Portal'
               : isManager
                 ? 'Branch Manager Portal'
                 : isDistrictAccountant
                   ? 'District Accountant Portal'
-                  : 'Branch Accountant Portal'}
-          </p>
-          <h1 className="mt-1 text-2xl font-black text-slate-900">{title}</h1>
-          <p className="mt-2 text-sm text-slate-600">
-            {isCashier
+                  : 'Branch Accountant Portal'
+          }
+          moduleLabel="Share Verification"
+          moduleIcon={Coins}
+          title={title}
+          description={
+            isCashier
               ? 'Confirm cash received for share purchases submitted by members.'
               : isManager
                 ? 'Approve or reject share applications forwarded for review.'
                 : isDistrictAccountant
                   ? 'Review online share payments and browse approved applications across your district.'
-                  : 'Verify cash and online share payments and forward them through the approval workflow.'}
-          </p>
-          <button
-            type="button"
-            onClick={() => loadShares()}
-            disabled={loading}
-            className="mt-4 inline-flex items-center gap-2 rounded-xl border border-teal-200 bg-white px-4 py-2 text-sm font-bold text-teal-900 disabled:opacity-50"
-          >
-            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> Refresh
-          </button>
-        </section>
+                  : 'Verify cash and online share payments and forward them through the approval workflow.'
+          }
+          chips={[
+            { icon: FileText, label: 'Applications', value: loading ? '...' : shares.length, mono: true },
+            ...((user?.branch?.name || user?.branch_name || user?.office_name)
+              ? [{ icon: Building2, label: 'Branch', value: user?.branch?.name || user?.branch_name || user?.office_name }]
+              : []),
+          ]}
+          imageSrc={bankingVerificationIllustration}
+          imageAlt="Banking Verification and Secure Transactions"
+        />
 
         {(showPaymentTabs || isDistrictAccountant) && (
           <div
@@ -1157,7 +1162,7 @@ export default function StaffShareWorkflowPage({
                 <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   {Object.entries(detailsShare)
                     .filter(([key]) => {
-                      if (key.startsWith('_') || key === 'workflow_audit') return false;
+                      if (key.startsWith('_') || key === 'workflow_audit' || key === 'workflowAudit') return false;
                       if (normalizeStatus(detailsShare.payment_method) !== 'cash') return true;
                       const normalizedKey = key.toLowerCase().replace(/[_-]/g, '');
                       return !['transactionid', 'paymenttransactionid', 'txnid'].includes(normalizedKey);
@@ -1173,6 +1178,15 @@ export default function StaffShareWorkflowPage({
                       </div>
                     ))}
                 </dl>
+              </section>
+              <section className="mt-6">
+                <h3 className="mb-3 border-b border-slate-100 pb-2 text-sm font-bold text-teal-900">
+                  Workflow Audit Information
+                </h3>
+                <WorkflowAuditTimeline
+                  value={detailsShare.workflow_audit || detailsShare.workflowAudit}
+                  fallbackCreatedAt={detailsShare.created_at || detailsShare.createdAt || detailsShare.submitted_at}
+                />
               </section>
             </div>
           </section>
