@@ -28,7 +28,9 @@ import {
   Megaphone
 } from 'lucide-react';
 import friendlyCashierIllustration from '../../assets/Friendly Cashier with AurumFX Counter Setup.webp';
-import branchManagerIllustration from '../../assets/Branch Admin at a Modern Bank Desk.png';
+import modernBankingFinanceWorkspace from '../../assets/Modern Banking Finance Workspace.png';
+import branchAccountantFinanceWorkspace from '../../assets/Branch Accountant Finance Workspace.png';
+import districtAccountantAtWork from '../../assets/District Accountant at Work.png';
 import { getStaffMe } from '../../services/branchStaffService';
 import { getMe } from '../../services/itHrApiService';
 import {
@@ -65,6 +67,7 @@ export default function StaffDashboard() {
   const isHrHead = roleCode === 'HR_HEAD' || roleStr.includes('hr_head') || roleStr.includes('hr head');
   const isFinanceHead = roleCode === 'FINANCE_HEAD' || roleStr.includes('finance_head') || roleStr.includes('finance head');
   const isBranchManager = roleCode === 'BRANCH_MANAGER' || roleStr.includes('branch_manager') || roleStr.includes('branch manager');
+  const isDistrictAccountant = !isItAdmin && !isHrHead && !isFinanceHead && !isBranchManager && (roleCode.includes('DISTRICT') || roleStr.includes('district'));
   const isAccountant = !isItAdmin && !isHrHead && !isFinanceHead && !isBranchManager && (roleStr.includes('accountant') || roleStr.includes('auditor'));
   const isCustomerService =
     !isItAdmin &&
@@ -517,10 +520,24 @@ export default function StaffDashboard() {
           {/* Right Banner Image */}
           <div className="relative z-10 my-[-10px] sm:my-[-20px] lg:my-[-30px] flex justify-end pointer-events-none">
             <img
-              src={isBranchManager ? branchManagerIllustration : friendlyCashierIllustration}
-              alt={isBranchManager
-                ? t("staffDashboard.branchManagerDeskIllustration", "Branch manager at a banking desk")
-                : t("staffDashboard.friendlyCashierCounterSetup", "Friendly Cashier Counter Setup")}
+              src={
+                isBranchManager
+                  ? modernBankingFinanceWorkspace
+                  : isDistrictAccountant
+                    ? districtAccountantAtWork
+                    : isAccountant
+                      ? branchAccountantFinanceWorkspace
+                      : friendlyCashierIllustration
+              }
+              alt={
+                isBranchManager
+                  ? t("branchManagerDashboard.branchManagerWorkspace", "Branch Manager Workspace")
+                  : isDistrictAccountant
+                    ? "District Accountant at Work"
+                    : isAccountant
+                      ? "Branch Accountant Finance Workspace"
+                      : t("staffDashboard.friendlyCashierCounterSetup", "Friendly Cashier Counter Setup")
+              }
               className="h-44 sm:h-52 lg:h-64 w-auto object-contain drop-shadow-md select-none"
             />
           </div>

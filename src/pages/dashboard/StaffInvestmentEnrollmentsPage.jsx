@@ -3,6 +3,7 @@ import { Building2, FileText, TrendingUp } from 'lucide-react';
 import DashboardLayout from '../../components/dashboard/DashboardLayout';
 import StaffPageBanner from '../../components/dashboard/StaffPageBanner';
 import InvestmentEnrollmentWorkflowReviewSection from '../../components/dashboard/InvestmentEnrollmentWorkflowReviewSection';
+import mintInvestmentGrowthIllustration from '../../assets/Mint Investment Growth Illustration.png';
 
 function readStaffUser(portal) {
   try {
@@ -64,6 +65,8 @@ export default function StaffInvestmentEnrollmentsPage({ reviewer = 'cashier', p
               ? [{ icon: Building2, label: 'Branch', value: user?.branch?.name || user?.branch_name || user?.office_name }]
               : []),
           ]}
+          imageSrc={mintInvestmentGrowthIllustration}
+          imageAlt="Mint Investment Growth Illustration"
         />
 
         {isAuthorized ? (

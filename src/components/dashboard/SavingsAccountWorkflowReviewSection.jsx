@@ -232,6 +232,11 @@ export default function SavingsAccountWorkflowReviewSection({ reviewer }) {
   const [cashierConfirmation, setCashierConfirmation] = useState(null);
   const [forwardConfirmation, setForwardConfirmation] = useState(null);
   const [paymentNoteModal, setPaymentNoteModal] = useState(null);
+  const [districtPaymentConfirmation, setDistrictPaymentConfirmation] = useState(null);
+  const [cashApprovalNoteModal, setCashApprovalNoteModal] = useState(null);
+  const [cashApprovalConfirmation, setCashApprovalConfirmation] = useState(null);
+  const [managerDecisionNoteModal, setManagerDecisionNoteModal] = useState(null);
+  const [managerDecisionConfirmation, setManagerDecisionConfirmation] = useState(null);
   const [detailsApplication, setDetailsApplication] = useState(null);
   const visibleApplications = useMemo(() => {
     const query = approvedSearchQuery.trim().toLowerCase();
@@ -375,6 +380,19 @@ export default function SavingsAccountWorkflowReviewSection({ reviewer }) {
       setError('Add a review note before marking this payment as not credited.');
       return false;
     }
+    if (reviewer === 'district_accountant' && !trimmedNote) {
+      setError('A review note is required before submitting this payment decision.');
+      return false;
+    }
+    const requiresReviewNote = (
+      reviewer === 'accountant' && activeView === 'cash'
+    ) || (
+      reviewer === 'branch_manager' && ['pending', 'online_pending'].includes(activeView)
+    );
+    if (requiresReviewNote && !trimmedNote) {
+      setError('A review note is required before submitting this savings application decision.');
+      return false;
+    }
     setBusyCode(applicationCode);
     setError('');
     setFeedback(null);
@@ -382,15 +400,15 @@ export default function SavingsAccountWorkflowReviewSection({ reviewer }) {
       if (reviewer === 'cashier') {
         await updateCashierSavingsCashReceipt(applicationCode, status, trimmedNote);
       } else if (reviewer === 'accountant' && activeView === 'cash') {
-        await updateAccountantSavingsCashApproval(applicationCode, status);
+        await updateAccountantSavingsCashApproval(applicationCode, status, trimmedNote);
       } else if (reviewer === 'accountant') {
         await updateAccountantSavingsOnlinePayment(applicationCode, status, trimmedNote);
       } else if (reviewer === 'district_accountant') {
         await updateDistrictAccountantSavingsOnlinePayment(applicationCode, status, trimmedNote);
       } else if (activeView === 'online_pending') {
-        await decideBranchManagerSavingsOnlineApplication(applicationCode, status);
+        await decideBranchManagerSavingsOnlineApplication(applicationCode, status, trimmedNote);
       } else {
-        await decideBranchManagerSavingsApplication(applicationCode, status);
+        await decideBranchManagerSavingsApplication(applicationCode, status, trimmedNote);
       }
       if (reviewer === 'accountant' && activeView === 'cash') {
         setApplications((current) => current.filter(
@@ -408,16 +426,11 @@ export default function SavingsAccountWorkflowReviewSection({ reviewer }) {
             : item
         )));
       } else if (reviewer === 'district_accountant') {
-        setApplications((current) => current.map((item) => (
-          getApplicationCode(item) === applicationCode
-            ? {
-                ...item,
-                payment_status: status,
-                district_payment_status: status,
-                ...(trimmedNote ? { payment_note: trimmedNote } : {}),
-              }
-            : item
-        )));
+        setApplications((current) => current.filter(
+          (item) => getApplicationCode(item) !== applicationCode,
+        ));
+        setLoading(true);
+        setRefreshVersion((version) => version + 1);
       } else {
         setApplications((current) => current.filter(
           (item) => getApplicationCode(item) !== applicationCode,
@@ -445,12 +458,91 @@ export default function SavingsAccountWorkflowReviewSection({ reviewer }) {
   const confirmPaymentNote = async (event) => {
     event.preventDefault();
     if (!paymentNoteModal) return;
+    if (reviewer === 'district_accountant') {
+      const note = paymentNoteModal.note.trim();
+      if (!note) {
+        setError('A review note is required before continuing.');
+        return;
+      }
+      setDistrictPaymentConfirmation({ ...paymentNoteModal, note });
+      setPaymentNoteModal(null);
+      setError('');
+      return;
+    }
     const updated = await updateApplication(
       paymentNoteModal.application,
       paymentNoteModal.status,
       paymentNoteModal.note,
     );
     if (updated) setPaymentNoteModal(null);
+  };
+
+  const confirmDistrictPaymentDecision = async () => {
+    if (!districtPaymentConfirmation) return;
+    const updated = await updateApplication(
+      districtPaymentConfirmation.application,
+      districtPaymentConfirmation.status,
+      districtPaymentConfirmation.note,
+    );
+    if (updated) setDistrictPaymentConfirmation(null);
+  };
+
+  const openCashApprovalNoteModal = (application, status) => {
+    setError('');
+    setFeedback(null);
+    setCashApprovalNoteModal({ application, status, note: '' });
+  };
+
+  const continueCashApprovalNote = (event) => {
+    event.preventDefault();
+    if (!cashApprovalNoteModal) return;
+    const note = cashApprovalNoteModal.note.trim();
+    if (!note) {
+      setError('A review note is required before continuing.');
+      return;
+    }
+    setError('');
+    setCashApprovalConfirmation({ ...cashApprovalNoteModal, note });
+    setCashApprovalNoteModal(null);
+  };
+
+  const confirmCashApprovalDecision = async () => {
+    if (!cashApprovalConfirmation) return;
+    const updated = await updateApplication(
+      cashApprovalConfirmation.application,
+      cashApprovalConfirmation.status,
+      cashApprovalConfirmation.note,
+    );
+    if (updated) setCashApprovalConfirmation(null);
+  };
+
+  const openManagerDecisionNoteModal = (application, status) => {
+    setError('');
+    setFeedback(null);
+    setManagerDecisionNoteModal({ application, status, note: '' });
+  };
+
+  const continueManagerDecisionNote = (event) => {
+    event.preventDefault();
+    if (!managerDecisionNoteModal) return;
+    const note = managerDecisionNoteModal.note.trim();
+    if (!note) {
+      setError('A review note is required before continuing.');
+      return;
+    }
+    setError('');
+    setManagerDecisionConfirmation({ ...managerDecisionNoteModal, note });
+    setManagerDecisionNoteModal(null);
+  };
+
+  const confirmManagerDecision = async () => {
+    if (!managerDecisionConfirmation) return;
+    const updated = await updateApplication(
+      managerDecisionConfirmation.application,
+      managerDecisionConfirmation.status,
+      managerDecisionConfirmation.note,
+    );
+    if (updated) setManagerDecisionConfirmation(null);
   };
 
   const openCashierNoteModal = (application, status) => {
@@ -571,7 +663,7 @@ export default function SavingsAccountWorkflowReviewSection({ reviewer }) {
           <button
             type="button"
             disabled={busyCode === code}
-            onClick={() => updateApplication(application, 'approved')}
+            onClick={() => openCashApprovalNoteModal(application, 'approved')}
             className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50"
           >
             Approve
@@ -579,7 +671,7 @@ export default function SavingsAccountWorkflowReviewSection({ reviewer }) {
           <button
             type="button"
             disabled={busyCode === code}
-            onClick={() => updateApplication(application, 'not_approved')}
+            onClick={() => openCashApprovalNoteModal(application, 'not_approved')}
             className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-800 disabled:opacity-50"
           >
             Not approved
@@ -674,7 +766,7 @@ export default function SavingsAccountWorkflowReviewSection({ reviewer }) {
         <button
           type="button"
           disabled={busyCode === code}
-          onClick={() => updateApplication(application, 'approved')}
+          onClick={() => openManagerDecisionNoteModal(application, 'approved')}
           className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50"
         >
           Approve
@@ -682,7 +774,7 @@ export default function SavingsAccountWorkflowReviewSection({ reviewer }) {
         <button
           type="button"
           disabled={busyCode === code}
-          onClick={() => updateApplication(application, 'rejected')}
+          onClick={() => openManagerDecisionNoteModal(application, 'rejected')}
           className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-800 disabled:opacity-50"
         >
           Reject
@@ -764,7 +856,9 @@ export default function SavingsAccountWorkflowReviewSection({ reviewer }) {
         </div>
       )}
 
-      {error && !forwardConfirmation && !paymentNoteModal && !cashierNoteModal && !cashierConfirmation && (
+      {error && !forwardConfirmation && !paymentNoteModal && !cashierNoteModal && !cashierConfirmation
+        && !cashApprovalNoteModal && !cashApprovalConfirmation
+        && !managerDecisionNoteModal && !managerDecisionConfirmation && !districtPaymentConfirmation && (
         <div role="alert" className="flex items-center gap-2 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
           <AlertCircle className="h-4 w-4 shrink-0" /> {error}
         </div>
@@ -869,6 +963,242 @@ export default function SavingsAccountWorkflowReviewSection({ reviewer }) {
           </div>
         </div>
       )}
+      {cashApprovalNoteModal && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/50 p-4">
+          <form
+            noValidate
+            onSubmit={continueCashApprovalNote}
+            className="w-full max-w-md space-y-4 rounded-2xl bg-white p-6 shadow-2xl"
+          >
+            <div>
+              <h2 className="text-lg font-black text-slate-900">
+                Add a cash payment review note
+              </h2>
+              <p className="mt-1 text-sm text-slate-600">
+                Enter a note before {cashApprovalNoteModal.status === 'approved' ? 'approving' : 'rejecting'} application{' '}
+                <span className="font-bold text-slate-900">
+                  {getApplicationCode(cashApprovalNoteModal.application)}
+                </span>.
+              </p>
+            </div>
+            {error && (
+              <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
+                {error}
+              </div>
+            )}
+            <label className="block text-sm font-bold text-slate-700">
+              Review note (required)
+              <textarea
+                autoFocus
+                required
+                rows={4}
+                maxLength={1000}
+                value={cashApprovalNoteModal.note}
+                onChange={(event) => {
+                  setError('');
+                  setCashApprovalNoteModal((current) => ({ ...current, note: event.target.value }));
+                }}
+                placeholder="Enter the reason for this decision"
+                className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm font-normal outline-none focus:border-teal-500"
+              />
+            </label>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={busyCode !== ''}
+                onClick={() => {
+                  setCashApprovalNoteModal(null);
+                  setError('');
+                }}
+                className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold text-slate-700 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={busyCode !== '' || !cashApprovalNoteModal.note.trim()}
+                className={`rounded-xl px-4 py-2 text-sm font-bold text-white disabled:opacity-50 ${
+                  cashApprovalNoteModal.status === 'approved' ? 'bg-emerald-600' : 'bg-rose-600'
+                }`}
+              >
+                Continue
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+      {cashApprovalConfirmation && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/50 p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="cash-approval-confirmation-title"
+            className="w-full max-w-md space-y-4 rounded-2xl bg-white p-6 shadow-2xl"
+          >
+            <div>
+              <h2 id="cash-approval-confirmation-title" className="text-lg font-black text-slate-900">
+                Confirm cash payment {cashApprovalConfirmation.status === 'approved' ? 'approval' : 'rejection'}?
+              </h2>
+              <p className="mt-2 text-sm leading-6 text-slate-600">
+                Application <span className="font-bold text-slate-900">
+                  {getApplicationCode(cashApprovalConfirmation.application)}
+                </span> will be marked {cashApprovalConfirmation.status === 'approved' ? 'approved' : 'not approved'}.
+                Confirm to submit this decision.
+              </p>
+              <p className="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700">
+                <span className="font-semibold">Review note: </span>{cashApprovalConfirmation.note}
+              </p>
+            </div>
+            {error && (
+              <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
+                {error}
+              </div>
+            )}
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={busyCode !== ''}
+                onClick={() => {
+                  setCashApprovalNoteModal(cashApprovalConfirmation);
+                  setCashApprovalConfirmation(null);
+                  setError('');
+                }}
+                className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold text-slate-700 disabled:opacity-50"
+              >
+                Back to note
+              </button>
+              <button
+                type="button"
+                disabled={busyCode !== ''}
+                onClick={confirmCashApprovalDecision}
+                className={`rounded-xl px-4 py-2 text-sm font-bold text-white disabled:opacity-50 ${
+                  cashApprovalConfirmation.status === 'approved' ? 'bg-emerald-600' : 'bg-rose-600'
+                }`}
+              >
+                {busyCode ? 'Submitting...' : 'Confirm and submit'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {managerDecisionNoteModal && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/50 p-4">
+          <form
+            noValidate
+            onSubmit={continueManagerDecisionNote}
+            className="w-full max-w-md space-y-4 rounded-2xl bg-white p-6 shadow-2xl"
+          >
+            <div>
+              <h2 className="text-lg font-black text-slate-900">
+                Add a review note
+              </h2>
+              <p className="mt-1 text-sm text-slate-600">
+                Enter a note before {managerDecisionNoteModal.status === 'approved' ? 'approving' : 'rejecting'} application{' '}
+                <span className="font-bold text-slate-900">
+                  {getApplicationCode(managerDecisionNoteModal.application)}
+                </span>.
+              </p>
+            </div>
+            {error && (
+              <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
+                {error}
+              </div>
+            )}
+            <label className="block text-sm font-bold text-slate-700">
+              Review note (required)
+              <textarea
+                autoFocus
+                required
+                rows={4}
+                maxLength={1000}
+                value={managerDecisionNoteModal.note}
+                onChange={(event) => {
+                  setError('');
+                  setManagerDecisionNoteModal((current) => ({ ...current, note: event.target.value }));
+                }}
+                placeholder="Enter the reason for this decision"
+                className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm font-normal outline-none focus:border-teal-500"
+              />
+            </label>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={busyCode !== ''}
+                onClick={() => {
+                  setManagerDecisionNoteModal(null);
+                  setError('');
+                }}
+                className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold text-slate-700 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={busyCode !== '' || !managerDecisionNoteModal.note.trim()}
+                className={`rounded-xl px-4 py-2 text-sm font-bold text-white disabled:opacity-50 ${
+                  managerDecisionNoteModal.status === 'approved' ? 'bg-emerald-600' : 'bg-rose-600'
+                }`}
+              >
+                Continue
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+      {managerDecisionConfirmation && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/50 p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="manager-savings-confirmation-title"
+            className="w-full max-w-md space-y-4 rounded-2xl bg-white p-6 shadow-2xl"
+          >
+            <div>
+              <h2 id="manager-savings-confirmation-title" className="text-lg font-black text-slate-900">
+                Confirm savings application {managerDecisionConfirmation.status === 'approved' ? 'approval' : 'rejection'}?
+              </h2>
+              <p className="mt-2 text-sm leading-6 text-slate-600">
+                Application <span className="font-bold text-slate-900">
+                  {getApplicationCode(managerDecisionConfirmation.application)}
+                </span> will be marked {managerDecisionConfirmation.status}.
+                Confirm to submit this decision.
+              </p>
+              <p className="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700">
+                <span className="font-semibold">Review note: </span>{managerDecisionConfirmation.note}
+              </p>
+            </div>
+            {error && (
+              <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
+                {error}
+              </div>
+            )}
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={busyCode !== ''}
+                onClick={() => {
+                  setManagerDecisionNoteModal(managerDecisionConfirmation);
+                  setManagerDecisionConfirmation(null);
+                  setError('');
+                }}
+                className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold text-slate-700 disabled:opacity-50"
+              >
+                Back to note
+              </button>
+              <button
+                type="button"
+                disabled={busyCode !== ''}
+                onClick={confirmManagerDecision}
+                className={`rounded-xl px-4 py-2 text-sm font-bold text-white disabled:opacity-50 ${
+                  managerDecisionConfirmation.status === 'approved' ? 'bg-emerald-600' : 'bg-rose-600'
+                }`}
+              >
+                {busyCode ? 'Submitting...' : 'Confirm and submit'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {paymentNoteModal && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/50 p-4">
           <form
@@ -884,7 +1214,7 @@ export default function SavingsAccountWorkflowReviewSection({ reviewer }) {
               </h2>
               <p className="mt-1 text-sm text-slate-600">
                 Add a review note for {getApplicationCode(paymentNoteModal.application)}.
-                {paymentNoteModal.status === 'not_credited' && (
+                {(paymentNoteModal.status === 'not_credited' || reviewer === 'district_accountant') && (
                   <span className="font-semibold text-rose-700"> Required.</span>
                 )}
               </p>
@@ -898,9 +1228,12 @@ export default function SavingsAccountWorkflowReviewSection({ reviewer }) {
               autoFocus
               rows={4}
               value={paymentNoteModal.note}
-              onChange={(event) => setPaymentNoteModal((current) => ({ ...current, note: event.target.value }))}
-              required={paymentNoteModal.status === 'not_credited'}
-              placeholder="Enter verification note"
+              onChange={(event) => {
+                setError('');
+                setPaymentNoteModal((current) => ({ ...current, note: event.target.value }));
+              }}
+              required={paymentNoteModal.status === 'not_credited' || reviewer === 'district_accountant'}
+              placeholder={reviewer === 'district_accountant' ? 'Enter a required review note' : 'Enter verification note'}
               className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm outline-none focus:border-teal-500"
             />
             <div className="flex justify-end gap-2">
@@ -914,15 +1247,71 @@ export default function SavingsAccountWorkflowReviewSection({ reviewer }) {
               </button>
               <button
                 type="submit"
-                disabled={busyCode !== ''}
+                disabled={busyCode !== '' || (
+                  reviewer === 'district_accountant' && !paymentNoteModal.note.trim()
+                )}
                 className={`rounded-xl px-4 py-2 text-sm font-bold text-white disabled:opacity-50 ${
                   paymentNoteModal.status === 'not_credited' ? 'bg-rose-600' : 'bg-emerald-600'
                 }`}
               >
-                {busyCode ? 'Saving...' : 'Confirm'}
+                {busyCode ? 'Saving...' : reviewer === 'district_accountant' ? 'Continue' : 'Confirm'}
               </button>
             </div>
           </form>
+        </div>
+      )}
+      {districtPaymentConfirmation && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/50 p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="district-payment-confirmation-title"
+            className="w-full max-w-md space-y-4 rounded-2xl bg-white p-6 shadow-2xl"
+          >
+            <div>
+              <h2 id="district-payment-confirmation-title" className="text-lg font-black text-slate-900">
+                Confirm payment {districtPaymentConfirmation.status === 'credited' ? 'credit' : 'rejection'}?
+              </h2>
+              <p className="mt-2 text-sm leading-6 text-slate-600">
+                Application <span className="font-bold text-slate-900">
+                  {getApplicationCode(districtPaymentConfirmation.application)}
+                </span> will be marked {districtPaymentConfirmation.status.replace(/_/g, ' ')}.
+                Confirm to submit this decision.
+              </p>
+              <p className="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700">
+                <span className="font-semibold">Review note: </span>{districtPaymentConfirmation.note}
+              </p>
+            </div>
+            {error && (
+              <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
+                {error}
+              </div>
+            )}
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={busyCode !== ''}
+                onClick={() => {
+                  setPaymentNoteModal(districtPaymentConfirmation);
+                  setDistrictPaymentConfirmation(null);
+                  setError('');
+                }}
+                className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold text-slate-700 disabled:opacity-50"
+              >
+                Back to note
+              </button>
+              <button
+                type="button"
+                disabled={busyCode !== ''}
+                onClick={confirmDistrictPaymentDecision}
+                className={`rounded-xl px-4 py-2 text-sm font-bold text-white disabled:opacity-50 ${
+                  districtPaymentConfirmation.status === 'credited' ? 'bg-emerald-600' : 'bg-rose-600'
+                }`}
+              >
+                {busyCode ? 'Submitting...' : 'Confirm and submit'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
       {feedback && (

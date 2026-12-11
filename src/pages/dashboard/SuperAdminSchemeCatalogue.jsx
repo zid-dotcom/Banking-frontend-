@@ -5,6 +5,8 @@ import DashboardLayout from '../../components/dashboard/DashboardLayout';
 import StaffPageBanner from '../../components/dashboard/StaffPageBanner';
 import cooperativeBankSavingsGrowth from '../../assets/Cooperative Bank Savings Growth.webp';
 import mintFdMisGrowth from '../../assets/Mint FD & MIS Investment Growth.webp';
+import mintInvestmentGrowthIllustration from '../../assets/Mint Investment Growth Illustration.png';
+import modernCooperativeBankLoanIllustration from '../../assets/Modern Cooperative Bank Loan Illustration.webp';
 import {
   createSuperAdminScheme,
   deactivateSuperAdminScheme,
@@ -59,6 +61,29 @@ const SCHEME_FIELDS = {
     { name: 'min_opening_balance', label: 'Minimum opening balance', type: 'number', required: true, min: 0, placeholder: 'e.g. 1,000' },
     { name: 'minimum_maintained_balance', label: 'Minimum maintained balance', type: 'number', required: true, min: 0, placeholder: 'e.g. 500' },
     { name: 'annual_interest_rate', label: 'Annual interest rate (%)', type: 'number', required: true, min: 0, step: '0.01', placeholder: 'e.g. 3.5' },
+  ],
+};
+
+const TABLE_SUMMARY_FIELDS = {
+  loan: [
+    { label: 'Loan Amount Range', fields: ['min_amount', 'max_amount'] },
+    { label: 'Annual Interest Rate', fields: ['annual_interest_rate'] },
+    { label: 'Tenure Range', fields: ['min_tenure_months', 'max_tenure_months'] },
+  ],
+  investment: [
+    { label: 'Monthly Contribution', fields: ['monthly_amount'] },
+    { label: 'Annual Interest Rate', fields: ['annual_interest_rate'] },
+    { label: 'Term', fields: ['term_months'] },
+  ],
+  deposit: [
+    { label: 'Deposit Range', fields: ['min_amount', 'max_amount'] },
+    { label: 'Annual Interest Rate', fields: ['annual_interest_rate'] },
+    { label: 'Term', fields: ['term_months'] },
+  ],
+  savings: [
+    { label: 'Opening Balance', fields: ['min_opening_balance'] },
+    { label: 'Maintained Balance', fields: ['minimum_maintained_balance'] },
+    { label: 'Annual Interest Rate', fields: ['annual_interest_rate'] },
   ],
 };
 
@@ -120,6 +145,19 @@ function formatSchemeValue(field, scheme) {
   return option?.[1] || String(value).replace(/_/g, ' ');
 }
 
+function formatSummaryValue(summaryField, scheme, fields) {
+  const values = summaryField.fields
+    .map((name) => {
+      const field = fields.find((candidate) => candidate.name === name);
+      const value = scheme[name];
+      return field && value !== undefined && value !== null && value !== ''
+        ? formatSchemeValue(field, scheme)
+        : null;
+    })
+    .filter(Boolean);
+  return values.length ? values.join(' - ') : '—';
+}
+
 export default function SuperAdminSchemeCatalogue({ type: fallbackType = 'loan' }) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -147,7 +185,7 @@ export default function SuperAdminSchemeCatalogue({ type: fallbackType = 'loan' 
   const schemes = schemesByType[type] || EMPTY_SCHEMES;
   const error = errorsByType[type] || '';
   const isLoading = !loadedTypes[type] || (loading && loadingType === type);
-  const tableFields = (fields || []).filter((field) => field.name !== 'description');
+  const summaryFields = TABLE_SUMMARY_FIELDS[type] || TABLE_SUMMARY_FIELDS.loan;
 
   const storedUser = useMemo(() => {
     try {
@@ -301,8 +339,28 @@ export default function SuperAdminSchemeCatalogue({ type: fallbackType = 'loan' 
             { icon: CheckCircle2, label: 'Active', value: isLoading ? '...' : schemes.filter(isSchemeActive).length, mono: true },
             { icon: AlertCircle, label: 'Inactive', value: isLoading ? '...' : schemes.filter((scheme) => !isSchemeActive(scheme)).length, mono: true },
           ]}
-          imageSrc={type === 'savings' ? cooperativeBankSavingsGrowth : type === 'deposit' ? mintFdMisGrowth : null}
-          imageAlt={type === 'savings' ? 'Cooperative Bank Savings Growth' : type === 'deposit' ? 'Mint FD & MIS Investment Growth' : ''}
+          imageSrc={
+            type === 'savings'
+              ? cooperativeBankSavingsGrowth
+              : type === 'deposit'
+                ? mintFdMisGrowth
+                : type === 'investment'
+                  ? mintInvestmentGrowthIllustration
+                  : type === 'loan'
+                    ? modernCooperativeBankLoanIllustration
+                    : null
+          }
+          imageAlt={
+            type === 'savings'
+              ? 'Cooperative Bank Savings Growth'
+              : type === 'deposit'
+                ? 'Mint FD & MIS Investment Growth'
+                : type === 'investment'
+                  ? 'Mint Investment Growth Illustration'
+                  : type === 'loan'
+                    ? 'Modern Cooperative Bank Loan Illustration'
+                    : ''
+          }
         />
 
         {toast && (
@@ -346,48 +404,45 @@ export default function SuperAdminSchemeCatalogue({ type: fallbackType = 'loan' 
 
         <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-max text-left">
+            <table className="w-full min-w-[1050px] table-fixed border-separate border-spacing-0 text-left">
               <thead className="bg-slate-50 text-[11px] uppercase tracking-wider text-slate-500">
                 <tr>
-                  <th className="whitespace-nowrap px-5 py-4">ID</th>
-                  <th className="whitespace-nowrap px-5 py-4">Code</th>
-                  {tableFields.map((field) => <th key={field.name} className="whitespace-nowrap px-5 py-4">{field.label}</th>)}
-                  <th className="whitespace-nowrap px-5 py-4">Details</th>
-                  <th className="whitespace-nowrap px-5 py-4">Status</th>
-                  <th className="whitespace-nowrap px-5 py-4 text-right">Actions</th>
+                  <th className="w-[24%] border-b border-r border-slate-200 px-5 py-4">Scheme</th>
+                  {summaryFields.map((field) => (
+                    <th key={field.label} className="w-[14%] border-b border-r border-slate-200 px-4 py-4">
+                      {field.label}
+                    </th>
+                  ))}
+                  <th className="w-[13%] border-b border-r border-slate-200 px-4 py-4">Status</th>
+                  <th className="w-[21%] border-b border-slate-200 px-4 py-4 text-center">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-sm">
                 {isLoading ? (
-                  <tr><td colSpan={tableFields.length + 5} className="py-14 text-center text-slate-500"><Loader2 className="mx-auto mb-2 h-6 w-6 animate-spin text-teal-600" />Loading schemes...</td></tr>
+                  <tr><td colSpan={summaryFields.length + 3} className="py-14 text-center text-slate-500"><Loader2 className="mx-auto mb-2 h-6 w-6 animate-spin text-teal-600" />Loading schemes...</td></tr>
                 ) : filteredSchemes.length === 0 ? (
-                  <tr><td colSpan={tableFields.length + 5} className="py-14 text-center text-slate-500">{error ? 'Unable to display schemes.' : 'No schemes match your filters.'}</td></tr>
+                  <tr><td colSpan={summaryFields.length + 3} className="py-14 text-center text-slate-500">{error ? 'Unable to display schemes.' : 'No schemes match your filters.'}</td></tr>
                 ) : filteredSchemes.map((scheme) => {
                   const code = getSchemeCode(scheme);
                   const active = isSchemeActive(scheme);
                   const busy = actionCode === code;
                   return (
                     <tr key={code} className="hover:bg-slate-50/70">
-                      <td className="whitespace-nowrap px-5 py-4 font-mono text-xs text-slate-500">{scheme.id ?? '—'}</td>
-                      <td className="whitespace-nowrap px-5 py-4 font-mono text-xs font-bold text-slate-700">{scheme.code || '—'}</td>
-                      {tableFields.map((field) => (
+                      <td className="border-b border-r border-slate-200 px-5 py-4">
+                        <p className="font-bold text-slate-800">{scheme.name || 'Unnamed scheme'}</p>
+                        <p className="mt-1 font-mono text-xs text-slate-500">
+                          Code: {scheme.code || scheme.scheme_code || '—'}
+                        </p>
+                      </td>
+                      {summaryFields.map((field) => (
                         <td
-                          key={field.name}
-                          className="whitespace-nowrap px-5 py-4 text-slate-600"
+                          key={field.label}
+                          className="border-b border-r border-slate-200 px-4 py-4 text-sm text-slate-700"
                         >
-                          {formatSchemeValue(field, scheme)}
+                          {formatSummaryValue(field, scheme, fields)}
                         </td>
                       ))}
-                      <td className="whitespace-nowrap px-5 py-4">
-                        <button
-                          type="button"
-                          onClick={() => setDetailModal({ scheme, type })}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-teal-200 bg-teal-50 px-3 py-1.5 text-xs font-bold text-teal-800 hover:bg-teal-100"
-                        >
-                          <Eye className="h-3.5 w-3.5" /> View details
-                        </button>
-                      </td>
-                      <td className="whitespace-nowrap px-5 py-4">
+                      <td className="whitespace-nowrap border-b border-r border-slate-200 px-4 py-4">
                         <button
                           type="button"
                           role="switch"
@@ -405,8 +460,15 @@ export default function SuperAdminSchemeCatalogue({ type: fallbackType = 'loan' 
                           {busy && <Loader2 className="h-3.5 w-3.5 animate-spin text-slate-400" />}
                         </button>
                       </td>
-                      <td className="whitespace-nowrap px-5 py-4">
-                        <div className="flex justify-end gap-1">
+                      <td className="border-b border-slate-200 px-4 py-4">
+                        <div className="flex items-center justify-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setDetailModal({ scheme, type })}
+                            className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-teal-200 bg-teal-50 px-2.5 py-2 text-xs font-bold text-teal-800 hover:bg-teal-100"
+                          >
+                            <Eye className="h-3.5 w-3.5" /> View details
+                          </button>
                           <button type="button" disabled={busy} onClick={() => openForm('edit', scheme)} title="Edit scheme" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50"><Pencil className="h-4 w-4" /></button>
                           <button type="button" disabled={busy} onClick={() => setDeleteModal(scheme)} title="Deactivate scheme" className="rounded-lg p-2 text-rose-500 hover:bg-rose-50 disabled:opacity-50"><Trash2 className="h-4 w-4" /></button>
                         </div>

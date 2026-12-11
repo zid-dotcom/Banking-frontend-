@@ -67,10 +67,10 @@ export function getStaffMySavingsApplications(status) {
   return request(`/staff${SAVINGS_APPLICATION_PATH}/my-applications/${encodeURIComponent(status)}`);
 }
 
-export function updateAccountantSavingsCashApproval(applicationCode, status) {
+export function updateAccountantSavingsCashApproval(applicationCode, status, note = '') {
   return request(
     `/accountant${SAVINGS_APPLICATION_PATH}/${encodeURIComponent(applicationCode)}/cash-approval`,
-    { method: 'PATCH', body: { status } },
+    { method: 'PATCH', body: { status, ...(note.trim() ? { note: note.trim() } : {}) } },
   );
 }
 
@@ -110,10 +110,10 @@ export function getBranchManagerPendingSavingsApplications() {
   return request(`/branch-manager${SAVINGS_APPLICATION_PATH}/pending-approval`);
 }
 
-export function decideBranchManagerSavingsApplication(applicationCode, status) {
+export function decideBranchManagerSavingsApplication(applicationCode, status, note = '') {
   return request(
     `/branch-manager${SAVINGS_APPLICATION_PATH}/${encodeURIComponent(applicationCode)}/decision`,
-    { method: 'PATCH', body: { status } },
+    { method: 'PATCH', body: { status, ...(note.trim() ? { note: note.trim() } : {}) } },
   );
 }
 
@@ -121,10 +121,10 @@ export function getBranchManagerPendingSavingsOnlineApplications() {
   return request(`/branch-manager${SAVINGS_APPLICATION_PATH}/pending-online-approval`);
 }
 
-export function decideBranchManagerSavingsOnlineApplication(applicationCode, status) {
+export function decideBranchManagerSavingsOnlineApplication(applicationCode, status, note = '') {
   return request(
     `/branch-manager${SAVINGS_APPLICATION_PATH}/${encodeURIComponent(applicationCode)}/online-decision`,
-    { method: 'PATCH', body: { status } },
+    { method: 'PATCH', body: { status, ...(note.trim() ? { note: note.trim() } : {}) } },
   );
 }
 

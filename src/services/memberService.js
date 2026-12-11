@@ -1,6 +1,12 @@
 // Member authentication is live; other member features still use local mocks.
 import { mockDb } from './mockData';
-import { getMemberAuthMe, loginMember } from './memberAuthService';
+import {
+  getMemberAuthInvestments,
+  getMemberAuthMe,
+  getMemberAuthSavingsAccounts,
+  getMemberAuthShares,
+  loginMember,
+} from './memberAuthService';
 
 export const NOTIFICATIONS_UPDATED_EVENT = 'aurumfx:notifications_updated';
 
@@ -35,6 +41,18 @@ export async function memberLogin({ member_code, username, password }) {
 
 export async function getMemberMe() {
   return getMemberAuthMe();
+}
+
+export async function getMemberProfileSavingsAccounts() {
+  return getMemberAuthSavingsAccounts();
+}
+
+export async function getMemberProfileShares() {
+  return getMemberAuthShares();
+}
+
+export async function getMemberProfileInvestments() {
+  return getMemberAuthInvestments();
 }
 
 export async function getMemberFullProfile() {

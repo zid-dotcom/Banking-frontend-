@@ -111,3 +111,15 @@ export async function getMemberAuthMe() {
   localStorage.setItem('member_user', JSON.stringify(profile));
   return profile;
 }
+
+export function getMemberAuthSavingsAccounts() {
+  return requestMemberAuth('/member-auth/me/savings-accounts', { authenticated: true });
+}
+
+export function getMemberAuthShares() {
+  return requestMemberAuth('/member-auth/me/shares', { authenticated: true });
+}
+
+export function getMemberAuthInvestments() {
+  return requestMemberAuth('/member-auth/me/investments', { authenticated: true });
+}

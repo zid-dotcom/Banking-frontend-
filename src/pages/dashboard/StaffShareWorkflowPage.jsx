@@ -202,6 +202,7 @@ export default function StaffShareWorkflowPage({
   const [cashierNoteModal, setCashierNoteModal] = useState(null);
   const [cashierConfirmation, setCashierConfirmation] = useState(null);
   const [paymentNoteModal, setPaymentNoteModal] = useState(null);
+  const [districtPaymentConfirmation, setDistrictPaymentConfirmation] = useState(null);
   const [forwardConfirmation, setForwardConfirmation] = useState(null);
   const [managerApprovalConfirmation, setManagerApprovalConfirmation] = useState(null);
   const [detailsShare, setDetailsShare] = useState(null);
@@ -398,6 +399,10 @@ export default function StaffShareWorkflowPage({
         setFeedback(`Share ${share.share_number || shareId} ${action}.`);
       }
       succeeded = true;
+      if (isDistrictAccountant && ['credited', 'not_credited'].includes(action)) {
+        await loadShares();
+        setFeedback(`Share ${share.share_number || shareId} marked ${action.replace('_', ' ')}.`);
+      }
     } catch (requestError) {
       setError(requestError.message || `Unable to update share ${share.share_number || shareId}.`);
     } finally {
@@ -449,7 +454,7 @@ export default function StaffShareWorkflowPage({
       setPaymentNoteModal({ share, status: action, note: '' });
       return;
     }
-    if (isManager && action === 'rejected') {
+    if (isManager && (action === 'approved' || action === 'rejected')) {
       setError('');
       setFeedback('');
       setPaymentNoteModal({ share, status: action, note: '' });
@@ -461,8 +466,28 @@ export default function StaffShareWorkflowPage({
   const confirmPaymentNote = async (event) => {
     event.preventDefault();
     if (!paymentNoteModal) return;
-    if (isManager && paymentNoteModal.status === 'rejected' && !paymentNoteModal.note.trim()) {
-      setError('A note is required when rejecting a share.');
+    if (isManager && !paymentNoteModal.note.trim()) {
+      setError('A review note is required before approving or rejecting a share.');
+      return;
+    }
+    if (isManager) {
+      setManagerApprovalConfirmation({
+        ...paymentNoteModal,
+        note: paymentNoteModal.note.trim(),
+      });
+      setPaymentNoteModal(null);
+      setError('');
+      return;
+    }
+    if (isDistrictAccountant) {
+      const note = paymentNoteModal.note.trim();
+      if (!note) {
+        setError('A review note is required before submitting this payment decision.');
+        return;
+      }
+      setDistrictPaymentConfirmation({ ...paymentNoteModal, note });
+      setPaymentNoteModal(null);
+      setError('');
       return;
     }
     const saved = await runAction(
@@ -473,6 +498,16 @@ export default function StaffShareWorkflowPage({
     if (saved) setPaymentNoteModal(null);
   };
 
+  const confirmDistrictPaymentDecision = async () => {
+    if (!districtPaymentConfirmation) return;
+    const saved = await runAction(
+      districtPaymentConfirmation.share,
+      districtPaymentConfirmation.status,
+      districtPaymentConfirmation.note,
+    );
+    if (saved) setDistrictPaymentConfirmation(null);
+  };
+
   const confirmForwardAction = async () => {
     if (!forwardConfirmation) return;
     const saved = await runAction(forwardConfirmation.share, forwardConfirmation.action);
@@ -481,7 +516,11 @@ export default function StaffShareWorkflowPage({
 
   const confirmManagerApproval = async () => {
     if (!managerApprovalConfirmation) return;
-    const saved = await runAction(managerApprovalConfirmation, 'approved');
+    const saved = await runAction(
+      managerApprovalConfirmation.share,
+      managerApprovalConfirmation.status,
+      managerApprovalConfirmation.note,
+    );
     if (saved) setManagerApprovalConfirmation(null);
   };
 
@@ -537,11 +576,7 @@ export default function StaffShareWorkflowPage({
           <button
             type="button"
             disabled={isBusy}
-            onClick={() => {
-              setError('');
-              setFeedback('');
-              setManagerApprovalConfirmation(share);
-            }}
+            onClick={() => requestAction(share, 'approved')}
             className="w-full rounded-lg bg-emerald-600 px-2 py-2 text-xs font-bold text-white disabled:opacity-50"
           >
             {isBusy ? 'Saving...' : 'Approve'}
@@ -803,7 +838,7 @@ export default function StaffShareWorkflowPage({
           </label>
         )}
 
-        {error && !cashierConfirmation && !cashierNoteModal && !paymentNoteModal && !forwardConfirmation && !managerApprovalConfirmation && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
+        {error && !cashierConfirmation && !cashierNoteModal && !paymentNoteModal && !forwardConfirmation && !managerApprovalConfirmation && !districtPaymentConfirmation && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
 
         <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
           {loading ? (
@@ -879,14 +914,16 @@ export default function StaffShareWorkflowPage({
           >
             <div>
               <h2 className="text-lg font-black text-slate-900">
-                {isManager && paymentNoteModal.status === 'rejected'
-                  ? 'Reject share application'
+                {isManager
+                  ? `${paymentNoteModal.status === 'approved' ? 'Approve' : 'Reject'} share application`
                   : `Mark payment as ${paymentNoteModal.status.replace('_', ' ')}`}
               </h2>
               <p className="mt-1 text-sm text-slate-600">
-                {isManager && paymentNoteModal.status === 'rejected'
-                  ? `A note is required to reject share ${paymentNoteModal.share.share_number || getShareId(paymentNoteModal.share)}.`
-                  : `Add an optional review note for ${paymentNoteModal.share.share_number || getShareId(paymentNoteModal.share)}.`}
+                {isManager
+                  ? `Add a required review note before ${paymentNoteModal.status === 'approved' ? 'approving' : 'rejecting'} share ${paymentNoteModal.share.share_number || getShareId(paymentNoteModal.share)}.`
+                  : isDistrictAccountant
+                    ? `Add a required review note before marking share ${paymentNoteModal.share.share_number || getShareId(paymentNoteModal.share)} as ${paymentNoteModal.status.replace('_', ' ')}.`
+                    : `Add an optional review note for ${paymentNoteModal.share.share_number || getShareId(paymentNoteModal.share)}.`}
               </p>
             </div>
             {error && (
@@ -895,15 +932,18 @@ export default function StaffShareWorkflowPage({
               </div>
             )}
             <label className="block text-sm font-bold text-slate-700">
-              {isManager && paymentNoteModal.status === 'rejected' ? 'Rejection note (Required)' : 'Review note (Optional)'}
+              {isManager || isDistrictAccountant ? 'Review note (Required)' : 'Review note (Optional)'}
               <textarea
                 autoFocus
                 rows={4}
                 maxLength={1000}
-                required={isManager && paymentNoteModal.status === 'rejected'}
+                required={isManager || isDistrictAccountant}
                 value={paymentNoteModal.note}
-                onChange={(event) => setPaymentNoteModal((current) => ({ ...current, note: event.target.value }))}
-                placeholder={isManager && paymentNoteModal.status === 'rejected' ? 'Enter reason for rejection' : 'Enter verification note'}
+                onChange={(event) => {
+                  setError('');
+                  setPaymentNoteModal((current) => ({ ...current, note: event.target.value }));
+                }}
+                placeholder={isManager || isDistrictAccountant ? 'Enter the reason for this decision' : 'Enter verification note'}
                 className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm font-normal outline-none focus:border-teal-500"
               />
             </label>
@@ -921,12 +961,14 @@ export default function StaffShareWorkflowPage({
               </button>
               <button
                 type="submit"
-                disabled={busyShareId !== null}
+                disabled={busyShareId !== null || (
+                  isDistrictAccountant && !paymentNoteModal.note.trim()
+                )}
                 className={`rounded-xl px-4 py-2 text-sm font-bold text-white disabled:opacity-50 ${
                   ['not_credited', 'rejected'].includes(paymentNoteModal.status) ? 'bg-rose-600' : 'bg-emerald-600'
                 }`}
               >
-                {busyShareId !== null ? 'Saving...' : 'Submit'}
+                {busyShareId !== null ? 'Saving...' : isManager || isDistrictAccountant ? 'Continue' : 'Submit'}
               </button>
             </div>
           </form>
@@ -1083,22 +1125,26 @@ export default function StaffShareWorkflowPage({
           </div>
         </div>
       )}
-      {managerApprovalConfirmation && (
+      {districtPaymentConfirmation && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/50 p-4">
           <div
             role="dialog"
             aria-modal="true"
-            aria-labelledby="share-approval-confirmation-title"
+            aria-labelledby="district-share-payment-confirmation-title"
             className="w-full max-w-md space-y-4 rounded-2xl bg-white p-6 shadow-2xl"
           >
             <div>
-              <h2 id="share-approval-confirmation-title" className="text-lg font-black text-slate-900">
-                Approve share application?
+              <h2 id="district-share-payment-confirmation-title" className="text-lg font-black text-slate-900">
+                Confirm share payment {districtPaymentConfirmation.status === 'credited' ? 'credit' : 'rejection'}?
               </h2>
               <p className="mt-2 text-sm leading-6 text-slate-600">
                 Share <span className="font-bold text-slate-900">
-                  {managerApprovalConfirmation.share_number || getShareId(managerApprovalConfirmation)}
-                </span> will be approved. Continue?
+                  {districtPaymentConfirmation.share.share_number || getShareId(districtPaymentConfirmation.share)}
+                </span> will be marked {districtPaymentConfirmation.status.replace('_', ' ')}.
+                Confirm to submit this decision.
+              </p>
+              <p className="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700">
+                <span className="font-semibold">Review note: </span>{districtPaymentConfirmation.note}
               </p>
             </div>
             {error && (
@@ -1111,20 +1157,76 @@ export default function StaffShareWorkflowPage({
                 type="button"
                 disabled={busyShareId !== null}
                 onClick={() => {
+                  setPaymentNoteModal(districtPaymentConfirmation);
+                  setDistrictPaymentConfirmation(null);
+                  setError('');
+                }}
+                className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold text-slate-700 disabled:opacity-50"
+              >
+                Back to note
+              </button>
+              <button
+                type="button"
+                disabled={busyShareId !== null}
+                onClick={confirmDistrictPaymentDecision}
+                className={`rounded-xl px-4 py-2 text-sm font-bold text-white disabled:opacity-50 ${
+                  districtPaymentConfirmation.status === 'credited' ? 'bg-emerald-600' : 'bg-rose-600'
+                }`}
+              >
+                {busyShareId !== null ? 'Submitting...' : 'Confirm and submit'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {managerApprovalConfirmation && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/50 p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="share-approval-confirmation-title"
+            className="w-full max-w-md space-y-4 rounded-2xl bg-white p-6 shadow-2xl"
+          >
+            <div>
+              <h2 id="share-approval-confirmation-title" className="text-lg font-black text-slate-900">
+                Confirm share application {managerApprovalConfirmation.status === 'approved' ? 'approval' : 'rejection'}?
+              </h2>
+              <p className="mt-2 text-sm leading-6 text-slate-600">
+                Share <span className="font-bold text-slate-900">
+                  {managerApprovalConfirmation.share.share_number || getShareId(managerApprovalConfirmation.share)}
+                </span> will be {managerApprovalConfirmation.status}. Confirm to submit this decision.
+              </p>
+              <p className="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700">
+                <span className="font-semibold">Review note: </span>{managerApprovalConfirmation.note}
+              </p>
+            </div>
+            {error && (
+              <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
+                {error}
+              </div>
+            )}
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={busyShareId !== null}
+                onClick={() => {
+                  setPaymentNoteModal(managerApprovalConfirmation);
                   setManagerApprovalConfirmation(null);
                   setError('');
                 }}
                 className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold text-slate-700 disabled:opacity-50"
               >
-                Cancel
+                Back to note
               </button>
               <button
                 type="button"
                 disabled={busyShareId !== null}
                 onClick={confirmManagerApproval}
-                className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50"
+                className={`rounded-xl px-4 py-2 text-sm font-bold text-white disabled:opacity-50 ${
+                  managerApprovalConfirmation.status === 'approved' ? 'bg-emerald-600' : 'bg-rose-600'
+                }`}
               >
-                {busyShareId !== null ? 'Approving...' : 'Confirm approval'}
+                {busyShareId !== null ? 'Submitting...' : 'Confirm and submit'}
               </button>
             </div>
           </div>

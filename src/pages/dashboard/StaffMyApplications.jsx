@@ -9,6 +9,10 @@ import { getStaffMySavingsApplications } from '../../services/staffAccountApplic
 import { getStaffMyShareApplications } from '../../services/shareApplicationService';
 import { resolveMemberRegistrationQrUrl } from '../../services/memberRegistrationApiService';
 import { getStaffMyInvestmentEnrollments } from '../../services/investmentEnrollmentApiService';
+import mintInvestmentGrowthIllustration from '../../assets/Mint Investment Growth Illustration.png';
+import branchMemberRegistryIllustration from '../../assets/Branch Member Registry Illustration.png';
+import cooperativeSavingsGrowthBanner from '../../assets/Cooperative Savings Bank Growth Banner.webp';
+import glossyBankGrowthIllustration from '../../assets/Glossy Bank Growth Illustration.png';
 
 const APPLICATION_TYPES = [
   { id: 'member', label: 'Member Registrations', icon: UserPlus, path: 'member-registrations' },
@@ -216,12 +220,11 @@ function formatCellValue(value, key) {
   if (!hasApplicationValue(value)) return '';
   if (typeof value === 'boolean') return value ? 'Yes' : 'No';
   if (Array.isArray(value)) return value.join(', ');
-  if (key === 'deposit_amount' && Number.isFinite(Number(value))) {
-    return new Intl.NumberFormat('en-IN', {
-      style: 'currency',
-      currency: 'INR',
-      maximumFractionDigits: 2,
-    }).format(Number(value));
+  if (
+    /(^|\.)(deposit_amount|amount|paid_amount|amount_paid|installment_amount|total_amount|total_amount_paid|total_paid)$/i.test(key)
+    && Number.isFinite(Number(value))
+  ) {
+    return formatPaymentAmount(value);
   }
   if ((key.endsWith('_at') || key.endsWith('_on')) && value) {
     const date = new Date(value);
@@ -259,6 +262,119 @@ function formatDetailValue(value, key) {
   }
   if (value && typeof value === 'object') return JSON.stringify(value, null, 2);
   return formatCellValue(value, key);
+}
+
+function formatPaymentDate(value) {
+  if (!value) return '—';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString('en-IN');
+}
+
+function formatPaymentAmount(value) {
+  if (value === null || value === undefined || value === '') return '—';
+  const amount = Number(value);
+  return Number.isFinite(amount)
+    ? new Intl.NumberFormat('en-IN', {
+        style: 'currency',
+        currency: 'INR',
+        maximumFractionDigits: 2,
+      }).format(amount)
+    : String(value);
+}
+
+function formatPaymentReceiver(receiver) {
+  if (!receiver || typeof receiver !== 'object') return receiver || '—';
+  const name = receiver.name || receiver.full_name || receiver.username || receiver.staff_code;
+  const details = [
+    receiver.role,
+    receiver.staff_code && receiver.staff_code !== name ? receiver.staff_code : null,
+  ].filter(Boolean);
+  return [name || receiver.user_id, details.length ? `(${details.join(' · ')})` : null]
+    .filter(Boolean)
+    .join(' ');
+}
+
+function PaymentRecords({ value }) {
+  const payments = Array.isArray(value) ? value : [value];
+  return (
+    <div className="space-y-2">
+      {payments.map((payment, index) => {
+        if (!payment || typeof payment !== 'object' || Array.isArray(payment)) {
+          return (
+            <div key={index} className="rounded-lg border border-slate-200 bg-white p-3">
+              {String(payment ?? '—')}
+            </div>
+          );
+        }
+
+        const amountKey = ['amount', 'paid_amount', 'installment_amount', 'total_amount']
+          .find((key) => payment[key] !== null && payment[key] !== undefined && payment[key] !== '');
+        const dateKey = ['paid_at', 'payment_date', 'created_at', 'date']
+          .find((key) => payment[key] !== null && payment[key] !== undefined && payment[key] !== '');
+        const receiver = payment.received_by || payment.receiver || payment.receivedBy;
+        const excludedKeys = new Set([
+          'amount',
+          'paid_amount',
+          'installment_amount',
+          'total_amount',
+          'paid_at',
+          'payment_date',
+          'created_at',
+          'date',
+          'received_by',
+          'receiver',
+          'receivedBy',
+          'installment_number',
+        ]);
+        const extraFields = Object.entries(payment).filter(([key, fieldValue]) => (
+          !excludedKeys.has(key) && hasApplicationValue(fieldValue)
+        ));
+        const installmentNumber = payment.installment_number;
+        return (
+          <div
+            key={payment.id || payment.payment_id || installmentNumber || index}
+            className="rounded-lg border border-slate-200 bg-white p-3"
+          >
+            <p className="mb-2 text-xs font-bold uppercase tracking-wide text-teal-800">
+              {installmentNumber ? `Installment ${installmentNumber}` : `Payment ${index + 1}`}
+            </p>
+            <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {amountKey && (
+                <div>
+                  <dt className="text-[10px] font-bold uppercase text-slate-500">Amount</dt>
+                  <dd className="mt-0.5 text-sm font-semibold text-slate-800">
+                    {formatPaymentAmount(payment[amountKey])}
+                  </dd>
+                </div>
+              )}
+              {dateKey && (
+                <div>
+                  <dt className="text-[10px] font-bold uppercase text-slate-500">Paid at</dt>
+                  <dd className="mt-0.5 text-sm text-slate-800">{formatPaymentDate(payment[dateKey])}</dd>
+                </div>
+              )}
+              {receiver && (
+                <div>
+                  <dt className="text-[10px] font-bold uppercase text-slate-500">Received by</dt>
+                  <dd className="mt-0.5 break-words text-sm text-slate-800">
+                    {formatPaymentReceiver(receiver)}
+                  </dd>
+                </div>
+              )}
+              {extraFields.map(([key, fieldValue]) => (
+                <div key={key}>
+                  <dt className="text-[10px] font-bold uppercase text-slate-500">{formatColumnLabel(key)}</dt>
+                  <dd className="mt-0.5 break-words text-sm text-slate-800">
+                    {formatDetailValue(fieldValue, key)}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
 export default function StaffMyApplications({
@@ -381,6 +497,28 @@ export default function StaffMyApplications({
             >
               <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> Refresh
             </button>
+          }
+          imageSrc={
+            isInvestmentApplications
+              ? mintInvestmentGrowthIllustration
+              : isMemberApplications
+                ? branchMemberRegistryIllustration
+                : isShareApplications
+                  ? glossyBankGrowthIllustration
+                  : applicationType === 'savings'
+                    ? cooperativeSavingsGrowthBanner
+                    : null
+          }
+          imageAlt={
+            isInvestmentApplications
+              ? 'Mint Investment Growth Illustration'
+              : isMemberApplications
+                ? 'Branch Member Registry Illustration'
+                : isShareApplications
+                  ? 'Glossy Bank Growth Illustration'
+                  : applicationType === 'savings'
+                    ? 'Cooperative Savings Bank Growth Banner'
+                    : ''
           }
         />
 
@@ -583,6 +721,7 @@ export default function StaffMyApplications({
                     <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       {fields.map(({ key, value }) => {
                         const displayValue = formatDetailValue(value, key);
+                        const isPaymentRecords = /(^|\.)(payments|payment_records|payment_history)(\.|$)/i.test(key);
                         const isUrl = typeof value === 'string'
                           && (key.endsWith('_url') || /^https?:\/\//i.test(value));
                         const href = isUrl ? resolveMemberRegistrationQrUrl(value) : '';
@@ -592,7 +731,9 @@ export default function StaffMyApplications({
                               {formatColumnLabel(key)}
                             </dt>
                             <dd className="mt-1 break-words whitespace-pre-wrap text-sm text-slate-800">
-                              {href ? (
+                              {isPaymentRecords ? (
+                                <PaymentRecords value={value} />
+                              ) : href ? (
                                 <a
                                   href={href}
                                   target="_blank"

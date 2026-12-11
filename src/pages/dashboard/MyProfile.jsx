@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { isValidElement, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   AlertCircle,
@@ -14,7 +14,12 @@ import {
   X,
 } from 'lucide-react';
 import DashboardLayout from '../../components/dashboard/DashboardLayout';
-import { getMemberMe } from '../../services/memberService';
+import {
+  getMemberMe,
+  getMemberProfileInvestments,
+  getMemberProfileSavingsAccounts,
+  getMemberProfileShares,
+} from '../../services/memberService';
 import { handleAuthExpired, isTokenExpiredError } from '../../services/branchService';
 
 const CREDENTIAL_FIELD = /password|passwd|secret|access_?token|refresh_?token|activation_?code|otp|authorization|api_?key|private_?key/i;
@@ -24,6 +29,7 @@ const USED_PROFILE_FIELDS = new Set([
   'transaction_id', 'membership_fee', 'fee_amount', 'approved_at', 'approved_date',
   'shares', 'total_shares', 'total_share_count', 'total_share_amount',
   'savings_accounts', 'total_savings_balance', 'total_savings',
+  'investments', 'investment_enrollments', 'total_investments', 'total_investment_amount',
   'phone', 'mobile', 'email', 'date_of_birth', 'dob', 'address',
   'street', 'building_no', 'city', 'district', 'state', 'country', 'zip_code',
   'postal_code', 'referral_code', 'application_code', 'application_number',
@@ -90,7 +96,15 @@ function formatLabel(field) {
     .replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
+function hasDisplayValue(value) {
+  return value !== null
+    && value !== undefined
+    && String(value).trim() !== ''
+    && String(value).trim() !== '—';
+}
+
 function StatusBadge({ value }) {
+  if (!hasDisplayValue(value)) return null;
   const normalized = String(value || '').toLowerCase();
   const tone = /approved|complete|paid|success|active/.test(normalized)
     ? 'bg-emerald-50 text-emerald-700 ring-emerald-200'
@@ -127,6 +141,11 @@ function Section({ title, description, children, icon: Icon }) {
 }
 
 function Detail({ label, value, children, wide = false }) {
+  const emptyStatus = isValidElement(children)
+    && children.type === StatusBadge
+    && !hasDisplayValue(children.props.value);
+  if (!hasDisplayValue(value) && (!children || emptyStatus)) return null;
+
   return (
     <div className={`min-w-0 rounded-2xl border border-slate-100 bg-slate-50/70 p-4 ${wide ? 'sm:col-span-2' : ''}`}>
       <dt className="text-[11px] font-bold uppercase tracking-wider text-slate-400">{label}</dt>
@@ -138,6 +157,8 @@ function Detail({ label, value, children, wide = false }) {
 }
 
 function SummaryCard({ label, value, icon: Icon, prominent = false }) {
+  if (!hasDisplayValue(value)) return null;
+
   return (
     <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
       <div className="flex items-center justify-between gap-3">
@@ -159,47 +180,198 @@ function EmptyState({ children }) {
   );
 }
 
+function SectionError({ children }) {
+  return (
+    <div role="alert" className="rounded-2xl border border-red-100 bg-red-50 px-5 py-4 text-sm font-medium text-red-700">
+      {children}
+    </div>
+  );
+}
+
+function normalizeCollectionResponse(response, collectionKeys, label) {
+  const sources = [];
+  let current = response;
+  while (current && typeof current === 'object' && !sources.includes(current)) {
+    sources.push(current);
+    if (Array.isArray(current) || !Object.prototype.hasOwnProperty.call(current, 'data')) break;
+    current = current.data;
+  }
+
+  let records = sources.find(Array.isArray);
+  if (!records) {
+    for (const source of sources) {
+      records = collectionKeys.map((key) => source?.[key]).find(Array.isArray);
+      if (records) break;
+    }
+  }
+  if (!records) throw new Error(`${label} response did not contain a valid list.`);
+
+  const metadata = sources
+    .filter((source) => !Array.isArray(source))
+    .reverse()
+    .reduce((combined, source) => ({ ...combined, ...source }), {});
+  return {
+    ...metadata,
+    records: records.filter((record) => record && typeof record === 'object' && !Array.isArray(record)),
+  };
+}
+
+function sumRecordValues(records, keys) {
+  const values = records
+    .map((record) => firstValue(...keys.map((key) => record?.[key])))
+    .filter((value) => value !== undefined)
+    .map((value) => Number(String(value).replace(/[₹,\s]/g, '')))
+    .filter(Number.isFinite);
+  return values.length ? values.reduce((total, value) => total + value, 0) : undefined;
+}
+
 function ShareRecord({ share }) {
+  const payment = share?.payment_details && typeof share.payment_details === 'object'
+    ? share.payment_details
+    : share?.payment && typeof share.payment === 'object'
+      ? share.payment
+      : {};
   const shareNumber = firstValue(share?.share_number, share?.number);
   const numberOfShares = firstValue(share?.number_of_shares, share?.shares_count, share?.quantity);
+  const paymentProof = getDocumentUrl(firstValue(
+    share?.payment_proof_url,
+    share?.payment_screenshot_url,
+    share?.proof_url,
+    payment?.payment_proof_url,
+    payment?.proof_url,
+  ));
   return (
     <article className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4 sm:p-5">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-bold text-slate-900">Share {displayValue(shareNumber)}</h3>
-        <StatusBadge value={firstValue(share?.source_type, share?.source)} />
+        <h3 className="font-bold text-slate-900">{hasDisplayValue(shareNumber) ? `Share ${shareNumber}` : 'Share holding'}</h3>
+        <StatusBadge value={firstValue(share?.status, share?.approval_status, share?.payment_status)} />
       </div>
       <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <Detail label="Share Number" value={shareNumber} />
         <Detail label="Source Type" value={firstValue(share?.source_type, share?.source)} />
         <Detail label="Number of Shares" value={numberOfShares} />
-        <Detail label="Share Amount" value={formatCurrency(firstValue(share?.share_amount, share?.amount))} />
-        <Detail label="Total Amount" value={formatCurrency(firstValue(share?.total_amount, share?.total_share_amount))} />
-        <Detail label="Payment Method" value={firstValue(share?.payment_method, share?.method)} />
-        <Detail label="Transaction ID" value={firstValue(share?.transaction_id, share?.payment_transaction_id, share?.txn_id)} />
+        <Detail label="Share Amount" value={formatCurrency(firstValue(share?.share_amount, share?.amount, payment?.amount))} />
+        <Detail label="Total Amount" value={formatCurrency(firstValue(share?.total_amount, share?.total_share_amount, payment?.total_amount))} />
+        <Detail label="Payment Method" value={firstValue(share?.payment_method, share?.method, payment?.payment_method)} />
+        <Detail label="Transaction ID" value={firstValue(share?.transaction_id, share?.payment_transaction_id, share?.txn_id, payment?.transaction_id)} />
+        <Detail label="Payment Date" value={formatDate(firstValue(share?.paid_at, share?.payment_date, payment?.payment_date, share?.created_at), true)} />
         <Detail label="Approved Date" value={formatDate(firstValue(share?.approved_at, share?.approved_date), true)} />
+        {paymentProof && (
+          <Detail label="Payment Proof">
+            <a href={paymentProof} target="_blank" rel="noreferrer" className="font-bold text-teal-700 underline decoration-teal-300 underline-offset-2">
+              View payment proof
+            </a>
+          </Detail>
+        )}
       </dl>
     </article>
   );
 }
 
 function SavingsAccount({ account }) {
+  const nominee = account?.nominee && typeof account.nominee === 'object'
+    ? account.nominee
+    : account?.nominee_details && typeof account.nominee_details === 'object'
+      ? account.nominee_details
+      : {};
+  const openingDeposit = account?.opening_deposit_transaction && typeof account.opening_deposit_transaction === 'object'
+    ? account.opening_deposit_transaction
+    : account?.opening_deposit && typeof account.opening_deposit === 'object'
+      ? account.opening_deposit
+    : {};
+  const paymentProof = getDocumentUrl(firstValue(
+    account?.payment_proof_url,
+    account?.payment_screenshot_url,
+    account?.opening_deposit_proof_url,
+    openingDeposit?.payment_proof_url,
+    openingDeposit?.proof_url,
+  ));
   return (
     <article className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4 sm:p-5">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-bold text-slate-900">{displayValue(firstValue(account?.scheme_name, account?.scheme_code))}</h3>
+        <h3 className="font-bold text-slate-900">{firstValue(account?.scheme_name, account?.scheme_code) || 'Savings Account'}</h3>
         <StatusBadge value={firstValue(account?.application_status, account?.status)} />
       </div>
       <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <Detail label="Scheme Name" value={firstValue(account?.scheme_name, account?.scheme_code)} />
         <Detail label="Scheme Code" value={account?.scheme_code} />
         <Detail label="Account Number" value={maskIdentifier(firstValue(account?.account_number, account?.account_no))} />
-        <Detail label="Opening Deposit" value={formatCurrency(firstValue(account?.deposit_amount, account?.opening_deposit, account?.initial_deposit))} />
+        <Detail label="Opening Deposit" value={formatCurrency(firstValue(account?.deposit_amount, account?.opening_deposit_amount, account?.opening_deposit, account?.initial_deposit, openingDeposit?.amount))} />
         <Detail label="Account Balance" value={formatCurrency(firstValue(account?.account_balance, account?.balance))} />
+        <Detail label="Nominee Name" value={firstValue(account?.nominee_name, nominee?.nominee_name, nominee?.name)} />
+        <Detail label="Nominee Relationship" value={firstValue(account?.nominee_relationship, nominee?.relationship, nominee?.relationship_type)} />
+        <Detail label="Nominee Phone" value={firstValue(account?.nominee_phone, nominee?.phone, nominee?.mobile)} />
+        <Detail label="Opening Deposit Transaction" value={firstValue(
+          account?.opening_deposit_transaction_id,
+          account?.deposit_transaction_id,
+          account?.transaction_id,
+          openingDeposit?.transaction_id,
+          openingDeposit?.reference_number,
+        )} />
+        <Detail label="Deposit Payment Method" value={firstValue(account?.payment_method, openingDeposit?.payment_method)} />
+        <Detail label="Deposit Payment Status">
+          <StatusBadge value={firstValue(account?.payment_status, openingDeposit?.payment_status, openingDeposit?.status)} />
+        </Detail>
         <Detail label="Application Status">
           <StatusBadge value={firstValue(account?.application_status, account?.status)} />
         </Detail>
         <Detail label="Opened Date" value={formatDate(firstValue(account?.opened_at, account?.opened_date, account?.created_at), true)} />
+        {paymentProof && (
+          <Detail label="Payment Proof">
+            <a href={paymentProof} target="_blank" rel="noreferrer" className="font-bold text-teal-700 underline decoration-teal-300 underline-offset-2">
+              View payment proof
+            </a>
+          </Detail>
+        )}
       </dl>
+    </article>
+  );
+}
+
+function InvestmentEnrollment({ enrollment }) {
+  const scheme = enrollment?.scheme && typeof enrollment.scheme === 'object' ? enrollment.scheme : {};
+  const paymentDetails = enrollment?.payment_details && typeof enrollment.payment_details === 'object'
+    ? enrollment.payment_details
+    : {};
+  const payments = [
+    enrollment?.payments,
+    enrollment?.installment_payments,
+    enrollment?.payment_records,
+  ].find(Array.isArray) || [];
+  const enrollmentCode = firstValue(enrollment?.enrollment_code, enrollment?.application_code, enrollment?.enrollment_number, enrollment?.code);
+  const schemeName = firstValue(enrollment?.scheme_name, scheme?.name, scheme?.scheme_name, enrollment?.product_name, scheme?.code);
+  return (
+    <article className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4 sm:p-5">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <h3 className="font-bold text-slate-900">{schemeName || 'Investment Enrollment'}</h3>
+        <StatusBadge value={firstValue(enrollment?.workflow_status, enrollment?.application_status, enrollment?.status)} />
+      </div>
+      <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <Detail label="Scheme" value={schemeName} />
+        <Detail label="Enrollment Number" value={enrollmentCode} />
+        <Detail label="Investment Amount" value={formatCurrency(firstValue(enrollment?.investment_amount, enrollment?.contribution_amount, enrollment?.installment_amount, enrollment?.deposit_amount, enrollment?.amount))} />
+        <Detail label="Payment Frequency" value={firstValue(enrollment?.payment_frequency, enrollment?.installment_frequency, enrollment?.frequency, scheme?.payment_frequency)} />
+        <Detail label="Payment Status"><StatusBadge value={firstValue(enrollment?.payment_status, paymentDetails?.status)} /></Detail>
+        <Detail label="Payment Method" value={firstValue(enrollment?.payment_method, paymentDetails?.payment_method)} />
+        <Detail label="Transaction ID" value={firstValue(enrollment?.transaction_id, enrollment?.payment_transaction_id, paymentDetails?.transaction_id)} />
+        <Detail label="Recorded Payment" value={formatCurrency(firstValue(enrollment?.paid_amount, enrollment?.payment_amount, paymentDetails?.amount))} />
+        <Detail label="Payment Date" value={formatDate(firstValue(enrollment?.paid_at, enrollment?.payment_date, paymentDetails?.paid_at, paymentDetails?.payment_date), true)} />
+      </dl>
+      {payments.length > 0 && (
+        <div className="mt-4 rounded-xl border border-slate-200 bg-white p-4">
+          <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">Recorded Payments</h4>
+          <ul className="mt-3 space-y-2">
+            {payments.map((payment, index) => (
+              <li key={payment?.id || payment?.transaction_id || index} className="flex flex-wrap justify-between gap-x-4 gap-y-1 text-sm">
+                <span className="font-semibold text-slate-700">
+                  {formatDate(firstValue(payment?.paid_at, payment?.payment_date, payment?.created_at), true)}
+                </span>
+                <span className="font-bold text-slate-900">{formatCurrency(firstValue(payment?.amount, payment?.paid_amount))}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </article>
   );
 }
@@ -223,52 +395,132 @@ function getProfileRequestError(requestError) {
 export default function MyProfile() {
   const { t } = useTranslation();
   const [profile, setProfile] = useState(null);
+  const [savingsData, setSavingsData] = useState(null);
+  const [sharesData, setSharesData] = useState(null);
+  const [investmentsData, setInvestmentsData] = useState(null);
+  const [sectionErrors, setSectionErrors] = useState({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [documentPreview, setDocumentPreview] = useState(null);
+  const [activeTab, setActiveTab] = useState('profile');
+  const requestSequence = useRef(0);
+  const initialLoadSchedule = useRef(0);
 
   const loadProfile = useCallback(async () => {
+    const requestId = ++requestSequence.current;
     setLoading(true);
     setError('');
+    setSectionErrors({});
     try {
-      setProfile(await requestMemberProfile());
+      const [profileResult, savingsResult, sharesResult, investmentsResult] = await Promise.allSettled([
+        requestMemberProfile(),
+        getMemberProfileSavingsAccounts(),
+        getMemberProfileShares(),
+        getMemberProfileInvestments(),
+      ]);
+      if (requestId !== requestSequence.current) return;
+      if (profileResult.status === 'rejected') throw profileResult.reason;
+
+      setProfile(profileResult.value);
+      const resolvedData = {};
+      const resolvedErrors = {};
+      const sections = [
+        {
+          key: 'savings',
+          result: savingsResult,
+          label: 'Savings accounts',
+          collectionKeys: ['savings_accounts', 'member_savings_accounts', 'my_savings_accounts', 'accounts', 'records', 'items', 'results'],
+        },
+        {
+          key: 'shares',
+          result: sharesResult,
+          label: 'Share holdings',
+          collectionKeys: ['shares', 'my_shares', 'share_purchases', 'share_accounts', 'share_applications', 'my_share_applications', 'records', 'items', 'results'],
+        },
+        {
+          key: 'investments',
+          result: investmentsResult,
+          label: 'Investment enrollments',
+          collectionKeys: ['investments', 'investment_enrollments', 'my_investment_enrollments', 'enrollments', 'applications', 'my_applications', 'records', 'items', 'results'],
+        },
+      ];
+
+      sections.forEach(({ key, result, label, collectionKeys }) => {
+        if (result.status === 'rejected') {
+          resolvedErrors[key] = result.reason?.message || `Unable to load ${label.toLowerCase()}.`;
+          return;
+        }
+        try {
+          resolvedData[key] = normalizeCollectionResponse(result.value, collectionKeys, label);
+        } catch (sectionError) {
+          resolvedErrors[key] = sectionError?.message || `Unable to load ${label.toLowerCase()}.`;
+        }
+      });
+
+      setSavingsData(resolvedData.savings || null);
+      setSharesData(resolvedData.shares || null);
+      setInvestmentsData(resolvedData.investments || null);
+      setSectionErrors(resolvedErrors);
     } catch (requestError) {
+      if (requestId !== requestSequence.current) return;
       const message = getProfileRequestError(requestError);
       if (message) setError(message);
     } finally {
-      setLoading(false);
+      if (requestId === requestSequence.current) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    let cancelled = false;
-    requestMemberProfile()
-      .then((member) => {
-        if (!cancelled) setProfile(member);
-      })
-      .catch((requestError) => {
-        if (!cancelled) {
-          const message = getProfileRequestError(requestError);
-          if (message) setError(message);
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
+    const scheduleId = ++initialLoadSchedule.current;
+    Promise.resolve().then(() => {
+      if (scheduleId === initialLoadSchedule.current) loadProfile();
+    });
     return () => {
-      cancelled = true;
+      initialLoadSchedule.current += 1;
+      requestSequence.current += 1;
     };
-  }, []);
+  }, [loadProfile]);
 
   const displayName = firstValue(profile?.full_name, profile?.member_name, profile?.name) || t('sidebar.myProfile', 'My Profile');
+  const layoutUser = profile
+    ? { ...profile, full_name: displayName, name: displayName }
+    : {};
   const memberCode = firstValue(profile?.member_code, profile?.user_code, profile?.id);
-  const shares = Array.isArray(profile?.shares) ? profile.shares.filter((item) => item && typeof item === 'object') : [];
-  const savingsAccounts = Array.isArray(profile?.savings_accounts)
-    ? profile.savings_accounts.filter((item) => item && typeof item === 'object')
-    : [];
+  const applicationStatus = firstValue(profile?.application_status, profile?.approval_status, profile?.status);
+  const shares = sharesData?.records || [];
+  const savingsAccounts = savingsData?.records || [];
+  const investments = investmentsData?.records || [];
   const nominee = profile?.nominee && typeof profile.nominee === 'object' ? profile.nominee : {};
-  const shareCount = firstValue(profile?.total_shares, profile?.total_share_count);
-  const savingsBalance = firstValue(profile?.total_savings_balance, profile?.total_savings);
+  const savingsSummary = savingsData?.summary || savingsData?.totals || {};
+  const sharesSummary = sharesData?.summary || sharesData?.totals || {};
+  const shareCount = firstValue(
+    sharesData?.total_shares,
+    sharesData?.total_share_count,
+    sharesData?.total_approved_shares,
+    sharesData?.approved_share_count,
+    sharesSummary?.total_shares,
+    sharesSummary?.total_share_count,
+    sharesSummary?.total_approved_shares,
+    sumRecordValues(shares, ['number_of_shares', 'shares_count', 'quantity']),
+  );
+  const shareAmount = firstValue(
+    sharesData?.total_share_amount,
+    sharesData?.total_share_value,
+    sharesData?.total_amount,
+    sharesSummary?.total_share_amount,
+    sharesSummary?.total_share_value,
+    sharesSummary?.total_amount,
+    sumRecordValues(shares, ['total_amount', 'total_share_amount', 'amount']),
+  );
+  const savingsBalance = firstValue(
+    savingsData?.total_savings_balance,
+    savingsData?.total_savings,
+    savingsData?.total_balance,
+    savingsSummary?.total_savings_balance,
+    savingsSummary?.total_savings,
+    savingsSummary?.total_balance,
+    sumRecordValues(savingsAccounts, ['account_balance', 'balance', 'current_balance']),
+  );
   const memberFee = firstValue(profile?.membership_fee, profile?.fee_amount);
   const address = firstValue(
     profile?.address,
@@ -285,11 +537,25 @@ export default function MyProfile() {
   const nomineeName = firstValue(profile?.nominee_name, nominee?.nominee_name, nominee?.name);
   const nomineeRelationship = firstValue(profile?.nominee_relationship, profile?.relationship, profile?.relationship_type, nominee?.relationship_type, nominee?.relationship);
   const nomineePhone = firstValue(profile?.nominee_phone, profile?.nominee_mobile, nominee?.phone, nominee?.mobile);
+  const hasIdentityDetails = [aadhaarLastFour, aadhaar, pan, frontUrl, backUrl].some(hasDisplayValue);
+  const hasNomineeDetails = [nomineeName, nomineeRelationship, nomineePhone].some(hasDisplayValue);
+  const hasMembershipPaymentDetails = [
+    profile?.payment_status,
+    profile?.payment_method,
+    profile?.membership_payment_method,
+    profile?.transaction_id,
+    profile?.payment_transaction_id,
+    memberFee,
+    profile?.approved_at,
+    profile?.approved_date,
+    paymentScreenshot,
+  ].some(hasDisplayValue);
   const additionalDetails = Object.entries(profile || {}).filter(([key, value]) => (
     !USED_PROFILE_FIELDS.has(key.toLowerCase())
     && !CREDENTIAL_FIELD.test(key)
     && !/(?:url|image|document|photo|path)$/i.test(key)
-    && (value === null || ['string', 'number', 'boolean'].includes(typeof value))
+    && hasDisplayValue(value)
+    && ['string', 'number', 'boolean'].includes(typeof value)
   ));
 
   const openPreview = (title, rawUrl) => {
@@ -298,7 +564,7 @@ export default function MyProfile() {
   };
 
   return (
-    <DashboardLayout role="member" activeTab="profile">
+    <DashboardLayout role="member" user={layoutUser} activeTab="profile">
       <main className="min-h-full bg-slate-50/70 px-4 py-6 sm:px-6 lg:px-8">
         <div className="mx-auto max-w-6xl space-y-6">
           <header className="flex flex-wrap items-center gap-4 rounded-3xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-7">
@@ -312,9 +578,11 @@ export default function MyProfile() {
                 {t('memberProfile.memberCode', 'Member ID')}: {displayValue(memberCode)}
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
-                <span className="inline-flex items-center gap-2 text-xs font-semibold text-slate-500">
-                  Application <StatusBadge value={firstValue(profile?.application_status, profile?.approval_status, profile?.status)} />
-                </span>
+                {hasDisplayValue(applicationStatus) && (
+                  <span className="inline-flex items-center gap-2 text-xs font-semibold text-slate-500">
+                    Application <StatusBadge value={applicationStatus} />
+                  </span>
+                )}
               </div>
             </div>
             <button
@@ -327,6 +595,41 @@ export default function MyProfile() {
               {t('common.refresh', 'Refresh')}
             </button>
           </header>
+
+          <nav
+            role="tablist"
+            aria-orientation="horizontal"
+            aria-label="Profile sections"
+            className="grid grid-cols-2 gap-2 rounded-2xl border border-slate-200/80 bg-white p-2 shadow-sm sm:grid-cols-4"
+          >
+            {[
+              { id: 'profile', label: 'Profile', icon: UserRound },
+              { id: 'savings', label: 'Savings Accounts', icon: Wallet },
+              { id: 'shares', label: 'Share Holdings', icon: ShieldCheck },
+              { id: 'investments', label: 'Investments', icon: CreditCard },
+            ].map(({ id, label, icon: Icon }) => {
+              const selected = activeTab === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  id={`member-profile-tab-${id}`}
+                  aria-selected={selected}
+                  aria-controls={`member-profile-panel-${id}`}
+                  onClick={() => setActiveTab(id)}
+                  className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-3 py-2 text-sm font-bold transition ${
+                    selected
+                      ? 'bg-teal-700 text-white shadow-sm'
+                      : 'text-slate-600 hover:bg-teal-50 hover:text-teal-800'
+                  }`}
+                >
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span>{label}</span>
+                </button>
+              );
+            })}
+          </nav>
 
           {loading ? (
             <div className="flex min-h-64 flex-col items-center justify-center gap-3 rounded-3xl border border-slate-100 bg-white text-slate-500 shadow-sm">
@@ -348,109 +651,168 @@ export default function MyProfile() {
             </div>
           ) : (
             <>
-              <section aria-label="Member overview" className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                <SummaryCard label="Membership Fee" value={formatCurrency(memberFee)} icon={CreditCard} />
-                <SummaryCard label="Total Shares" value={displayValue(shareCount)} icon={ShieldCheck} />
-                <SummaryCard label="Total Savings Balance" value={formatCurrency(savingsBalance)} icon={Wallet} />
-              </section>
+              {activeTab === 'profile' && (
+                <div
+                  role="tabpanel"
+                  id="member-profile-panel-profile"
+                  aria-labelledby="member-profile-tab-profile"
+                  className="space-y-6"
+                >
+                  {hasDisplayValue(formatCurrency(memberFee)) && (
+                    <section aria-label="Member overview" className="grid grid-cols-1 gap-4">
+                      <SummaryCard label="Membership Fee" value={formatCurrency(memberFee)} icon={CreditCard} />
+                    </section>
+                  )}
 
-              <Section title="Personal Information" icon={UserRound}>
-                <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  <Detail label="Full Name" value={displayName} />
-                  <Detail label="Phone" value={firstValue(profile?.phone, profile?.mobile)} />
-                  <Detail label="Email" value={profile?.email} />
-                  <Detail label="Date of Birth" value={formatDate(firstValue(profile?.date_of_birth, profile?.dob))} />
-                  <Detail label="Address" value={address} wide />
-                  <Detail label="Referral Code" value={profile?.referral_code} />
-                  <Detail label="Application Code" value={firstValue(profile?.application_code, profile?.application_number)} />
-                </dl>
-              </Section>
+                  <Section title="Personal Information" icon={UserRound}>
+                    <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                      <Detail label="Full Name" value={displayName} />
+                      <Detail label="Phone" value={firstValue(profile?.phone, profile?.mobile)} />
+                      <Detail label="Email" value={profile?.email} />
+                      <Detail label="Date of Birth" value={formatDate(firstValue(profile?.date_of_birth, profile?.dob))} />
+                      <Detail label="Address" value={address} wide />
+                      <Detail label="Referral Code" value={profile?.referral_code} />
+                      <Detail label="Application Code" value={firstValue(profile?.application_code, profile?.application_number)} />
+                    </dl>
+                  </Section>
 
-              <Section title="Identity Verification" icon={ShieldCheck}>
-                <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                  <Detail label="Aadhaar Number" value={aadhaarLastFour ? `•••• •••• ${String(aadhaarLastFour).slice(-4)}` : maskIdentifier(aadhaar)} />
-                  <Detail label="PAN Last 4" value={pan ? String(pan).replace(/\s/g, '').slice(-4) : '—'} />
-                  <Detail label="Aadhaar Front">
-                    {frontUrl ? (
-                      <button type="button" onClick={() => openPreview('Aadhaar Front', frontUrl)} className="inline-flex items-center gap-2 rounded-lg border border-teal-200 bg-white px-3 py-2 text-xs font-bold text-teal-700 transition hover:bg-teal-50">
-                        <Eye className="h-4 w-4" /> View Document
-                      </button>
-                    ) : <span className="text-slate-500">Not available</span>}
-                  </Detail>
-                  <Detail label="Aadhaar Back">
-                    {backUrl ? (
-                      <button type="button" onClick={() => openPreview('Aadhaar Back', backUrl)} className="inline-flex items-center gap-2 rounded-lg border border-teal-200 bg-white px-3 py-2 text-xs font-bold text-teal-700 transition hover:bg-teal-50">
-                        <Eye className="h-4 w-4" /> View Document
-                      </button>
-                    ) : <span className="text-slate-500">Not available</span>}
-                  </Detail>
-                </dl>
-              </Section>
+                  {hasIdentityDetails && <Section title="Identity Verification" icon={ShieldCheck}>
+                    <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                      <Detail label="Aadhaar Number" value={aadhaarLastFour ? `•••• •••• ${String(aadhaarLastFour).slice(-4)}` : maskIdentifier(aadhaar)} />
+                      <Detail label="PAN Last 4" value={pan ? String(pan).replace(/\s/g, '').slice(-4) : '—'} />
+                      <Detail label="Aadhaar Front">
+                        {frontUrl ? (
+                          <button type="button" onClick={() => openPreview('Aadhaar Front', frontUrl)} className="inline-flex items-center gap-2 rounded-lg border border-teal-200 bg-white px-3 py-2 text-xs font-bold text-teal-700 transition hover:bg-teal-50">
+                            <Eye className="h-4 w-4" /> View Document
+                          </button>
+                        ) : null}
+                      </Detail>
+                      <Detail label="Aadhaar Back">
+                        {backUrl ? (
+                          <button type="button" onClick={() => openPreview('Aadhaar Back', backUrl)} className="inline-flex items-center gap-2 rounded-lg border border-teal-200 bg-white px-3 py-2 text-xs font-bold text-teal-700 transition hover:bg-teal-50">
+                            <Eye className="h-4 w-4" /> View Document
+                          </button>
+                        ) : null}
+                      </Detail>
+                    </dl>
+                  </Section>}
 
-              <Section title="Nominee Details" icon={UserRound}>
-                <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                  <Detail label="Nominee Name" value={nomineeName} />
-                  <Detail label="Relationship" value={nomineeRelationship} />
-                  <Detail label="Nominee Phone" value={nomineePhone} />
-                </dl>
-              </Section>
+                  {hasNomineeDetails && <Section title="Nominee Details" icon={UserRound}>
+                    <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                      <Detail label="Nominee Name" value={nomineeName} />
+                      <Detail label="Relationship" value={nomineeRelationship} />
+                      <Detail label="Nominee Phone" value={nomineePhone} />
+                    </dl>
+                  </Section>}
 
-              <Section title="Membership Payment" icon={CreditCard}>
-                <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  <Detail label="Payment Status"><StatusBadge value={profile?.payment_status} /></Detail>
-                  <Detail label="Payment Method" value={firstValue(profile?.payment_method, profile?.membership_payment_method)} />
-                  <Detail label="Transaction ID" value={firstValue(profile?.transaction_id, profile?.payment_transaction_id)} />
-                  <Detail label="Membership Fee" value={formatCurrency(memberFee)} />
-                  <Detail label="Approved Date" value={formatDate(firstValue(profile?.approved_at, profile?.approved_date), true)} />
-                  <Detail label="Payment Screenshot">
-                    {paymentScreenshot ? (
-                      <button type="button" onClick={() => openPreview('Payment Screenshot', paymentScreenshot)} className="inline-flex items-center gap-2 rounded-lg border border-teal-200 bg-white px-3 py-2 text-xs font-bold text-teal-700 transition hover:bg-teal-50">
-                        <FileImage className="h-4 w-4" /> View Payment Screenshot
-                      </button>
-                    ) : <span className="text-slate-500">Not available</span>}
-                  </Detail>
-                </dl>
-              </Section>
+                  {hasMembershipPaymentDetails && <Section title="Membership Payment" icon={CreditCard}>
+                    <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                      <Detail label="Payment Status"><StatusBadge value={profile?.payment_status} /></Detail>
+                      <Detail label="Payment Method" value={firstValue(profile?.payment_method, profile?.membership_payment_method)} />
+                      <Detail label="Transaction ID" value={firstValue(profile?.transaction_id, profile?.payment_transaction_id)} />
+                      <Detail label="Membership Fee" value={formatCurrency(memberFee)} />
+                      <Detail label="Approved Date" value={formatDate(firstValue(profile?.approved_at, profile?.approved_date), true)} />
+                      <Detail label="Payment Screenshot">
+                        {paymentScreenshot ? (
+                          <button type="button" onClick={() => openPreview('Payment Screenshot', paymentScreenshot)} className="inline-flex items-center gap-2 rounded-lg border border-teal-200 bg-white px-3 py-2 text-xs font-bold text-teal-700 transition hover:bg-teal-50">
+                            <FileImage className="h-4 w-4" /> View Payment Screenshot
+                          </button>
+                        ) : null}
+                      </Detail>
+                    </dl>
+                  </Section>}
 
-              <Section title="Share Holdings" icon={ShieldCheck}>
-                <div className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <SummaryCard label="Total Shares" value={displayValue(shareCount)} icon={ShieldCheck} />
-                  <SummaryCard label="Total Share Amount" value={formatCurrency(firstValue(profile?.total_share_amount))} icon={Wallet} />
+                  {additionalDetails.length > 0 && (
+                    <Section title="Additional Information" icon={CalendarDays}>
+                      <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                        {additionalDetails.map(([field, value]) => {
+                          const sensitive = /aadhaar|aadhar|(?:^|_)pan(?:_|$)|bank_account|account_?(?:number|no)|identity_?number|national_?id|ssn|passport_?number/i.test(field);
+                          const date = /(?:_at|_on|date)$/i.test(field);
+                          return (
+                            <Detail
+                              key={field}
+                              label={formatLabel(field)}
+                              value={sensitive ? maskIdentifier(value) : date ? formatDate(value, true) : displayValue(value)}
+                            />
+                          );
+                        })}
+                      </dl>
+                    </Section>
+                  )}
                 </div>
-                {shares.length ? (
-                  <div className="space-y-4">{shares.map((share, index) => <ShareRecord key={share.id || share.share_number || index} share={share} />)}</div>
-                ) : <EmptyState>No share holdings are available.</EmptyState>}
-              </Section>
+              )}
 
-              <Section title="Savings Accounts" icon={Wallet}>
-                <div className="mb-5">
-                  <SummaryCard label="Total Savings Balance" value={formatCurrency(savingsBalance)} icon={Wallet} prominent />
+              {activeTab === 'savings' && (
+                <div
+                  role="tabpanel"
+                  id="member-profile-panel-savings"
+                  aria-labelledby="member-profile-tab-savings"
+                  className="space-y-6"
+                >
+                  <Section title="Savings Accounts" icon={Wallet}>
+                    {hasDisplayValue(formatCurrency(savingsBalance)) && (
+                      <div className="mb-5">
+                        <SummaryCard label="Total Savings Balance" value={formatCurrency(savingsBalance)} icon={Wallet} prominent />
+                      </div>
+                    )}
+                    {sectionErrors.savings ? (
+                      <SectionError>{sectionErrors.savings}</SectionError>
+                    ) : savingsAccounts.length ? (
+                      <div className="space-y-4">
+                        {savingsAccounts.map((account, index) => (
+                          <SavingsAccount key={account.id || account.account_number || account.account_no || index} account={account} />
+                        ))}
+                      </div>
+                    ) : <EmptyState>No savings accounts are available.</EmptyState>}
+                  </Section>
                 </div>
-                {savingsAccounts.length ? (
-                  <div className="space-y-4">
-                    {savingsAccounts.map((account, index) => (
-                      <SavingsAccount key={account.id || account.account_number || account.account_no || index} account={account} />
-                    ))}
-                  </div>
-                ) : <EmptyState>No savings accounts are available.</EmptyState>}
-              </Section>
+              )}
 
-              {additionalDetails.length > 0 && (
-                <Section title="Additional Information" icon={CalendarDays}>
-                  <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                    {additionalDetails.map(([field, value]) => {
-                      const sensitive = /aadhaar|aadhar|(?:^|_)pan(?:_|$)|bank_account|account_?(?:number|no)|identity_?number|national_?id|ssn|passport_?number/i.test(field);
-                      const date = /(?:_at|_on|date)$/i.test(field);
-                      return (
-                        <Detail
-                          key={field}
-                          label={formatLabel(field)}
-                          value={sensitive ? maskIdentifier(value) : date ? formatDate(value, true) : displayValue(value)}
-                        />
-                      );
-                    })}
-                  </dl>
-                </Section>
+              {activeTab === 'shares' && (
+                <div
+                  role="tabpanel"
+                  id="member-profile-panel-shares"
+                  aria-labelledby="member-profile-tab-shares"
+                  className="space-y-6"
+                >
+                  <Section title="Share Holdings" icon={ShieldCheck}>
+                    {(hasDisplayValue(displayValue(shareCount)) || hasDisplayValue(formatCurrency(shareAmount))) && (
+                      <div className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        <SummaryCard label="Total Shares" value={displayValue(shareCount)} icon={ShieldCheck} />
+                        <SummaryCard label="Total Share Amount" value={formatCurrency(shareAmount)} icon={Wallet} />
+                      </div>
+                    )}
+                    {sectionErrors.shares ? (
+                      <SectionError>{sectionErrors.shares}</SectionError>
+                    ) : shares.length ? (
+                      <div className="space-y-4">{shares.map((share, index) => <ShareRecord key={share.id || share.share_number || index} share={share} />)}</div>
+                    ) : <EmptyState>No share holdings are available.</EmptyState>}
+                  </Section>
+                </div>
+              )}
+
+              {activeTab === 'investments' && (
+                <div
+                  role="tabpanel"
+                  id="member-profile-panel-investments"
+                  aria-labelledby="member-profile-tab-investments"
+                  className="space-y-6"
+                >
+                  <Section title="Investment Enrollments" icon={CreditCard}>
+                    {sectionErrors.investments ? (
+                      <SectionError>{sectionErrors.investments}</SectionError>
+                    ) : investments.length ? (
+                      <div className="space-y-4">
+                        {investments.map((enrollment, index) => (
+                          <InvestmentEnrollment
+                            key={enrollment.id || enrollment.enrollment_code || enrollment.application_code || index}
+                            enrollment={enrollment}
+                          />
+                        ))}
+                      </div>
+                    ) : <EmptyState>No investment enrollments are available.</EmptyState>}
+                  </Section>
+                </div>
               )}
             </>
           )}
