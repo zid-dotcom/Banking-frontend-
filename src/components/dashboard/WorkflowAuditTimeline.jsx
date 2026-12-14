@@ -150,7 +150,6 @@ export default function WorkflowAuditTimeline({ value, fallbackCreatedAt }) {
           const reviewerName = typeof reviewer === 'string'
             ? reviewer
             : reviewer?.name || reviewer?.full_name;
-          const userId = reviewer?.user_id ?? reviewer?.userId;
           const username = reviewer?.username;
           const staffCode = reviewer?.staff_code || reviewer?.staffCode;
           const role = reviewer?.role || reviewer?.role_name || reviewer?.staff_role?.name;
@@ -191,7 +190,7 @@ export default function WorkflowAuditTimeline({ value, fallbackCreatedAt }) {
                   </span>
                 )}
               </div>
-              {(reviewerName || hasValue(userId) || username || staffCode || role || roleCode) && (
+              {(reviewerName || username || staffCode || role || roleCode) && (
                 <div className="mt-2 space-y-1 text-xs text-slate-600">
                   {reviewerName && (
                     <p>
@@ -199,10 +198,8 @@ export default function WorkflowAuditTimeline({ value, fallbackCreatedAt }) {
                       <span className="font-bold text-slate-800">{reviewerName}</span>
                     </p>
                   )}
-                  {(hasValue(userId) || username || staffCode) && (
+                  {(username || staffCode) && (
                     <p>
-                      {hasValue(userId) && <span>User ID: {userId}</span>}
-                      {hasValue(userId) && (username || staffCode) && <span> · </span>}
                       {username && <span>Username: {username}</span>}
                       {username && staffCode && <span> · </span>}
                       {staffCode && <span>Staff Code: {staffCode}</span>}

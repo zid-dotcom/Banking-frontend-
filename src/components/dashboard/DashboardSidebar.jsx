@@ -216,6 +216,7 @@ export default function DashboardSidebar({
     ],
     branch_manager: [
       { id: 'overview', label: t("sidebar.branchDashboard", "Branch Dashboard"), icon: LayoutDashboard, path: '/branch-manager/dashboard' },
+      { id: 'all_members', label: 'All Members', icon: Users, path: '/branch-manager/all-members' },
       { id: 'member_registration_review', label: t("sidebar.memberRegistrationReview", "Registration Payment Review"), icon: Receipt, path: '/branch-manager/member-registration-review' },
       { id: 'member_registration_applications', label: t("sidebar.memberRegistrationApplications", "Member Registration"), icon: UserPlus, path: '/branch-manager/member-registration' },
       { id: 'share_applications', label: 'Shares', icon: Coins, path: '/branch-manager/shares' },
@@ -334,6 +335,16 @@ export default function DashboardSidebar({
         icon: UserPlus,
         path: '/staff/member-registration',
       };
+      const allMembersItem = {
+        id: 'all_members',
+        label: 'All Members',
+        icon: Users,
+        path: '/staff/all-members',
+      };
+      const districtAccountantAllMembersItem = {
+        ...allMembersItem,
+        path: '/staff/all-members/district',
+      };
       const shareVerificationItem = {
         id: 'share_verification',
         label: 'Share Verification',
@@ -382,6 +393,7 @@ export default function DashboardSidebar({
       if (isBranchManager) {
         return [
           { id: 'overview', label: i18n.t("sidebar.staffDashboard", "Staff Dashboard"), icon: LayoutDashboard, path: '/staff/dashboard' },
+          allMembersItem,
           memberRegistrationItem,
           registrationReviewItem,
           shareApprovalsItem,
@@ -435,6 +447,7 @@ export default function DashboardSidebar({
           memberRegistrationItem,
           registrationReviewItem,
           ...(isBranchAccountant || isDistrictAccountant ? [shareVerificationItem] : []),
+          ...(isDistrictAccountant ? [districtAccountantAllMembersItem] : []),
           ...(isBranchAccountant
             ? [onlineSavingsAccountApplicationsItem, onlineFdAccountApplicationsItem, accountantInvestmentEnrollmentsItem, workflowHistoryItem]
             : isDistrictAccountant
@@ -904,7 +917,9 @@ export default function DashboardSidebar({
                     }`}
                   >
                     <Icon className={`w-4 h-4 flex-shrink-0 ${isActive ? 'text-white' : 'text-slate-400'}`} />
-                    <span className="min-w-0 flex-1 truncate whitespace-nowrap text-left">{item.label}</span>
+                    <span className="min-w-0 flex-1 truncate whitespace-nowrap text-left">
+                      {getTranslatedLabel(item)}
+                    </span>
                   </button>
                 );
               })}
@@ -1006,13 +1021,15 @@ export default function DashboardSidebar({
                     : 'text-slate-400'
                 }`} />
                 <span className="min-w-0 flex-1 truncate whitespace-nowrap text-left">
-                  {t("sidebar.approvedMembers", "Branch Manager Approved Members")}
+                  {role === 'super_admin'
+                    ? 'Approved Members'
+                    : t("sidebar.approvedMembers", "Branch Manager Approved Members")}
                 </span>
               </button>
               {role === 'super_admin' && [
                 {
                   id: 'approved_savings_applications',
-                  label: t("sidebar.approvedSavingsApplications", "Approved Savings Applications"),
+                  label: 'Approved Savings',
                   icon: PiggyBank,
                   path: '/super-admin/approved-savings-applications',
                 },

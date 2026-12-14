@@ -1529,6 +1529,14 @@ export default function SavingsAccountWorkflowReviewSection({ reviewer }) {
                             );
                           }
                           const displayValue = formatDetailValue(value, key);
+                          const normalizedKey = key.toLowerCase().replace(/[_-]/g, '');
+                          const isPaymentProofUrl = [
+                            'paymentproofurl',
+                            'paymentscreenshoturl',
+                            'paymentproofscreenshoturl',
+                            'openingdepositproofurl',
+                            'proofurl',
+                          ].includes(normalizedKey);
                           const isUrl = typeof value === 'string'
                             && (key.endsWith('_url') || /^https?:\/\//i.test(value));
                           const url = isUrl ? resolveMemberRegistrationQrUrl(value) : '';
@@ -1538,16 +1546,27 @@ export default function SavingsAccountWorkflowReviewSection({ reviewer }) {
                                 {formatColumnLabel(key)}
                               </dt>
                               <dd className="mt-1 break-words whitespace-pre-wrap text-sm text-slate-800">
-                                {url ? (
+                                {isPaymentProofUrl
+                                  ? url ? (
+                                    <a
+                                      href={url}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="font-semibold text-teal-700 underline"
+                                    >
+                                      View
+                                    </a>
+                                  ) : 'Unavailable'
+                                  : url ? (
                                   <a
                                     href={url}
                                     target="_blank"
-                                    rel="noreferrer"
+                                    rel="noopener noreferrer"
                                     className="break-all font-semibold text-teal-700 underline"
                                   >
                                     {displayValue}
                                   </a>
-                                ) : displayValue}
+                                  ) : displayValue}
                               </dd>
                             </div>
                           );

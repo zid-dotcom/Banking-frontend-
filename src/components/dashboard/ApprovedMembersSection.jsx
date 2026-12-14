@@ -513,7 +513,11 @@ export default function ApprovedMembersSection({
                         );
                       }
                       const displayValue = formatDetailValue(value, key);
-                      const isUrl = typeof value === 'string' && /^https?:\/\//i.test(value);
+                      const normalizedKey = key.toLowerCase().replace(/[^a-z]/g, '');
+                      const isRegistrationDocumentUrl = /^(aadhaar|aadhar)(front|back)(url|document)$/.test(normalizedKey);
+                      const isPaymentUrl = /payment.*(url|proof|screenshot|receipt)/.test(normalizedKey);
+                      const isUrl = typeof value === 'string'
+                        && (key.endsWith('_url') || /^https?:\/\//i.test(value));
                       const href = isUrl ? resolveMemberRegistrationQrUrl(value) : '';
                       return (
                         <div key={key} className="min-w-0 rounded-xl bg-slate-50 p-3">
@@ -521,16 +525,27 @@ export default function ApprovedMembersSection({
                             {formatColumnLabel(key)}
                           </dt>
                           <dd className="mt-1 break-words whitespace-pre-wrap text-sm text-slate-800">
-                            {href ? (
+                            {isRegistrationDocumentUrl || isPaymentUrl
+                              ? href ? (
+                                <a
+                                  href={href}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="font-semibold text-teal-700 underline"
+                                >
+                                  View
+                                </a>
+                              ) : 'Unavailable'
+                              : href ? (
                               <a
                                 href={href}
                                 target="_blank"
-                                rel="noreferrer"
+                                rel="noopener noreferrer"
                                 className="break-all font-semibold text-teal-700 underline"
                               >
                                 {displayValue}
                               </a>
-                            ) : displayValue}
+                              ) : displayValue}
                           </dd>
                         </div>
                       );

@@ -616,7 +616,7 @@ export default function MemberRegistrationPaymentReview({ portal = 'staff' }) {
 
   return (
     <DashboardLayout
-      role={isManager ? 'branch_manager' : 'staff'}
+      role={portal === 'branch_manager' ? 'branch_manager' : 'staff'}
       user={user}
       activeTab={isManager ? 'member_registration_review' : 'member_registration_review'}
     >

@@ -108,6 +108,16 @@ function formatDetailValue(value, key) {
   return String(value);
 }
 
+function getPaymentProofUrl(value) {
+  if (typeof value !== 'string' || !value.trim()) return null;
+  try {
+    const url = new URL(value);
+    return ['http:', 'https:'].includes(url.protocol) ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
 function getUpdatedShare(response) {
   if (response?.share && typeof response.share === 'object') return response.share;
   if (response?.data?.share && typeof response.data.share === 'object') return response.data.share;
@@ -871,9 +881,11 @@ export default function StaffShareWorkflowPage({
                 </thead>
                 <tbody>
                   {filteredShares.map((share, index) => {
-                    const status = isManager
-                      ? share.status
-                      : getCurrentPaymentStatus(share);
+                    const status = isApprovedView
+                      ? 'approved'
+                      : isManager
+                        ? share.status
+                        : getCurrentPaymentStatus(share);
                     return (
                       <tr key={getShareId(share) ?? index} className={index % 2 === 0 ? 'bg-white' : 'bg-slate-50/70'}>
                         <td className="whitespace-nowrap border-b border-r border-slate-200 px-3 py-3 font-mono text-xs font-semibold text-teal-800">{share.share_number || '—'}</td>
@@ -1269,16 +1281,29 @@ export default function StaffShareWorkflowPage({
                       const normalizedKey = key.toLowerCase().replace(/[_-]/g, '');
                       return !['transactionid', 'paymenttransactionid', 'txnid'].includes(normalizedKey);
                     })
-                    .map(([key, value]) => (
-                      <div key={key} className="min-w-0 rounded-xl bg-slate-50 p-3">
-                        <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                          {formatDetailLabel(key)}
-                        </dt>
-                        <dd className="mt-1 break-words whitespace-pre-wrap text-sm text-slate-800">
-                          {formatDetailValue(value, key)}
-                        </dd>
-                      </div>
-                    ))}
+                    .map(([key, value]) => {
+                      const normalizedKey = key.toLowerCase().replace(/[_-]/g, '');
+                      const isPaymentProofUrl = [
+                        'paymentproofurl',
+                        'paymentscreenshoturl',
+                        'paymentproofscreenshoturl',
+                      ].includes(normalizedKey);
+                      const paymentProofUrl = isPaymentProofUrl ? getPaymentProofUrl(value) : null;
+                      return (
+                        <div key={key} className="min-w-0 rounded-xl bg-slate-50 p-3">
+                          <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                            {formatDetailLabel(key)}
+                          </dt>
+                          <dd className="mt-1 break-words whitespace-pre-wrap text-sm text-slate-800">
+                            {isPaymentProofUrl
+                              ? paymentProofUrl
+                                ? <a href={paymentProofUrl} target="_blank" rel="noopener noreferrer" className="font-semibold text-teal-700 underline hover:text-teal-900">View</a>
+                                : 'Unavailable'
+                              : formatDetailValue(value, key)}
+                          </dd>
+                        </div>
+                      );
+                    })}
                 </dl>
               </section>
               <section className="mt-6">

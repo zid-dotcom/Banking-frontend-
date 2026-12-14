@@ -38,6 +38,7 @@ import StaffMonthlyTargets from './pages/dashboard/StaffMonthlyTargets';
 import AccountantProductAccounts from './pages/dashboard/AccountantProductAccounts';
 
 import BranchManagerMembers from './pages/dashboard/BranchManagerMembers';
+import BranchManagerAllMembers from './pages/dashboard/BranchManagerAllMembers';
 import BranchManagerStaff from './pages/dashboard/BranchManagerStaff';
 import BranchManagerMonthlyTargets from './pages/dashboard/BranchManagerMonthlyTargets';
 import BranchManagerCashTransactions from './pages/dashboard/BranchManagerCashTransactions';
@@ -276,6 +277,8 @@ function MainApp() {
         <Route path="/branch-admin/overview" element={<Navigate to="/branch-manager/dashboard" replace />} />
         <Route path="/branch-manager/members" element={<BranchManagerMembers />} />
         <Route path="/branch-admin/members" element={<BranchManagerMembers />} />
+        <Route path="/branch-manager/all-members" element={<BranchManagerAllMembers />} />
+        <Route path="/branch-admin/all-members" element={<BranchManagerAllMembers />} />
         <Route path="/branch-manager/membership-settings" element={<BranchManagerMembershipSettings />} />
         <Route path="/branch-admin/membership-settings" element={<BranchManagerMembershipSettings />} />
         <Route path="/branch-manager/member-registration-review" element={<MemberRegistrationPaymentReview portal="branch_manager" />} />
@@ -378,6 +381,11 @@ function MainApp() {
 
         {/* Staff Dashboard Routes */}
         <Route path="/staff/dashboard" element={<StaffDashboard />} />
+        <Route path="/staff/all-members" element={<BranchManagerAllMembers portal="staff" />} />
+        <Route
+          path="/staff/all-members/district"
+          element={<BranchManagerAllMembers portal="staff" audience="district_accountant" />}
+        />
         <Route path="/staff/my-applications/member-registrations" element={<StaffMyApplications applicationType="member" />} />
         <Route path="/staff/my-applications/savings" element={<StaffMyApplications applicationType="savings" />} />
         <Route path="/staff/my-applications/shares" element={<StaffMyApplications applicationType="shares" />} />

@@ -566,7 +566,7 @@ export default function MyProfile() {
   return (
     <DashboardLayout role="member" user={layoutUser} activeTab="profile">
       <main className="min-h-full bg-slate-50/70 px-4 py-6 sm:px-6 lg:px-8">
-        <div className="mx-auto max-w-6xl space-y-6">
+        <div className="w-full space-y-6">
           <header className="flex flex-wrap items-center gap-4 rounded-3xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-7">
             <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-teal-50 text-teal-700">
               <UserRound className="h-7 w-7" />
