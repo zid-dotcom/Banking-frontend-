@@ -37,7 +37,10 @@ import {
   openStaffCashDay,
   closeStaffCashDay
 } from '../../services/cashReconciliationService';
-import AccountantCashReconciliationView from '../../components/dashboard/AccountantCashReconciliationView';
+import {
+  AccountantBranchCashDayPanel,
+  CashierBranchCashDayPanel,
+} from '../../components/dashboard/BranchCashDayWorkflowSections';
 import ReconciliationReceiptsModal from '../../components/dashboard/ReconciliationReceiptsModal';
 
 function formatCurrency(val) {
@@ -307,8 +310,16 @@ export default function StaffCashReconciliation() {
     return str;
   };
 
+  if (!isAccountant && !isCustomerService) {
+    return (
+      <DashboardLayout role="staff" user={staffData} activeTab="cash_day">
+        <CashierBranchCashDayPanel />
+      </DashboardLayout>
+    );
+  }
+
   return (
-    <DashboardLayout role="staff" user={staffData} activeTab="cash_reconciliation">
+    <DashboardLayout role="staff" user={staffData} activeTab="cash_day">
       <div className="space-y-6 sm:space-y-8 animate-fadeIn">
         
         {/* Top Header Banner matching AurumFX Staff styling */}
@@ -441,7 +452,7 @@ export default function StaffCashReconciliation() {
             </div>
           </div>
         ) : isAccountant ? (
-          <AccountantCashReconciliationView staffUser={staffData} isStandalone={true} />
+          <AccountantBranchCashDayPanel />
         ) : (
           <>
             {/* 5 Summary Stat Cards */}

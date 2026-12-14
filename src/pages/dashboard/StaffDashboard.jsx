@@ -39,7 +39,6 @@ import {
   createCashWithdrawal,
   getStaffCashTransactions
 } from '../../services/cashTransactionService';
-import AccountantCashReconciliationView from '../../components/dashboard/AccountantCashReconciliationView';
 import StaffCustomerServiceView from '../../components/dashboard/StaffCustomerServiceView';
 import ItAdminOverview from '../../components/dashboard/ItAdminOverview';
 import HrHeadOverview from '../../components/dashboard/HrHeadOverview';
@@ -660,13 +659,6 @@ export default function StaffDashboard() {
             HR HEAD OVERVIEW (FOR HR_HEAD ONLY)
            ========================================================================= */}
         {staffData && isHrHead && <HrHeadOverview />}
-
-        {/* =========================================================================
-            ACCOUNTANT CASH RECONCILIATIONS HUB (FOR ACCOUNTANTS)
-           ========================================================================= */}
-        {staffData && isAccountant && (
-          <AccountantCashReconciliationView staffUser={staffData} />
-        )}
 
         {/* =========================================================================
             CUSTOMER SERVICE OFFICER DESK (FOR CUSTOMER SERVICE OFFICER ONLY)

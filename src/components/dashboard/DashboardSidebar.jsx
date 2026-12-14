@@ -31,6 +31,7 @@ import {
   QrCode,
   Receipt,
   UserPlus,
+  CalendarDays,
 } from 'lucide-react';
 import {
   getMemberUnreadCount,
@@ -108,6 +109,8 @@ const SIDEBAR_MESSAGES = {
   mySavingsApplications: { id: 'sidebar.mySavingsApplications', message: 'Savings Applications' },
   myShareApplications: { id: 'sidebar.myShareApplications', message: 'Share Application' },
   myInvestmentEnrollments: { id: 'sidebar.myInvestmentEnrollments', message: 'Investment Enrollments' },
+  dailyCashManagement: { id: 'sidebar.dailyCashManagement', message: 'Daily Cash Management' },
+  branchHoliday: { id: 'sidebar.branchHoliday', message: 'Branch Holiday' },
 };
 
 const BRANCH_MANAGER_SCHEME_ITEMS = [
@@ -138,6 +141,8 @@ export default function DashboardSidebar({
       profile: 'myProfile',
       nominee: 'nomineeDetails',
       nominees: 'branchNominees',
+      cash_day: 'dailyCashManagement',
+      branch_holiday: 'branchHoliday',
       savings_schemes: 'savingsSchemes',
       fd_mis_schemes: 'fdMisSchemes',
       investment_schemes: 'investmentSchemes',
@@ -323,6 +328,18 @@ export default function DashboardSidebar({
         icon: History,
         path: '/staff/workflow-history',
       };
+      const branchCashDayItem = {
+        id: 'cash_day',
+        label: i18n.t("sidebar.dailyCashManagement", "Daily Cash Management"),
+        icon: Scale,
+        path: '/staff/cash-day',
+      };
+      const branchHolidayItem = {
+        id: 'branch_holiday',
+        label: i18n.t("sidebar.branchHoliday", "Branch Holiday"),
+        icon: CalendarDays,
+        path: '/staff/branch-holiday',
+      };
       const cashPaymentReviewItem = {
         id: 'cash_payment_review',
         label: i18n.t("sidebar.cashPaymentReview", "Registration Payment Review"),
@@ -449,7 +466,7 @@ export default function DashboardSidebar({
           ...(isBranchAccountant || isDistrictAccountant ? [shareVerificationItem] : []),
           ...(isDistrictAccountant ? [districtAccountantAllMembersItem] : []),
           ...(isBranchAccountant
-            ? [onlineSavingsAccountApplicationsItem, onlineFdAccountApplicationsItem, accountantInvestmentEnrollmentsItem, workflowHistoryItem]
+            ? [onlineSavingsAccountApplicationsItem, onlineFdAccountApplicationsItem, accountantInvestmentEnrollmentsItem, branchCashDayItem, branchHolidayItem, workflowHistoryItem]
             : isDistrictAccountant
               ? [districtSavingsAccountApplicationsItem, workflowHistoryItem]
               : []),
@@ -471,6 +488,7 @@ export default function DashboardSidebar({
           savingsAccountApplicationsItem,
           fdAccountApplicationsItem,
           cashierInvestmentEnrollmentsItem,
+          branchCashDayItem,
           workflowHistoryItem,
         ];
       }

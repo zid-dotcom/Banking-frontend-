@@ -39,8 +39,16 @@ import {
   createCashWithdrawal,
   getStaffCashTransactions
 } from '../../services/cashTransactionService';
-import { getCurrentCashDayStatus, getStaffCashDays } from '../../services/cashReconciliationService';
+import { getCashierCurrentBranchCashDay } from '../../services/branchCashDayApiService';
 import ReconciliationReceiptsModal from '../../components/dashboard/ReconciliationReceiptsModal';
+
+function unwrapCashDayResponse(response) {
+  let value = response;
+  while (value && !Array.isArray(value) && typeof value === 'object' && value.data !== undefined) {
+    value = value.data;
+  }
+  return value && typeof value === 'object' && !Array.isArray(value) ? value : null;
+}
 
 export default function StaffCashOperations() {
   const { t } = useTranslation();
@@ -86,7 +94,7 @@ export default function StaffCashOperations() {
   const [toDate, setToDate] = useState('');
 
   // Cash Day Drawer Status
-  const [drawerStatus, setDrawerStatus] = useState({ isOpen: true, checked: false, currentDay: null });
+  const [drawerStatus, setDrawerStatus] = useState({ isOpen: false, checked: false, currentDay: null, error: null });
   const [cashDaysList, setCashDaysList] = useState([]);
   const [selectedReconciliationReport, setSelectedReconciliationReport] = useState(null);
 
@@ -95,6 +103,7 @@ export default function StaffCashOperations() {
     drawerStatus.checked &&
     !drawerStatus.isOpen &&
     drawerStatus.currentDay &&
+    ['awaiting_accountant', 'approved'].includes(drawerStatus.currentDay.status) &&
     (drawerStatus.currentDay.business_date === todayISO || drawerStatus.currentDay.closed_at?.slice(0, 10) === todayISO)
   );
 
@@ -172,22 +181,6 @@ export default function StaffCashOperations() {
     }
   };
 
-  const checkDrawerStatus = async () => {
-    if (isAccountant || isCustomerService) return;
-    try {
-      const [res, days] = await Promise.all([
-        getCurrentCashDayStatus(),
-        getStaffCashDays({ limit: 50 }).catch(() => [])
-      ]);
-      setDrawerStatus({ ...res, checked: true });
-      if (Array.isArray(days)) {
-        setCashDaysList(days);
-      }
-    } catch {
-      setDrawerStatus({ isOpen: true, checked: true, currentDay: null });
-    }
-  };
-
   const handleViewReceipt = (tx) => {
     // 1. Look for matching cash day report in loaded list
     const txDate = tx?.created_at?.slice(0, 10) || tx?.date?.slice(0, 10);
@@ -213,7 +206,35 @@ export default function StaffCashOperations() {
 
   useEffect(() => {
     fetchStaffProfile();
-    checkDrawerStatus();
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    getCashierCurrentBranchCashDay()
+      .then((response) => {
+        if (!active) return;
+        const currentDay = unwrapCashDayResponse(response);
+        setDrawerStatus({
+          isOpen: currentDay?.status === 'open',
+          checked: true,
+          currentDay,
+          error: null,
+        });
+        setCashDaysList(currentDay ? [currentDay] : []);
+      })
+      .catch((error) => {
+        if (!active) return;
+        setDrawerStatus({
+          isOpen: false,
+          checked: true,
+          currentDay: null,
+          error: error.message || 'Unable to load the current branch cash register.',
+        });
+        setCashDaysList([]);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -576,11 +597,17 @@ export default function StaffCashOperations() {
               </div>
             </div>
             <h3 className="text-lg sm:text-xl font-black text-slate-900 truncate">
-              {t("staffCashOperations.operational", "Operational")}
+              {!drawerStatus.checked
+                ? 'Checking register...'
+                : drawerStatus.error
+                  ? 'Unavailable'
+                : drawerStatus.isOpen
+                  ? 'Open'
+                  : String(drawerStatus.currentDay?.status || 'Not started').replace(/[_-]+/g, ' ')}
             </h3>
-            <p className="text-xs text-emerald-600 mt-1 font-semibold flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span>{t("staffCashOperations.readyForCounterCash", "Ready for Counter Cash")}</span>
+            <p className={`mt-1 flex items-center gap-1 text-xs font-semibold ${drawerStatus.isOpen ? 'text-emerald-600' : 'text-amber-700'}`}>
+              <span className={`h-2 w-2 rounded-full ${drawerStatus.isOpen ? 'animate-pulse bg-emerald-500' : 'bg-amber-500'}`} />
+              <span>{drawerStatus.error ? 'Unable to verify cash register' : (drawerStatus.isOpen ? 'Ready for counter cash' : 'Waiting for an accepted opening')}</span>
             </p>
           </div>
 
@@ -669,11 +696,11 @@ export default function StaffCashOperations() {
             </p>
             <div className="pt-2">
               <Link
-                to="/staff/cash-reconciliation"
+                to="/staff/cash-day"
                 className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#14b8a6] to-[#0f766e] text-white font-bold text-xs shadow-xs hover:shadow-md transition-all cursor-pointer"
               >
                 <Calculator className="w-4 h-4" />
-                <span>{t("staffCashOperations.goToCashReconciliationsReview", "Go to Cash Reconciliations Review")}</span>
+                <span>{t("staffCashOperations.goToBranchCashDay", "Go to Branch Cash Day")}</span>
               </Link>
             </div>
           </div>
@@ -714,7 +741,16 @@ export default function StaffCashOperations() {
             <div className="lg:col-span-7 space-y-5">
               
               {/* Drawer Status Notice */}
-              {drawerStatus.checked && !drawerStatus.isOpen && (
+              {drawerStatus.error && (
+                <div role="alert" className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <span>{drawerStatus.error}</span>
+                  <Link to="/staff/cash-day" className="font-bold text-rose-900 hover:underline whitespace-nowrap">
+                    {t("staffCashOperations.openBranchCashDay", "Open Branch Cash Day")}
+                  </Link>
+                </div>
+              )}
+
+              {drawerStatus.checked && !drawerStatus.isOpen && !drawerStatus.error && (
                 <div className={`p-4 rounded-2xl border text-xs font-semibold flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-fadeIn ${
                   isTodayClosed
                     ? 'bg-rose-50/80 border-rose-200 text-rose-950'
@@ -738,7 +774,7 @@ export default function StaffCashOperations() {
                     </div>
                   </div>
                   <Link
-                    to="/staff/cash-reconciliation"
+                    to="/staff/cash-day"
                     className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-white font-bold text-xs transition-colors whitespace-nowrap self-start sm:self-auto cursor-pointer shadow-xs ${
                       isTodayClosed ? 'bg-slate-700 hover:bg-slate-800' : 'bg-amber-600 hover:bg-amber-700'
                     }`}
@@ -754,11 +790,11 @@ export default function StaffCashOperations() {
                   <div className="flex items-center gap-2">
                     <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
                     <span>
-                      {t("staffCashOperations.dayOpen", "Day Open (")}{drawerStatus.currentDay.business_date}{t("staffCashOperations.startingFloat", ") • Starting Float:")} <strong>{formatCurrency(drawerStatus.currentDay.opening_cash)}</strong>
+                      {t("staffCashOperations.dayOpen", "Day Open (")}{drawerStatus.currentDay.business_date}{t("staffCashOperations.startingFloat", ") • Starting Float:")} <strong>{formatCurrency(drawerStatus.currentDay.opening_amount ?? drawerStatus.currentDay.opening_cash)}</strong>
                     </span>
                   </div>
                   <Link
-                    to="/staff/cash-reconciliation"
+                    to="/staff/cash-day"
                     className="text-xs font-bold text-[#0f766e] hover:underline flex items-center gap-1"
                   >
                     <span>{t("staffCashOperations.reconciliation", "Reconciliation")}</span>

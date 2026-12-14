@@ -30,6 +30,7 @@ import StaffMyApplications from './pages/dashboard/StaffMyApplications';
 import StaffSharesPage from './pages/dashboard/StaffSharesPage';
 import StaffShareWorkflowPage from './pages/dashboard/StaffShareWorkflowPage';
 import StaffCashReconciliation from './pages/dashboard/StaffCashReconciliation';
+import StaffBranchHoliday from './pages/dashboard/StaffBranchHoliday';
 import StaffCashOperations from './pages/dashboard/StaffCashOperations';
 import StaffServiceRequests from './pages/dashboard/StaffServiceRequests';
 import StaffMembers from './pages/dashboard/StaffMembers';
@@ -424,6 +425,7 @@ function MainApp() {
         <Route path="/staff/targets" element={<StaffMonthlyTargets />} />
         <Route path="/staff/cash-reconciliation" element={<StaffCashReconciliation />} />
         <Route path="/staff/cash-day" element={<StaffCashReconciliation />} />
+        <Route path="/staff/branch-holiday" element={<StaffBranchHoliday />} />
         <Route path="/staff/reconciliation" element={<StaffCashReconciliation />} />
         <Route path="/staff/cash-operations" element={<StaffCashOperations />} />
         <Route path="/staff/service-requests" element={<StaffServiceRequests />} />

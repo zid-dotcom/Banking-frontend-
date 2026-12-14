@@ -1,0 +1,103 @@
+import { getAuthHeaders, parseApiError } from './superadminApiService';
+
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'https://banking-backend-qdoh.onrender.com';
+
+async function request(path, { method = 'GET', body } = {}) {
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    method,
+    headers: {
+      ...getAuthHeaders(),
+      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  const data = response.status === 204 ? null : await response.json().catch(() => null);
+
+  if (!response.ok) {
+    throw new Error(parseApiError(data, response.status, 'Branch cash day request failed.'));
+  }
+  return data;
+}
+
+function getCashDayIdPath(rolePath, cashDayId, suffix = '') {
+  const normalizedId = String(cashDayId ?? '').trim();
+  if (!/^\d+$/.test(normalizedId) || Number(normalizedId) <= 0) {
+    throw new Error('A valid cash day ID is required.');
+  }
+  return `/${rolePath}/branch-cash-days/${encodeURIComponent(normalizedId)}${suffix}`;
+}
+
+export function submitAccountantBranchOpening(payload) {
+  return request('/accountant/branch-cash-days/opening', { method: 'POST', body: payload });
+}
+
+export function correctAccountantBranchOpening(cashDayId, payload) {
+  return request(getCashDayIdPath('accountant', cashDayId, '/opening'), { method: 'PATCH', body: payload });
+}
+
+export function markAccountantBranchHoliday(payload) {
+  return request('/accountant/branch-cash-days/holiday', { method: 'POST', body: payload });
+}
+
+export function getAccountantTodayBranchCashDays() {
+  return request('/accountant/branch-cash-days/today');
+}
+
+export function getAccountantBranchHolidays({ from_date, to_date, limit, offset } = {}) {
+  const query = new URLSearchParams();
+  if (from_date) query.set('from_date', from_date);
+  if (to_date) query.set('to_date', to_date);
+  if (limit !== undefined && limit !== null && limit !== '') query.set('limit', String(limit));
+  if (offset !== undefined && offset !== null && offset !== '') query.set('offset', String(offset));
+  const queryString = query.toString();
+  return request(`/accountant/branch-cash-days/holidays${queryString ? `?${queryString}` : ''}`);
+}
+
+export function getAccountantPendingBranchClosings() {
+  return request('/accountant/branch-cash-days/pending-closing');
+}
+
+export function getAccountantBranchCashDay(cashDayId) {
+  return request(getCashDayIdPath('accountant', cashDayId));
+}
+
+export function decideAccountantBranchClosing(cashDayId, payload) {
+  return request(getCashDayIdPath('accountant', cashDayId, '/closing-decision'), { method: 'PATCH', body: payload });
+}
+
+export function getCashierPendingBranchOpenings() {
+  return request('/cashier/branch-cash-days/pending-opening');
+}
+
+export function decideCashierBranchOpening(cashDayId, payload) {
+  return request(getCashDayIdPath('cashier', cashDayId, '/opening-decision'), { method: 'PATCH', body: payload });
+}
+
+export function getCashierCurrentBranchCashDay() {
+  return request('/cashier/branch-cash-days/current');
+}
+
+export function createCashierBranchCollection(cashDayId, payload) {
+  return request(getCashDayIdPath('cashier', cashDayId, '/transactions'), { method: 'POST', body: payload });
+}
+
+export function getCashierPendingBranchCollections(cashDayId) {
+  return request(getCashDayIdPath('cashier', cashDayId, '/transactions/pending'));
+}
+
+export function decideCashierBranchCollection(cashDayId, transactionId, payload) {
+  const normalizedTransactionId = String(transactionId ?? '').trim();
+  if (!/^\d+$/.test(normalizedTransactionId) || Number(normalizedTransactionId) <= 0) {
+    throw new Error('A valid transaction ID is required.');
+  }
+  const path = getCashDayIdPath(
+    'cashier',
+    cashDayId,
+    `/transactions/${encodeURIComponent(normalizedTransactionId)}`,
+  );
+  return request(path, { method: 'PATCH', body: payload });
+}
+
+export function submitCashierBranchClosing(cashDayId, payload) {
+  return request(getCashDayIdPath('cashier', cashDayId, '/closing'), { method: 'POST', body: payload });
+}

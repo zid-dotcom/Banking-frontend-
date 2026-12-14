@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
-
+ 
 export default function LoanCalculator({ onOpenEnquiry }) {
   const { t } = useTranslation();
   const [amount, setAmount] = useState(18000);
@@ -91,7 +91,7 @@ export default function LoanCalculator({ onOpenEnquiry }) {
 
       </div>
 
-
+   
       {/* ---------------------------------------------------------------------
           RIGHT COLUMN: Vibrant Teal Loan Rate Calculator Card
          --------------------------------------------------------------------- */}
@@ -144,6 +144,8 @@ export default function LoanCalculator({ onOpenEnquiry }) {
                 />
               </div>
             </div>
+
+
 
             {/* Slider 2: Months */}
             <div>
