@@ -53,6 +53,36 @@ export function getAccountantBranchHolidays({ from_date, to_date, limit, offset 
   return request(`/accountant/branch-cash-days/holidays${queryString ? `?${queryString}` : ''}`);
 }
 
+export function getCashierBranchHolidays() {
+  return request('/cashier/branch-cash-days/holidays');
+}
+
+export function getBranchManagerBranchHolidays() {
+  return request('/branch-manager/branch-cash-days/holidays');
+}
+
+function getBranchCashDayReport(rolePath, { from_date, to_date, limit, offset } = {}) {
+  const query = new URLSearchParams();
+  if (from_date) query.set('from_date', from_date);
+  if (to_date) query.set('to_date', to_date);
+  if (limit !== undefined && limit !== null && limit !== '') query.set('limit', String(limit));
+  if (offset !== undefined && offset !== null && offset !== '') query.set('offset', String(offset));
+  const queryString = query.toString();
+  return request(`/${rolePath}/branch-cash-days/report${queryString ? `?${queryString}` : ''}`);
+}
+
+export function getCashierBranchCashDayReport(params) {
+  return getBranchCashDayReport('cashier', params);
+}
+
+export function getAccountantBranchCashDayReport(params) {
+  return getBranchCashDayReport('accountant', params);
+}
+
+export function getBranchManagerBranchCashDayReport(params) {
+  return getBranchCashDayReport('branch-manager', params);
+}
+
 export function getAccountantPendingBranchClosings() {
   return request('/accountant/branch-cash-days/pending-closing');
 }
@@ -79,6 +109,21 @@ export function getCashierCurrentBranchCashDay() {
 
 export function createCashierBranchCollection(cashDayId, payload) {
   return request(getCashDayIdPath('cashier', cashDayId, '/transactions'), { method: 'POST', body: payload });
+}
+
+export function lookupCashierSavingsAccount(accountNumber) {
+  const normalizedAccountNumber = String(accountNumber ?? '').trim();
+  if (!normalizedAccountNumber || normalizedAccountNumber.length > 16) {
+    throw new Error('A savings account number must contain between 1 and 16 characters.');
+  }
+  return request(`/cashier/savings-accounts/${encodeURIComponent(normalizedAccountNumber)}/lookup`);
+}
+
+export function createCashierSavingsTransaction(cashDayId, payload) {
+  return request(getCashDayIdPath('cashier', cashDayId, '/savings-transactions'), {
+    method: 'POST',
+    body: payload,
+  });
 }
 
 export function getCashierPendingBranchCollections(cashDayId) {

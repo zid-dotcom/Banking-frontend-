@@ -222,6 +222,8 @@ export default function DashboardSidebar({
     branch_manager: [
       { id: 'overview', label: t("sidebar.branchDashboard", "Branch Dashboard"), icon: LayoutDashboard, path: '/branch-manager/dashboard' },
       { id: 'all_members', label: 'All Members', icon: Users, path: '/branch-manager/all-members' },
+      { id: 'branch_holiday', label: 'Branch Holidays', icon: CalendarDays, path: '/branch-manager/branch-holidays' },
+      { id: 'cash_day_reports', label: 'Cash Day Reports', icon: FileText, path: '/branch-manager/cash-day-reports' },
       { id: 'member_registration_review', label: t("sidebar.memberRegistrationReview", "Registration Payment Review"), icon: Receipt, path: '/branch-manager/member-registration-review' },
       { id: 'member_registration_applications', label: t("sidebar.memberRegistrationApplications", "Member Registration"), icon: UserPlus, path: '/branch-manager/member-registration' },
       { id: 'share_applications', label: 'Shares', icon: Coins, path: '/branch-manager/shares' },
@@ -322,6 +324,12 @@ export default function DashboardSidebar({
         icon: TrendingUp,
         path: '/staff/investment-enrollments/manager',
       };
+      const collectionAgentCollectionsItem = {
+        id: 'collection_agent_collections',
+        label: 'Investment Collections',
+        icon: TrendingUp,
+        path: '/staff/collection-agent/collections',
+      };
       const workflowHistoryItem = {
         id: 'workflow_history',
         label: 'History',
@@ -334,11 +342,33 @@ export default function DashboardSidebar({
         icon: Scale,
         path: '/staff/cash-day',
       };
+      const cashDayReportsItem = {
+        id: 'cash_day_reports',
+        label: 'Cash Day Reports',
+        icon: FileText,
+        path: '/staff/cash-day-reports',
+      };
       const branchHolidayItem = {
         id: 'branch_holiday',
         label: i18n.t("sidebar.branchHoliday", "Branch Holiday"),
         icon: CalendarDays,
         path: '/staff/branch-holiday',
+      };
+      const branchManagerHolidayItem = {
+        id: 'branch_holiday',
+        label: i18n.t("sidebar.branchHoliday", "Branch Holidays"),
+        icon: CalendarDays,
+        path: '/staff/branch-manager-holidays',
+      };
+      const branchManagerCashDayReportsItem = {
+        ...cashDayReportsItem,
+        path: '/staff/branch-manager/cash-day-reports',
+      };
+      const cashierBranchHolidayItem = {
+        id: 'branch_holiday',
+        label: i18n.t("sidebar.branchHoliday", "Branch Holiday"),
+        icon: CalendarDays,
+        path: '/staff/cashier-holidays',
       };
       const cashPaymentReviewItem = {
         id: 'cash_payment_review',
@@ -411,6 +441,8 @@ export default function DashboardSidebar({
         return [
           { id: 'overview', label: i18n.t("sidebar.staffDashboard", "Staff Dashboard"), icon: LayoutDashboard, path: '/staff/dashboard' },
           allMembersItem,
+          branchManagerHolidayItem,
+          branchManagerCashDayReportsItem,
           memberRegistrationItem,
           registrationReviewItem,
           shareApprovalsItem,
@@ -466,7 +498,7 @@ export default function DashboardSidebar({
           ...(isBranchAccountant || isDistrictAccountant ? [shareVerificationItem] : []),
           ...(isDistrictAccountant ? [districtAccountantAllMembersItem] : []),
           ...(isBranchAccountant
-            ? [onlineSavingsAccountApplicationsItem, onlineFdAccountApplicationsItem, accountantInvestmentEnrollmentsItem, branchCashDayItem, branchHolidayItem, workflowHistoryItem]
+            ? [onlineSavingsAccountApplicationsItem, onlineFdAccountApplicationsItem, accountantInvestmentEnrollmentsItem, branchCashDayItem, branchHolidayItem, cashDayReportsItem, workflowHistoryItem]
             : isDistrictAccountant
               ? [districtSavingsAccountApplicationsItem, workflowHistoryItem]
               : []),
@@ -477,6 +509,7 @@ export default function DashboardSidebar({
         return [
           { id: 'overview', label: i18n.t("sidebar.staffDashboard", "Staff Dashboard"), icon: LayoutDashboard, path: '/staff/dashboard' },
           memberRegistrationItem,
+          collectionAgentCollectionsItem,
         ];
       }
       if (isCashier) {
@@ -489,6 +522,8 @@ export default function DashboardSidebar({
           fdAccountApplicationsItem,
           cashierInvestmentEnrollmentsItem,
           branchCashDayItem,
+          cashierBranchHolidayItem,
+          cashDayReportsItem,
           workflowHistoryItem,
         ];
       }

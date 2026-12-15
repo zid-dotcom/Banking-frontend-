@@ -62,6 +62,38 @@ export function getStaffMyInvestmentEnrollments(status) {
   return request(`/staff${ENROLLMENT_PATH}/my-applications/${status}`);
 }
 
+export function getCollectionAgentCurrentCashDay() {
+  return request('/collection-agent/branch-cash-days/current');
+}
+
+export function getCollectionAgentCashDayTransactions(cashDayId) {
+  const normalizedCashDayId = String(cashDayId ?? '').trim();
+  if (!/^\d+$/.test(normalizedCashDayId) || Number(normalizedCashDayId) <= 0) {
+    throw new Error('A valid cash day is required to view submitted collections.');
+  }
+  return request(
+    `/collection-agent/branch-cash-days/${encodeURIComponent(normalizedCashDayId)}/transactions`,
+  );
+}
+
+export function getCollectionAgentApprovedInvestmentEnrollments() {
+  return request('/collection-agent/investment-enrollments/approved');
+}
+
+export function submitCollectionAgentInvestmentCollections(cashDayId, transactions) {
+  const normalizedCashDayId = String(cashDayId ?? '').trim();
+  if (!/^\d+$/.test(normalizedCashDayId) || Number(normalizedCashDayId) <= 0) {
+    throw new Error('A valid open cash day is required to record collections.');
+  }
+  if (!Array.isArray(transactions) || transactions.length < 1 || transactions.length > 100) {
+    throw new Error('Submit between 1 and 100 investment collections at a time.');
+  }
+  return request(
+    `/collection-agent/branch-cash-days/${encodeURIComponent(normalizedCashDayId)}/transactions/bulk`,
+    { method: 'POST', body: { transactions } },
+  );
+}
+
 export function decideBranchManagerInvestmentEnrollment(applicationCode, status, note = '') {
   return request(
     `/branch-manager${ENROLLMENT_PATH}/${encodeURIComponent(applicationCode)}/decision`,

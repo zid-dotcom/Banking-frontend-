@@ -31,6 +31,8 @@ import StaffSharesPage from './pages/dashboard/StaffSharesPage';
 import StaffShareWorkflowPage from './pages/dashboard/StaffShareWorkflowPage';
 import StaffCashReconciliation from './pages/dashboard/StaffCashReconciliation';
 import StaffBranchHoliday from './pages/dashboard/StaffBranchHoliday';
+import BranchCashDayHolidays from './pages/dashboard/BranchCashDayHolidays';
+import CashDayReports from './pages/dashboard/CashDayReports';
 import StaffCashOperations from './pages/dashboard/StaffCashOperations';
 import StaffServiceRequests from './pages/dashboard/StaffServiceRequests';
 import StaffMembers from './pages/dashboard/StaffMembers';
@@ -77,6 +79,7 @@ import MemberRegistrationPaymentReview from './pages/dashboard/MemberRegistratio
 import CashPaymentReview from './pages/dashboard/CashPaymentReview';
 import StaffAccountApplicationsPage from './pages/dashboard/StaffAccountApplicationsPage';
 import StaffInvestmentEnrollmentsPage from './pages/dashboard/StaffInvestmentEnrollmentsPage';
+import CollectionAgentInvestmentCollections from './pages/dashboard/CollectionAgentInvestmentCollections';
 import StaffWorkflowHistoryPage from './pages/dashboard/StaffWorkflowHistoryPage';
 import ApprovedMembersPage from './pages/dashboard/ApprovedMembersPage';
 import StaffSchemeCatalogue from './pages/dashboard/StaffSchemeCatalogue';
@@ -328,6 +331,10 @@ function MainApp() {
         <Route path="/branch-admin/cash-reconciliation" element={<BranchManagerCashReconciliation />} />
         <Route path="/branch-manager/cash-reconciliations" element={<BranchManagerCashReconciliation />} />
         <Route path="/branch-admin/cash-reconciliations" element={<BranchManagerCashReconciliation />} />
+        <Route path="/branch-manager/branch-holidays" element={<BranchCashDayHolidays audience="branch_manager" />} />
+        <Route path="/branch-admin/branch-holidays" element={<BranchCashDayHolidays audience="branch_manager" />} />
+        <Route path="/branch-manager/cash-day-reports" element={<CashDayReports audience="branch_manager" />} />
+        <Route path="/branch-admin/cash-day-reports" element={<CashDayReports audience="branch_manager" />} />
         <Route path="/branch-manager/fd-mis-schemes" element={<StaffSchemeCatalogue key="branch-manager-fd" type="fd" portal="branch_manager" />} />
         <Route path="/branch-admin/fd-mis-schemes" element={<StaffSchemeCatalogue key="branch-manager-fd" type="fd" portal="branch_manager" />} />
         <Route path="/branch-manager/loan-schemes" element={<StaffSchemeCatalogue key="branch-manager-loan" type="loan" portal="branch_manager" />} />
@@ -410,6 +417,10 @@ function MainApp() {
         <Route path="/staff/investment-enrollments/manager" element={<StaffInvestmentEnrollmentsPage reviewer="branch_manager" />} />
         <Route path="/staff/workflow-history" element={<StaffWorkflowHistoryPage />} />
         <Route path="/staff/approved-members" element={<ApprovedMembersPage />} />
+        <Route path="/staff/cashier-holidays" element={<BranchCashDayHolidays audience="cashier" />} />
+        <Route path="/staff/branch-manager-holidays" element={<BranchCashDayHolidays audience="branch_manager" portalRole="staff" />} />
+        <Route path="/staff/cash-day-reports" element={<CashDayReports />} />
+        <Route path="/staff/branch-manager/cash-day-reports" element={<CashDayReports audience="branch_manager" portalRole="staff" />} />
         <Route path="/staff/schemes" element={<StaffSchemeCatalogue key="loan" type="loan" />} />
         <Route path="/staff/loan-schemes" element={<StaffSchemeCatalogue key="loan" type="loan" />} />
         <Route path="/staff/investment-schemes" element={<StaffSchemeCatalogue key="investment" type="investment" />} />
@@ -428,6 +439,7 @@ function MainApp() {
         <Route path="/staff/branch-holiday" element={<StaffBranchHoliday />} />
         <Route path="/staff/reconciliation" element={<StaffCashReconciliation />} />
         <Route path="/staff/cash-operations" element={<StaffCashOperations />} />
+        <Route path="/staff/collection-agent/collections" element={<CollectionAgentInvestmentCollections />} />
         <Route path="/staff/service-requests" element={<StaffServiceRequests />} />
         <Route path="/staff/helpdesk" element={<StaffServiceRequests />} />
         <Route path="/staff/customer-service" element={<StaffServiceRequests />} />
