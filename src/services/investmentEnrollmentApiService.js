@@ -35,6 +35,31 @@ export function getAccountantPendingInvestmentEnrollments() {
   return request(`/accountant${ENROLLMENT_PATH}/pending-cash`);
 }
 
+export function getAccountantPendingOnlineInvestmentEnrollments() {
+  return request(`/accountant${ENROLLMENT_PATH}/pending-online`);
+}
+
+export function updateAccountantInvestmentOnlinePayment(applicationCode, status, note = '') {
+  return request(
+    `/accountant${ENROLLMENT_PATH}/${encodeURIComponent(applicationCode)}/online-payment`,
+    { method: 'PATCH', body: { status, ...(note.trim() ? { note: note.trim() } : {}) } },
+  );
+}
+
+export function forwardAccountantInvestmentEnrollmentToDistrict(applicationCode) {
+  return request(
+    `/accountant${ENROLLMENT_PATH}/${encodeURIComponent(applicationCode)}/forward-to-district`,
+    { method: 'PATCH' },
+  );
+}
+
+export function forwardAccountantInvestmentEnrollmentToManager(applicationCode) {
+  return request(
+    `/accountant${ENROLLMENT_PATH}/${encodeURIComponent(applicationCode)}/forward-to-manager`,
+    { method: 'PATCH' },
+  );
+}
+
 export function getAccountantApprovedInvestmentEnrollments() {
   return request(`/accountant${ENROLLMENT_PATH}/approved`);
 }
@@ -47,8 +72,30 @@ export function updateAccountantInvestmentCashApproval(applicationCode, status, 
   );
 }
 
+export function getDistrictAccountantPendingOnlineInvestmentEnrollments() {
+  return request(`/district-accountant${ENROLLMENT_PATH}/pending-online`);
+}
+
+export function updateDistrictAccountantInvestmentOnlinePayment(applicationCode, status, note = '') {
+  return request(
+    `/district-accountant${ENROLLMENT_PATH}/${encodeURIComponent(applicationCode)}/online-payment`,
+    { method: 'PATCH', body: { status, ...(note.trim() ? { note: note.trim() } : {}) } },
+  );
+}
+
 export function getBranchManagerPendingInvestmentEnrollments() {
   return request(`/branch-manager${ENROLLMENT_PATH}/pending-approval`);
+}
+
+export function getBranchManagerPendingOnlineInvestmentEnrollments() {
+  return request(`/branch-manager${ENROLLMENT_PATH}/pending-online-approval`);
+}
+
+export function decideBranchManagerOnlineInvestmentEnrollment(applicationCode, status, note = '') {
+  return request(
+    `/branch-manager${ENROLLMENT_PATH}/${encodeURIComponent(applicationCode)}/online-decision`,
+    { method: 'PATCH', body: { status, ...(note.trim() ? { note: note.trim() } : {}) } },
+  );
 }
 
 export function getBranchManagerApprovedInvestmentEnrollments() {

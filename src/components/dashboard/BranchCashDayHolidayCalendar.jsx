@@ -21,6 +21,13 @@ function getHolidayDate(holiday) {
   return String(holiday?.business_date || holiday?.holiday_date || holiday?.date || '').slice(0, 10);
 }
 
+function getHolidayReason(holiday) {
+  const reason = String(holiday?.reason || holiday?.holiday_reason || '').trim();
+  return /^sunday weekly holiday \(automatic\)$/i.test(reason)
+    ? 'Sunday weekly holiday'
+    : reason;
+}
+
 function formatHolidayDate(value) {
   if (!value) return '—';
   const date = new Date(`${String(value).slice(0, 10)}T00:00:00`);
@@ -111,12 +118,15 @@ export default function BranchCashDayHolidayCalendar({ audience = 'cashier' }) {
     const day = index - firstWeekday + 1;
     if (day < 1 || day > daysInMonth) return null;
     const date = getLocalISODate(new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), day));
-    return { day, date, holiday: holidaysByDate.get(date) || null };
+    const isSunday = new Date(`${date}T00:00:00`).getDay() === 0;
+    const holiday = holidaysByDate.get(date) || (isSunday ? { date, reason: 'Sunday weekly holiday' } : null);
+    return { day, date, holiday, isSunday };
   });
   const monthHolidays = holidays.filter((holiday) => {
     const date = getHolidayDate(holiday);
     return date.startsWith(`${calendarMonth.getFullYear()}-${String(calendarMonth.getMonth() + 1).padStart(2, '0')}`);
   });
+  const monthHasHolidays = calendarCells.some((cell) => cell?.holiday);
   const roleLabel = isBranchManager ? 'Branch Manager' : 'Cashier';
 
   return (
@@ -201,11 +211,12 @@ export default function BranchCashDayHolidayCalendar({ audience = 'cashier' }) {
           ))}
           {calendarCells.map((cell, index) => {
             if (!cell) return <div key={`empty-${index}`} aria-hidden="true" />;
-            const reason = cell.holiday?.reason || cell.holiday?.holiday_reason || '';
+            const reason = getHolidayReason(cell.holiday)
+              || (cell.isSunday ? 'Sunday weekly holiday' : '');
             const classes = [
               'flex min-h-24 w-full flex-col items-start rounded-xl border p-2 text-left transition sm:min-h-28',
               cell.holiday
-                ? 'border-teal-200 bg-teal-50 text-teal-900 hover:border-teal-400'
+                ? 'border-red-200 bg-red-50 text-red-900 hover:border-red-400'
                 : 'border-slate-200 bg-white text-slate-700',
               cell.date === todayDate && 'ring-2 ring-teal-500 ring-offset-1',
               !cell.holiday && 'cursor-default',
@@ -227,17 +238,17 @@ export default function BranchCashDayHolidayCalendar({ audience = 'cashier' }) {
                 </span>
                 {cell.holiday && (
                   <>
-                    <span className="mt-2 inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide text-teal-700">
-                      <span className="h-1.5 w-1.5 rounded-full bg-teal-600" /> Holiday
+                    <span className="mt-2 inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide text-red-700">
+                      <span className="h-1.5 w-1.5 rounded-full bg-red-600" /> Holiday
                     </span>
-                    <span className="mt-0.5 line-clamp-2 text-[10px] text-slate-600">{reason || 'Marked branch holiday'}</span>
+                    {reason && <span className="mt-0.5 line-clamp-2 text-[10px] text-red-800">{reason}</span>}
                   </>
                 )}
               </button>
             );
           })}
         </div>
-        {!loading && !error && monthHolidays.length === 0 && (
+        {!loading && !error && monthHolidays.length === 0 && !monthHasHolidays && (
           <p className="rounded-xl border border-dashed border-slate-200 p-3 text-center text-sm text-slate-500">
             No holidays are marked for this month.
           </p>
@@ -248,7 +259,7 @@ export default function BranchCashDayHolidayCalendar({ audience = 'cashier' }) {
             <div>
               <p className="text-sm font-bold text-teal-900">Holiday · {formatHolidayDate(getHolidayDate(selectedHoliday))}</p>
               <p className="mt-1 whitespace-pre-wrap text-sm text-slate-700">
-                {selectedHoliday.reason || selectedHoliday.holiday_reason || 'No reason provided.'}
+                {getHolidayReason(selectedHoliday) || 'No reason provided.'}
               </p>
             </div>
             <button

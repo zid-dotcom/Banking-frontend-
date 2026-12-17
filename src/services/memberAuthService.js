@@ -45,6 +45,24 @@ export async function issueMemberActivationCode(memberCode) {
   return data;
 }
 
+export async function issueMemberPasswordResetCode(memberCode) {
+  const response = await fetch(`${API_BASE_URL}/member-auth/password-reset-code`, {
+    method: 'POST',
+    headers: {
+      ...getAuthHeaders(),
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ member_code: memberCode.trim() }),
+  });
+  const data = response.status === 204 ? null : await response.json().catch(() => null);
+
+  if (!response.ok) {
+    throw new Error(parseApiError(data, response.status, 'Unable to issue a member password reset code.'));
+  }
+
+  return data;
+}
+
 export function setMemberPassword({ memberCode, activationCode, password, confirmPassword }) {
   return requestMemberAuth('/member-auth/set-password', {
     method: 'POST',
@@ -52,6 +70,18 @@ export function setMemberPassword({ memberCode, activationCode, password, confir
       member_code: memberCode.trim(),
       activation_code: activationCode.trim(),
       password,
+      confirm_password: confirmPassword,
+    },
+  });
+}
+
+export function resetMemberPassword({ memberCode, resetCode, newPassword, confirmPassword }) {
+  return requestMemberAuth('/member-auth/reset-password', {
+    method: 'POST',
+    body: {
+      member_code: memberCode.trim(),
+      reset_code: resetCode.trim(),
+      password: newPassword,
       confirm_password: confirmPassword,
     },
   });

@@ -1,14 +1,22 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, CheckCircle2, Eye, Loader2, RefreshCw, Search, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Eye, Loader2, RefreshCw, Search, Send, X } from 'lucide-react';
 import {
+  decideBranchManagerOnlineInvestmentEnrollment,
   decideBranchManagerInvestmentEnrollment,
   getAccountantApprovedInvestmentEnrollments,
   getAccountantPendingInvestmentEnrollments,
+  getAccountantPendingOnlineInvestmentEnrollments,
   getBranchManagerApprovedInvestmentEnrollments,
   getBranchManagerPendingInvestmentEnrollments,
+  getBranchManagerPendingOnlineInvestmentEnrollments,
   getCashierPendingInvestmentEnrollments,
+  getDistrictAccountantPendingOnlineInvestmentEnrollments,
+  forwardAccountantInvestmentEnrollmentToDistrict,
+  forwardAccountantInvestmentEnrollmentToManager,
+  updateAccountantInvestmentOnlinePayment,
   updateAccountantInvestmentCashApproval,
   updateCashierInvestmentCashReceipt,
+  updateDistrictAccountantInvestmentOnlinePayment,
 } from '../../services/investmentEnrollmentApiService';
 import { resolveMemberRegistrationQrUrl } from '../../services/memberRegistrationApiService';
 import WorkflowAuditTimeline from './WorkflowAuditTimeline';
@@ -21,9 +29,39 @@ const SUMMARY_FIELDS = [
   { id: 'scheme_name', label: 'Investment Scheme', keys: ['scheme_name', 'scheme.name', 'product_name'] },
   { id: 'payment_frequency', label: 'Frequency', keys: ['payment_frequency', 'frequency'] },
   { id: 'deposit_amount', label: 'Amount', keys: ['contribution_amount', 'installment_amount', 'deposit_amount', 'amount'] },
-  { id: 'payment_status', label: 'Status', keys: ['payment_status', 'application_status', 'status'] },
+  { id: 'payment_transaction_id', label: 'Transaction ID', keys: ['payment_transaction_id', 'transaction_id', 'transaction_reference'] },
+  { id: 'payment_status', label: 'Status', keys: ['accountant_payment_status', 'district_payment_status', 'payment_status', 'application_status', 'status'] },
   { id: 'created_at', label: 'Created At', keys: ['created_at', 'submitted_at', 'created_on'] },
 ];
+
+function normalizeStatus(value) {
+  return String(value || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+}
+
+function getOnlinePaymentStatus(record, reviewer) {
+  return normalizeStatus(reviewer === 'district_accountant'
+    ? record?.district_payment_status
+      || record?.district_accountant_payment_status
+      || record?.payment_status
+      || record?.status
+    : record?.accountant_payment_status
+      || record?.online_payment_status
+      || record?.payment_status
+      || record?.status);
+}
+
+function hasOnlinePaymentCreditedAudit(record) {
+  const audit = record?.workflow_audit || record?.workflowAudit;
+  return Array.isArray(audit) && audit.some((entry) => (
+    ['online_accountant', 'district_accountant'].includes(normalizeStatus(entry?.stage))
+    && normalizeStatus(entry?.decision) === 'credited'
+  ));
+}
+
+function shouldForwardOnlineApplicationToManager(record) {
+  return hasOnlinePaymentCreditedAudit(record)
+    || ['credited', 'district_credited'].includes(getOnlinePaymentStatus(record, 'accountant'));
+}
 
 function getStatusBadgeClass(status) {
   const normalized = String(status || '').toLowerCase();
@@ -48,6 +86,9 @@ function extractEnrollments(response) {
   if (Array.isArray(response)) return response;
   const list = response?.enrollments
     || response?.pending_enrollments
+    || response?.pending_online
+    || response?.pending_online_approvals
+    || response?.online_enrollments
     || response?.approved_enrollments
     || response?.investment_enrollments
     || response?.applications
@@ -55,6 +96,9 @@ function extractEnrollments(response) {
     || response?.results
     || response?.data?.enrollments
     || response?.data?.pending_enrollments
+    || response?.data?.pending_online
+    || response?.data?.pending_online_approvals
+    || response?.data?.online_enrollments
     || response?.data?.approved_enrollments
     || response?.data?.investment_enrollments
     || response?.data?.applications
@@ -132,6 +176,10 @@ function formatLabel(key) {
     .replace(/\b\w/g, (char) => char.toUpperCase());
 }
 
+function isPaymentProofField(key) {
+  return /(^|\.)(payment_proof|payment_proof_url|payment_screenshot_url|receipt_url)$/i.test(key);
+}
+
 function flattenRecord(record, prefix = '', out = {}) {
   Object.entries(record || {}).forEach(([key, value]) => {
     const nextKey = prefix ? `${prefix}.${key}` : key;
@@ -163,8 +211,15 @@ function getWorkflowAuditValue(record, reviewer) {
 
 export default function InvestmentEnrollmentWorkflowReviewSection({ reviewer = 'cashier' }) {
   const isAccountant = reviewer === 'accountant';
+  const isDistrictAccountant = reviewer === 'district_accountant';
   const isManager = reviewer === 'branch_manager';
-  const [activeView, setActiveView] = useState('pending');
+  const [activeView, setActiveView] = useState(
+    reviewer === 'district_accountant' ? 'online' : 'pending',
+  );
+  const isAccountantOnlineView = isAccountant && activeView === 'online';
+  const isOnlineApprovalTable = isAccountantOnlineView
+    || isDistrictAccountant
+    || (isManager && activeView === 'online_pending');
   const [enrollments, setEnrollments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -174,6 +229,7 @@ export default function InvestmentEnrollmentWorkflowReviewSection({ reviewer = '
   const [selectedRecord, setSelectedRecord] = useState(null);
   const [noteModal, setNoteModal] = useState(null);
   const [confirmationModal, setConfirmationModal] = useState(null);
+  const [forwardConfirmation, setForwardConfirmation] = useState(null);
   const [noteText, setNoteText] = useState('');
   const loadRequestId = useRef(0);
   const selectedRecordWorkflowAudit = selectedRecord
@@ -188,12 +244,18 @@ export default function InvestmentEnrollmentWorkflowReviewSection({ reviewer = '
       let response;
       if (reviewer === 'cashier') {
         response = await getCashierPendingInvestmentEnrollments();
+      } else if (isDistrictAccountant) {
+        response = await getDistrictAccountantPendingOnlineInvestmentEnrollments();
       } else if (isAccountant && activeView === 'approved') {
         response = await getAccountantApprovedInvestmentEnrollments();
+      } else if (isAccountant && activeView === 'online') {
+        response = await getAccountantPendingOnlineInvestmentEnrollments();
       } else if (isAccountant) {
         response = await getAccountantPendingInvestmentEnrollments();
       } else if (isManager && activeView === 'approved') {
         response = await getBranchManagerApprovedInvestmentEnrollments();
+      } else if (isManager && activeView === 'online_pending') {
+        response = await getBranchManagerPendingOnlineInvestmentEnrollments();
       } else {
         response = await getBranchManagerPendingInvestmentEnrollments();
       }
@@ -206,7 +268,7 @@ export default function InvestmentEnrollmentWorkflowReviewSection({ reviewer = '
     } finally {
       if (requestId === loadRequestId.current) setLoading(false);
     }
-  }, [activeView, isAccountant, isManager, reviewer]);
+  }, [activeView, isAccountant, isDistrictAccountant, isManager, reviewer]);
 
   useEffect(() => {
     loadEnrollments();
@@ -228,8 +290,14 @@ export default function InvestmentEnrollmentWorkflowReviewSection({ reviewer = '
     try {
       if (reviewer === 'cashier') {
         await updateCashierInvestmentCashReceipt(applicationCode, status, note);
+      } else if (reviewer === 'accountant' && activeView === 'online') {
+        await updateAccountantInvestmentOnlinePayment(applicationCode, status, note);
       } else if (reviewer === 'accountant') {
         await updateAccountantInvestmentCashApproval(applicationCode, status, note);
+      } else if (isDistrictAccountant) {
+        await updateDistrictAccountantInvestmentOnlinePayment(applicationCode, status, note);
+      } else if (isManager && activeView === 'online_pending') {
+        await decideBranchManagerOnlineInvestmentEnrollment(applicationCode, status, note);
       } else {
         await decideBranchManagerInvestmentEnrollment(applicationCode, status, note);
       }
@@ -240,7 +308,20 @@ export default function InvestmentEnrollmentWorkflowReviewSection({ reviewer = '
       setNoteModal(null);
       setConfirmationModal(null);
       setNoteText('');
-      await loadEnrollments();
+      if (isAccountant && activeView === 'online') {
+        setEnrollments((current) => current.map((record) => (
+          getApplicationCode(record) === applicationCode
+            ? {
+                ...record,
+                payment_status: status,
+                accountant_payment_status: status,
+                ...(note.trim() ? { payment_note: note.trim() } : {}),
+              }
+            : record
+        )));
+      } else {
+        await loadEnrollments();
+      }
     } catch (requestError) {
       setFeedback({
         type: 'error',
@@ -252,12 +333,15 @@ export default function InvestmentEnrollmentWorkflowReviewSection({ reviewer = '
   };
 
   const visibleSummaryFields = useMemo(() => {
-    if (enrollments.length === 0) return SUMMARY_FIELDS;
-    const populated = SUMMARY_FIELDS.filter((field) =>
+    const summaryFields = isAccountantOnlineView
+      ? SUMMARY_FIELDS.filter((field) => field.id !== 'payment_transaction_id')
+      : SUMMARY_FIELDS;
+    if (enrollments.length === 0) return summaryFields;
+    const populated = summaryFields.filter((field) =>
       enrollments.some((record) => hasColumnValue(getFieldValue(record, field.keys))),
     );
-    return populated.length > 0 ? populated : SUMMARY_FIELDS;
-  }, [enrollments]);
+    return populated.length > 0 ? populated : summaryFields;
+  }, [enrollments, isAccountantOnlineView]);
 
   const showActionButtons = !((isManager || isAccountant) && activeView === 'approved');
 
@@ -265,6 +349,34 @@ export default function InvestmentEnrollmentWorkflowReviewSection({ reviewer = '
     setNoteModal({ code, status });
     setConfirmationModal(null);
     setNoteText('');
+  };
+
+  const confirmForward = async () => {
+    if (!forwardConfirmation) return;
+    const { code, destination } = forwardConfirmation;
+    setBusyCode(code);
+    setFeedback(null);
+    try {
+      if (destination === 'district') {
+        await forwardAccountantInvestmentEnrollmentToDistrict(code);
+      } else {
+        await forwardAccountantInvestmentEnrollmentToManager(code);
+      }
+      setEnrollments((current) => current.filter((record) => getApplicationCode(record) !== code));
+      setFeedback({
+        type: 'success',
+        message: `Application ${code} forwarded to ${destination === 'district' ? 'District Accountant' : 'Branch Manager'}.`,
+      });
+      setForwardConfirmation(null);
+    } catch (requestError) {
+      setFeedback({
+        type: 'error',
+        message: requestError.message || `Unable to forward application ${code}.`,
+      });
+      setForwardConfirmation(null);
+    } finally {
+      setBusyCode('');
+    }
   };
 
   const openActionConfirmation = (code, status) => {
@@ -275,9 +387,11 @@ export default function InvestmentEnrollmentWorkflowReviewSection({ reviewer = '
     setConfirmationModal({ code, status, note: '' });
   };
 
-  const renderActionButtons = (code, isBusy) => (
-    <>
-      {showActionButtons && reviewer === 'cashier' && (
+  const renderActionButtons = (code, isBusy, record) => {
+    if (!showActionButtons) return null;
+
+    if (reviewer === 'cashier') {
+      return (
         <>
           <button
             type="button"
@@ -296,38 +410,137 @@ export default function InvestmentEnrollmentWorkflowReviewSection({ reviewer = '
             Not Received
           </button>
         </>
-      )}
-      {showActionButtons && reviewer !== 'cashier' && (
+      );
+    }
+
+    if (isAccountantOnlineView) {
+      const currentStatus = getOnlinePaymentStatus(record, reviewer);
+      const shouldForward = shouldForwardOnlineApplicationToManager(record);
+      const isRejected = ['not_credited', 'rejected'].includes(currentStatus);
+      return shouldForward ? (
+        <button
+          type="button"
+          disabled={isBusy}
+          onClick={() => setForwardConfirmation({ code, destination: 'manager' })}
+          className="col-span-2 min-w-0 w-full max-w-full whitespace-normal break-words rounded-lg bg-teal-700 px-2 py-1.5 text-center text-xs font-bold leading-tight text-white disabled:opacity-50"
+        >
+          Forward to Branch Manager
+        </button>
+      ) : isRejected ? (
+        <span className="col-span-2 rounded-lg bg-rose-50 px-3 py-1.5 text-center text-xs font-bold text-rose-800">
+          Payment not credited
+        </span>
+      ) : (
         <>
           <button
             type="button"
             disabled={isBusy}
-            onClick={() => openActionConfirmation(code, 'approved')}
-            className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+            onClick={() => openActionNote(code, 'credited')}
+            className="w-full rounded-lg bg-emerald-600 px-2 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
           >
-            {isBusy ? 'Saving...' : 'Approve'}
+            Approve
           </button>
           <button
             type="button"
             disabled={isBusy}
-            onClick={() => openActionConfirmation(code, 'rejected')}
-            className="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-rose-700 disabled:opacity-50"
+            onClick={() => openActionNote(code, 'not_credited')}
+            className="w-full rounded-lg bg-rose-600 px-2 py-1.5 text-xs font-bold text-white hover:bg-rose-700 disabled:opacity-50"
           >
             Reject
           </button>
+          <button
+            type="button"
+            disabled={isBusy}
+            onClick={() => setForwardConfirmation({ code, destination: 'district' })}
+            className="col-span-2 inline-flex w-full items-center justify-center gap-1 rounded-lg border border-teal-200 bg-teal-50 px-2 py-1.5 text-xs font-bold text-teal-900 disabled:opacity-50"
+          >
+            <Send className="h-3 w-3" /> Forward to District
+          </button>
         </>
-      )}
-    </>
-  );
+      );
+    }
+
+    if (isDistrictAccountant) {
+      const currentStatus = getOnlinePaymentStatus(record, reviewer);
+      const isCredited = ['credited', 'district_credited'].includes(currentStatus);
+      const isReviewed = isCredited || ['not_credited', 'rejected'].includes(currentStatus);
+      return (
+        <>
+          {isReviewed ? (
+            <span className={`col-span-2 rounded-lg px-2 py-1.5 text-center text-xs font-bold ${
+              isCredited ? 'bg-emerald-50 text-emerald-800' : 'bg-rose-50 text-rose-800'
+            }`}>
+              {isCredited ? 'Payment credited' : 'Payment not credited'}
+            </span>
+          ) : (
+            <>
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => openActionNote(code, 'credited')}
+                className={isOnlineApprovalTable
+                  ? 'w-full min-w-0 whitespace-normal break-words rounded-lg bg-emerald-600 px-1 py-1.5 text-center text-xs font-bold leading-tight text-white hover:bg-emerald-700 disabled:opacity-50'
+                  : 'rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50'}
+              >
+                Mark Credited
+              </button>
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => openActionNote(code, 'not_credited')}
+                className={isOnlineApprovalTable
+                  ? 'w-full min-w-0 whitespace-normal break-words rounded-lg bg-rose-600 px-1 py-1.5 text-center text-xs font-bold leading-tight text-white hover:bg-rose-700 disabled:opacity-50'
+                  : 'rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-rose-700 disabled:opacity-50'}
+              >
+                Not Credited
+              </button>
+            </>
+          )}
+        </>
+      );
+    }
+
+    return (
+      <>
+        <button
+          type="button"
+          disabled={isBusy}
+          onClick={() => openActionConfirmation(code, 'approved')}
+          className={isOnlineApprovalTable
+            ? 'w-full min-w-0 whitespace-normal break-words rounded-lg bg-emerald-600 px-1 py-1.5 text-center text-xs font-bold leading-tight text-white hover:bg-emerald-700 disabled:opacity-50'
+            : 'rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50'}
+        >
+          {isBusy ? 'Saving...' : 'Approve'}
+        </button>
+        <button
+          type="button"
+          disabled={isBusy}
+          onClick={() => openActionConfirmation(code, 'rejected')}
+          className={isOnlineApprovalTable
+            ? 'w-full min-w-0 whitespace-normal break-words rounded-lg bg-rose-600 px-1 py-1.5 text-center text-xs font-bold leading-tight text-white hover:bg-rose-700 disabled:opacity-50'
+            : 'rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-rose-700 disabled:opacity-50'}
+        >
+          Reject
+        </button>
+      </>
+    );
+  };
 
   return (
     <div className="space-y-4">
       {(isManager || isAccountant) && (
         <div className="flex flex-wrap gap-2 rounded-2xl border border-slate-200 bg-white p-2" role="tablist">
-          {[
-            { id: 'pending', label: isManager ? 'Pending Approval' : 'Pending Cash Approval' },
-            { id: 'approved', label: 'Approved Enrollments' },
-          ].map((tab) => (
+          {(isManager
+            ? [
+                { id: 'pending', label: 'Pending Approval' },
+                { id: 'online_pending', label: 'Pending Online Approval' },
+                { id: 'approved', label: 'Approved Enrollments' },
+              ]
+            : [
+                { id: 'pending', label: 'Pending Cash Approval' },
+                { id: 'online', label: 'Pending Online Approval' },
+                { id: 'approved', label: 'Approved Enrollments' },
+              ]).map((tab) => (
             <button
               key={tab.id}
               type="button"
@@ -437,7 +650,7 @@ export default function InvestmentEnrollmentWorkflowReviewSection({ reviewer = '
                       >
                         <Eye className="h-3.5 w-3.5" /> View Details
                       </button>
-                      {renderActionButtons(code, isBusy)}
+                      {renderActionButtons(code, isBusy, record)}
                     </div>
                   </article>
                 );
@@ -495,8 +708,10 @@ export default function InvestmentEnrollmentWorkflowReviewSection({ reviewer = '
                               <Eye className="h-3.5 w-3.5 shrink-0" /> View Details
                             </button>
                             {showActionButtons && (
-                              <div className="flex flex-wrap justify-center gap-2">
-                                {renderActionButtons(code, isBusy)}
+                              <div className={isAccountantOnlineView
+                                ? 'grid grid-cols-2 gap-2'
+                                : 'flex flex-wrap justify-center gap-2'}>
+                                {renderActionButtons(code, isBusy, record)}
                               </div>
                             )}
                           </div>
@@ -540,61 +755,107 @@ export default function InvestmentEnrollmentWorkflowReviewSection({ reviewer = '
               <dl className="grid gap-3 sm:grid-cols-2">
                 {Object.entries(flattenRecord(selectedRecord))
                   .filter(([key, val]) => !key.startsWith('workflow_audit') && val !== null && val !== undefined && val !== '')
-                  .map(([key, val]) => (
-                    <div key={key} className="rounded-xl border border-slate-100 bg-slate-50/70 p-3">
-                      <dt className="text-[11px] font-bold uppercase text-slate-400">{formatLabel(key)}</dt>
-                      <dd className="mt-1 break-words text-sm font-semibold text-slate-800">
-                        {key === 'payments' && Array.isArray(val) ? (
-                          val.length > 0 ? (
-                            <div className="space-y-2">
-                              {val.map((payment, index) => (
-                                <div
-                                  key={payment?.id || payment?.installment_number || index}
-                                  className="rounded-lg border border-slate-200 bg-white p-3"
-                                >
-                                  <p className="font-bold text-slate-900">
-                                    Installment {payment?.installment_number || index + 1}
-                                  </p>
-                                  <dl className="mt-2 grid gap-2 text-xs sm:grid-cols-2">
-                                    <div>
-                                      <dt className="font-semibold text-slate-500">Amount</dt>
-                                      <dd className="mt-0.5 text-slate-800">{formatPaymentAmount(payment?.amount)}</dd>
-                                    </div>
-                                    <div>
-                                      <dt className="font-semibold text-slate-500">Paid At</dt>
-                                      <dd className="mt-0.5 text-slate-800">
-                                        {formatCellValue(payment?.paid_at || payment?.paidAt, 'paid_at')}
-                                      </dd>
-                                    </div>
-                                    {getPaymentReceiver(payment) && (
-                                      <div className="sm:col-span-2">
-                                        <dt className="font-semibold text-slate-500">Received By</dt>
-                                        <dd className="mt-0.5 text-slate-800">{getPaymentReceiver(payment)}</dd>
+                  .map(([key, val]) => {
+                    const paymentProofUrl = isPaymentProofField(key) && typeof val === 'string'
+                      ? resolveMemberRegistrationQrUrl(val)
+                      : '';
+                    return (
+                      <div key={key} className="rounded-xl border border-slate-100 bg-slate-50/70 p-3">
+                        <dt className="text-[11px] font-bold uppercase text-slate-400">{formatLabel(key)}</dt>
+                        <dd className="mt-1 break-words text-sm font-semibold text-slate-800">
+                          {key === 'payments' && Array.isArray(val) ? (
+                            val.length > 0 ? (
+                              <div className="space-y-2">
+                                {val.map((payment, index) => (
+                                  <div
+                                    key={payment?.id || payment?.installment_number || index}
+                                    className="rounded-lg border border-slate-200 bg-white p-3"
+                                  >
+                                    <p className="font-bold text-slate-900">
+                                      Installment {payment?.installment_number || index + 1}
+                                    </p>
+                                    <dl className="mt-2 grid gap-2 text-xs sm:grid-cols-2">
+                                      <div>
+                                        <dt className="font-semibold text-slate-500">Amount</dt>
+                                        <dd className="mt-0.5 text-slate-800">{formatPaymentAmount(payment?.amount)}</dd>
                                       </div>
-                                    )}
-                                  </dl>
-                                </div>
-                              ))}
-                            </div>
-                          ) : (
-                            <span className="text-slate-500">No payments recorded</span>
-                          )
-                        ) : formatCellValue(val, key)}
-                      </dd>
-                    </div>
-                  ))}
+                                      <div>
+                                        <dt className="font-semibold text-slate-500">Paid At</dt>
+                                        <dd className="mt-0.5 text-slate-800">
+                                          {formatCellValue(payment?.paid_at || payment?.paidAt, 'paid_at')}
+                                        </dd>
+                                      </div>
+                                      {getPaymentReceiver(payment) && (
+                                        <div className="sm:col-span-2">
+                                          <dt className="font-semibold text-slate-500">Received By</dt>
+                                          <dd className="mt-0.5 text-slate-800">{getPaymentReceiver(payment)}</dd>
+                                        </div>
+                                      )}
+                                    </dl>
+                                  </div>
+                                ))}
+                              </div>
+                            ) : (
+                              <span className="text-slate-500">No payments recorded</span>
+                            )
+                          ) : isPaymentProofField(key) ? (
+                            paymentProofUrl ? (
+                              <a
+                                href={paymentProofUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="font-semibold text-teal-700 underline"
+                              >
+                                View
+                              </a>
+                            ) : (
+                              <span className="text-slate-500">Unavailable</span>
+                            )
+                          ) : formatCellValue(val, key)}
+                        </dd>
+                      </div>
+                    );
+                  })}
               </dl>
 
-              {selectedRecord?.payment_screenshot_url && (
-                <div className="mt-4">
-                  <p className="mb-2 text-xs font-bold uppercase text-slate-500">Payment Receipt</p>
-                  <img
-                    src={resolveMemberRegistrationQrUrl(selectedRecord.payment_screenshot_url)}
-                    alt="Payment Receipt"
-                    className="max-h-72 rounded-2xl border border-slate-200 object-contain"
-                  />
+              {isAccountantOnlineView && shouldForwardOnlineApplicationToManager(selectedRecord) && (
+                <div className="mt-5 flex justify-end">
+                  <button
+                    type="button"
+                    disabled={busyCode === getApplicationCode(selectedRecord)}
+                    onClick={() => {
+                      setSelectedRecord(null);
+                      setForwardConfirmation({
+                        code: getApplicationCode(selectedRecord),
+                        destination: 'manager',
+                      });
+                    }}
+                    className="inline-flex items-center gap-2 rounded-lg bg-teal-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50"
+                  >
+                    <Send className="h-4 w-4" /> Forward to Branch Manager
+                  </button>
                 </div>
               )}
+              {isAccountantOnlineView
+                && !shouldForwardOnlineApplicationToManager(selectedRecord)
+                && !['not_credited', 'rejected'].includes(getOnlinePaymentStatus(selectedRecord, reviewer)) && (
+                  <div className="mt-5 flex justify-end">
+                    <button
+                      type="button"
+                      disabled={busyCode === getApplicationCode(selectedRecord)}
+                      onClick={() => {
+                        setSelectedRecord(null);
+                        setForwardConfirmation({
+                          code: getApplicationCode(selectedRecord),
+                          destination: 'district',
+                        });
+                      }}
+                      className="inline-flex items-center gap-2 rounded-lg border border-teal-200 bg-teal-50 px-4 py-2 text-sm font-bold text-teal-900 disabled:opacity-50"
+                    >
+                      <Send className="h-4 w-4" /> Forward to District
+                    </button>
+                  </div>
+                )}
 
               {selectedRecordWorkflowAudit && (
                 <div className="mt-5">
@@ -613,7 +874,11 @@ export default function InvestmentEnrollmentWorkflowReviewSection({ reviewer = '
         <div className="fixed inset-0 z-[75] flex items-center justify-center bg-slate-900/50 p-4">
           <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl">
             <h3 className="text-lg font-black text-slate-900">
-              {noteModal.status === 'received'
+              {(isAccountant && activeView === 'online') || isDistrictAccountant
+                ? noteModal.status === 'credited'
+                  ? 'Mark Online Payment as Credited'
+                  : 'Mark Online Payment as Not Credited'
+                : noteModal.status === 'received'
                 ? 'Record Cash Received'
                 : noteModal.status === 'not_received'
                   ? 'Report Cash Not Received'
@@ -622,20 +887,23 @@ export default function InvestmentEnrollmentWorkflowReviewSection({ reviewer = '
                     : 'Reject Investment Enrollment'}
             </h3>
             <p className="mt-1 text-sm text-slate-600">
-              {noteModal.status === 'rejected'
+              {(isAccountant && activeView === 'online') || isDistrictAccountant
+                ? `Review the online payment for ${noteModal.code}.${(noteModal.status === 'not_credited' || isDistrictAccountant) ? ' A note is required.' : ''}`
+                : noteModal.status === 'rejected'
                 ? `Add an optional rejection reason for ${noteModal.code}.`
                 : noteModal.status === 'approved'
                   ? `Add an optional approval note for ${noteModal.code}.`
                   : `Add an optional note for ${noteModal.code}.`}
             </p>
             <label className="mt-3 block text-sm font-bold text-slate-700" htmlFor="investment-enrollment-action-note">
-              Note (Optional)
+              Note {(noteModal.status === 'not_credited' || isDistrictAccountant) ? '(Required)' : '(Optional)'}
             </label>
             <textarea
               id="investment-enrollment-action-note"
               rows={3}
               value={noteText}
               onChange={(event) => setNoteText(event.target.value)}
+              required={noteModal.status === 'not_credited' || isDistrictAccountant}
               placeholder={noteModal.status === 'rejected'
                 ? 'Enter a reason for rejection...'
                 : noteModal.status === 'approved'
@@ -656,7 +924,9 @@ export default function InvestmentEnrollmentWorkflowReviewSection({ reviewer = '
               </button>
               <button
                 type="button"
-                disabled={busyCode === noteModal.code}
+                disabled={busyCode === noteModal.code || (
+                  (noteModal.status === 'not_credited' || isDistrictAccountant) && !noteText.trim()
+                )}
                 onClick={() => {
                   setConfirmationModal({ ...noteModal, note: noteText, noteSubmitted: true });
                   setNoteModal(null);
@@ -686,6 +956,11 @@ export default function InvestmentEnrollmentWorkflowReviewSection({ reviewer = '
               Enrollment <span className="font-bold text-slate-900">{confirmationModal.code}</span> will be marked as{' '}
               {confirmationModal.status.replace(/_/g, ' ')}. Continue?
             </p>
+            {feedback?.type === 'error' && (
+              <p role="alert" className="mt-3 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
+                {feedback.message}
+              </p>
+            )}
             {confirmationModal.note.trim() && (
               <p className="mt-3 rounded-xl bg-slate-50 p-3 text-sm text-slate-700">
                 <span className="font-bold">Note: </span>{confirmationModal.note.trim()}
@@ -717,7 +992,7 @@ export default function InvestmentEnrollmentWorkflowReviewSection({ reviewer = '
                   confirmationModal.note,
                 )}
                 className={`rounded-xl px-4 py-2 text-sm font-bold text-white disabled:opacity-50 ${
-                  confirmationModal.status === 'received' || confirmationModal.status === 'approved'
+                  ['received', 'approved', 'credited'].includes(confirmationModal.status)
                     ? 'bg-emerald-600 hover:bg-emerald-700'
                     : 'bg-rose-600 hover:bg-rose-700'
                 }`}
@@ -725,6 +1000,42 @@ export default function InvestmentEnrollmentWorkflowReviewSection({ reviewer = '
                 {busyCode === confirmationModal.code
                   ? 'Saving...'
                   : `Confirm ${confirmationModal.status.replace(/_/g, ' ')}`}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {forwardConfirmation && (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-900/60 p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="investment-forward-confirmation-title"
+            className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl"
+          >
+            <h3 id="investment-forward-confirmation-title" className="text-lg font-black text-slate-900">
+              Forward enrollment to {forwardConfirmation.destination === 'district' ? 'District Accountant' : 'Branch Manager'}?
+            </h3>
+            <p className="mt-2 text-sm text-slate-600">
+              Enrollment <span className="font-bold text-slate-900">{forwardConfirmation.code}</span> will be sent for review.
+            </p>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={busyCode === forwardConfirmation.code}
+                onClick={() => setForwardConfirmation(null)}
+                className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold text-slate-700 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={busyCode === forwardConfirmation.code}
+                onClick={confirmForward}
+                className="inline-flex items-center gap-2 rounded-xl bg-teal-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50"
+              >
+                <Send className="h-4 w-4" />
+                {busyCode === forwardConfirmation.code ? 'Forwarding...' : 'Confirm Forward'}
               </button>
             </div>
           </div>

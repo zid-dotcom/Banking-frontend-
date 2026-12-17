@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Copy,
   KeyRound,
   Loader2,
   RefreshCw,
@@ -11,11 +12,14 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import DashboardLayout from '../../components/dashboard/DashboardLayout';
-import { issueMemberActivationCode } from '../../services/memberAuthService';
 import {
-  getBranchManagerApprovedMemberApplications,
+  issueMemberActivationCode,
+  issueMemberPasswordResetCode,
+} from '../../services/memberAuthService';
+import {
   getSuperAdminApprovedMemberApplications,
 } from '../../services/memberRegistrationApiService';
+import { getBranchManagerApprovedMembers } from '../../services/branchManagerApprovedMemberService';
 import { getOffices } from '../../services/superadminApiService';
 
 const PAGE_LIMIT = 10;
@@ -24,6 +28,8 @@ function getActivationResult(response) {
   const result = response?.data || response;
   const activationCode = result?.activation_code
     ?? result?.activationCode
+    ?? result?.reset_code
+    ?? result?.resetCode
     ?? result?.one_time_code
     ?? result?.code;
   const message = result?.message || response?.message || response?.detail;
@@ -90,6 +96,10 @@ export default function MemberActivationCodePage({ portal = 'super_admin' }) {
   ].filter(Boolean).join(' ').toLowerCase().replace(/[_-]+/g, ' ');
   const isBranchManager = portal === 'branch_manager'
     || (portal === 'staff' && roleName.includes('branch manager'));
+  const canIssuePasswordResetCode = isBranchManager || portal === 'super_admin';
+  const shouldIssuePasswordResetCode = (member) => (
+    canIssuePasswordResetCode && getMemberValue(member, 'member_password_set') === true
+  );
   const [memberCode, setMemberCode] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -103,6 +113,8 @@ export default function MemberActivationCodePage({ portal = 'super_admin' }) {
   const [issuingMemberCode, setIssuingMemberCode] = useState('');
   const [activationResults, setActivationResults] = useState({});
   const [memberToConfirm, setMemberToConfirm] = useState(null);
+  const [successPopup, setSuccessPopup] = useState(null);
+  const [codeCopyMessage, setCodeCopyMessage] = useState('');
   const [branches, setBranches] = useState([]);
   const [branchLoading, setBranchLoading] = useState(portal === 'super_admin');
   const [branchError, setBranchError] = useState('');
@@ -117,7 +129,7 @@ export default function MemberActivationCodePage({ portal = 'super_admin' }) {
   const loadApprovedMembers = useCallback(async (showLoading = true) => {
     if (showLoading) setMembersLoading(true);
     try {
-      const response = await getBranchManagerApprovedMemberApplications();
+      const response = await getBranchManagerApprovedMembers({ limit: PAGE_LIMIT, offset: 0 });
       setApprovedMembers(getApprovedMembers(response));
       setMembersError('');
     } catch (requestError) {
@@ -131,7 +143,7 @@ export default function MemberActivationCodePage({ portal = 'super_admin' }) {
     if (!isBranchManager) return undefined;
     let active = true;
 
-    getBranchManagerApprovedMemberApplications()
+    getBranchManagerApprovedMembers({ limit: PAGE_LIMIT, offset: 0 })
       .then((response) => {
         if (active) {
           setApprovedMembers(getApprovedMembers(response));
@@ -236,18 +248,37 @@ export default function MemberActivationCodePage({ portal = 'super_admin' }) {
     );
     if (!memberCode) return;
 
+    const isPasswordReset = shouldIssuePasswordResetCode(member);
     setIssuingMemberCode(memberKey);
     setActivationResults((current) => ({ ...current, [memberKey]: null }));
     try {
-      const response = await issueMemberActivationCode(String(memberCode));
+      const response = isPasswordReset
+        ? await issueMemberPasswordResetCode(String(memberCode))
+        : await issueMemberActivationCode(String(memberCode));
+      setSuccessPopup({
+        ...getActivationResult(response),
+        isPasswordReset,
+        memberName: getMemberValue(member, 'full_name', 'member_name', 'name') || 'Member',
+      });
+      setCodeCopyMessage('');
       setActivationResults((current) => ({
         ...current,
-        [memberKey]: { ...getActivationResult(response), error: '' },
+        [memberKey]: {
+          ...getActivationResult(response),
+          error: '',
+          isPasswordReset,
+        },
       }));
     } catch (requestError) {
       setActivationResults((current) => ({
         ...current,
-        [memberKey]: { error: requestError.message || 'Unable to issue a member activation code.' },
+        [memberKey]: {
+          error: requestError.message || (
+            isPasswordReset
+              ? 'Unable to issue a member password reset code.'
+              : 'Unable to issue a member activation code.'
+          ),
+        },
       }));
     } finally {
       setIssuingMemberCode('');
@@ -413,15 +444,18 @@ export default function MemberActivationCodePage({ portal = 'super_admin' }) {
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[900px] border-separate border-spacing-0 text-left text-sm">
+                <table className={`w-full border-separate border-spacing-0 text-left text-sm ${
+                  portal === 'super_admin' ? 'min-w-[760px]' : 'min-w-[900px]'
+                }`}>
                   <thead className="bg-slate-100 text-xs font-bold uppercase tracking-wide text-slate-600">
                     <tr>
                       <th className="border-b border-r border-slate-200 px-4 py-3">Application Code</th>
                       <th className="border-b border-r border-slate-200 px-4 py-3">Full Name</th>
                       <th className="border-b border-r border-slate-200 px-4 py-3">Phone Number</th>
-                      <th className="border-b border-r border-slate-200 px-4 py-3">Branch Code</th>
                       <th className="border-b border-r border-slate-200 px-4 py-3">Member Code</th>
-                      <th className="border-b border-slate-200 px-4 py-3 text-center">Issue Activation Code</th>
+                      <th className="border-b border-slate-200 px-4 py-3 text-center">
+                        {portal === 'super_admin' ? 'Issue Activation Code' : 'Member Code Action'}
+                      </th>
                     </tr>
                   </thead>
                   <tbody>
@@ -430,6 +464,7 @@ export default function MemberActivationCodePage({ portal = 'super_admin' }) {
                         getMemberValue(member, 'application_code', 'applicationCode', 'member_code', 'id')
                         || `approved-member-${index}`,
                       );
+                      const isPasswordReset = shouldIssuePasswordResetCode(member);
                       const activationResult = activationResults[memberKey];
                       const memberCode = getMemberValue(
                         member,
@@ -451,9 +486,6 @@ export default function MemberActivationCodePage({ portal = 'super_admin' }) {
                           <td className="border-b border-r border-slate-200 px-4 py-3 text-slate-700">
                             {getMemberValue(member, 'phone', 'phone_number', 'mobile', 'contact_number') || '—'}
                           </td>
-                          <td className="border-b border-r border-slate-200 px-4 py-3 text-slate-700">
-                            {getMemberValue(member, 'branch_code', 'office_code') || '—'}
-                          </td>
                           <td className="border-b border-r border-slate-200 px-4 py-3 font-mono text-xs font-semibold text-slate-700">
                             {getMemberValue(member, 'member_code', 'memberCode', 'user_code') || '—'}
                           </td>
@@ -466,7 +498,11 @@ export default function MemberActivationCodePage({ portal = 'super_admin' }) {
                               <div role="status" className="mb-2 text-left">
                                 <p className="flex items-center justify-center gap-1 text-xs font-bold text-emerald-700">
                                   <CheckCircle2 className="h-4 w-4" />
-                                  {activationResult.message || 'Activation code issued.'}
+                                  {activationResult.message || (
+                                    activationResult.isPasswordReset
+                                      ? 'Password reset code issued.'
+                                      : 'Activation code issued.'
+                                  )}
                                 </p>
                                 {activationResult.code && (
                                   <p className="mt-1 rounded-lg bg-emerald-50 px-3 py-2 font-mono text-sm font-black tracking-wider text-emerald-900">
@@ -483,13 +519,20 @@ export default function MemberActivationCodePage({ portal = 'super_admin' }) {
                             <button
                               type="button"
                               disabled={!memberCode || Boolean(issuingMemberCode)}
-                              onClick={() => setMemberToConfirm({ member, key: memberKey })}
+                              onClick={() => {
+                                setSuccessPopup(null);
+                                setMemberToConfirm({ member, key: memberKey });
+                              }}
                               className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-teal-700 px-3 py-2 text-xs font-bold text-white transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-60"
                             >
                               {issuingMemberCode === memberKey
                                 ? <Loader2 className="h-4 w-4 animate-spin" />
                                 : <KeyRound className="h-4 w-4" />}
-                              {issuingMemberCode === memberKey ? 'Issuing...' : 'Issue Code'}
+                              {issuingMemberCode === memberKey
+                                ? 'Issuing...'
+                                : isPasswordReset
+                                  ? 'Password Reset Code'
+                                  : 'Issue Code'}
                             </button>
                           </td>
                         </tr>
@@ -616,10 +659,14 @@ export default function MemberActivationCodePage({ portal = 'super_admin' }) {
               className="w-full max-w-xl rounded-3xl bg-white p-8 shadow-2xl sm:p-10"
             >
               <h2 id="activation-confirm-title" className="text-lg font-black text-slate-900">
-                Issue activation code?
+                {shouldIssuePasswordResetCode(memberToConfirm.member)
+                  ? 'Issue password reset code?'
+                  : 'Issue activation code?'}
               </h2>
               <p id="activation-confirm-description" className="mt-2 text-sm text-slate-600">
-                Issue a one-time activation code for{' '}
+                Issue a one-time {shouldIssuePasswordResetCode(memberToConfirm.member)
+                  ? 'password reset code'
+                  : 'activation code'} for{' '}
                 <span className="font-bold text-slate-800">
                   {getMemberValue(memberToConfirm.member, 'full_name', 'member_name', 'name') || 'this member'}
                 </span>
@@ -653,7 +700,81 @@ export default function MemberActivationCodePage({ portal = 'super_admin' }) {
                   {issuingMemberCode
                     ? <Loader2 className="h-4 w-4 animate-spin" />
                     : <KeyRound className="h-4 w-4" />}
-                  {issuingMemberCode ? 'Issuing...' : 'Confirm Issue'}
+                  {issuingMemberCode
+                    ? 'Issuing...'
+                    : shouldIssuePasswordResetCode(memberToConfirm.member)
+                      ? 'Confirm Reset Code'
+                      : 'Confirm Issue'}
+                </button>
+              </div>
+            </section>
+          </div>
+        )}
+        {successPopup && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/50 p-3 sm:p-6">
+            <section
+              role="alertdialog"
+              aria-modal="true"
+              aria-labelledby="activation-success-title"
+              aria-describedby="activation-success-description"
+              className="w-full max-w-xl rounded-3xl bg-white p-8 shadow-2xl sm:p-10"
+            >
+              <h2 id="activation-success-title" className="flex items-center gap-2 text-lg font-black text-emerald-800">
+                <CheckCircle2 className="h-5 w-5" />
+                {successPopup.isPasswordReset ? 'Password reset code issued' : 'Activation code issued'}
+              </h2>
+              <p id="activation-success-description" className="mt-2 text-sm text-slate-600">
+                {successPopup.message || `A one-time code was issued for ${successPopup.memberName}.`}
+              </p>
+              {successPopup.code ? (
+                <div className="mt-4 flex items-center gap-2 rounded-xl bg-emerald-50 px-4 py-3 text-emerald-900">
+                  <p className="min-w-0 flex-1 break-all text-center font-mono text-xl font-black tracking-wider">
+                    {successPopup.code}
+                  </p>
+                  <button
+                    type="button"
+                    aria-label={`Copy ${successPopup.isPasswordReset ? 'password reset' : 'activation'} code`}
+                    title={`Copy ${successPopup.isPasswordReset ? 'password reset' : 'activation'} code`}
+                    onClick={async () => {
+                      try {
+                        if (!navigator.clipboard?.writeText) {
+                          throw new Error('Clipboard access is unavailable in this browser.');
+                        }
+                        await navigator.clipboard.writeText(successPopup.code);
+                        setCodeCopyMessage('Code copied.');
+                      } catch (copyError) {
+                        setCodeCopyMessage(copyError.message || 'Unable to copy the code.');
+                      }
+                    }}
+                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-emerald-200 bg-white text-emerald-800 transition hover:bg-emerald-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+                  >
+                    <Copy className="h-4 w-4" />
+                  </button>
+                </div>
+              ) : (
+                <p className="mt-4 rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-600">
+                  The request succeeded, but the API did not include the code in its response.
+                </p>
+              )}
+              {codeCopyMessage && (
+                <p
+                  role="status"
+                  className={`mt-2 text-sm ${
+                    codeCopyMessage === 'Code copied.'
+                      ? 'text-emerald-700'
+                      : 'text-rose-700'
+                  }`}
+                >
+                  {codeCopyMessage}
+                </p>
+              )}
+              <div className="mt-6 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setSuccessPopup(null)}
+                  className="rounded-xl bg-teal-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-teal-800"
+                >
+                  Close
                 </button>
               </div>
             </section>

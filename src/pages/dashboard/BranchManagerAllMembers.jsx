@@ -20,6 +20,11 @@ import {
 } from 'lucide-react';
 import DashboardLayout from '../../components/dashboard/DashboardLayout';
 import {
+  getBranchAccountantApprovedMembers,
+  getBranchAccountantApprovedMemberInvestments,
+  getBranchAccountantApprovedMemberProfile,
+  getBranchAccountantApprovedMemberSavingsAccounts,
+  getBranchAccountantApprovedMemberShares,
   getBranchManagerApprovedMembers,
   getBranchManagerApprovedMemberInvestments,
   getBranchManagerApprovedMemberProfile,
@@ -31,6 +36,12 @@ import {
   getDistrictAccountantApprovedMemberSavingsAccounts,
   getDistrictAccountantApprovedMemberShares,
 } from '../../services/branchManagerApprovedMemberService';
+import {
+  getSuperAdminApprovedMemberInvestments,
+  getSuperAdminApprovedMemberProfile,
+  getSuperAdminApprovedMemberSavingsAccounts,
+  getSuperAdminApprovedMemberShares,
+} from '../../services/memberRegistrationApiService';
 import { getDistrictAccountantBranches } from '../../services/staffAccountApplicationApiService';
 import WorkflowAuditTimeline from '../../components/dashboard/WorkflowAuditTimeline';
 
@@ -41,14 +52,18 @@ const DETAIL_TABS = [
     label: 'Profile',
     icon: UserRound,
     load: getBranchManagerApprovedMemberProfile,
+    branchAccountantLoad: getBranchAccountantApprovedMemberProfile,
     districtLoad: getDistrictAccountantApprovedMemberProfile,
+    superAdminLoad: getSuperAdminApprovedMemberProfile,
   },
   {
     id: 'savings',
     label: 'Savings Accounts',
     icon: Wallet,
     load: getBranchManagerApprovedMemberSavingsAccounts,
+    branchAccountantLoad: getBranchAccountantApprovedMemberSavingsAccounts,
     districtLoad: getDistrictAccountantApprovedMemberSavingsAccounts,
+    superAdminLoad: getSuperAdminApprovedMemberSavingsAccounts,
     collectionKeys: ['savings_accounts', 'member_savings_accounts', 'accounts', 'records', 'items', 'results'],
   },
   {
@@ -56,7 +71,9 @@ const DETAIL_TABS = [
     label: 'Shares',
     icon: Coins,
     load: getBranchManagerApprovedMemberShares,
+    branchAccountantLoad: getBranchAccountantApprovedMemberShares,
     districtLoad: getDistrictAccountantApprovedMemberShares,
+    superAdminLoad: getSuperAdminApprovedMemberShares,
     collectionKeys: ['shares', 'share_holdings', 'share_records', 'share_purchases', 'records', 'items', 'results'],
   },
   {
@@ -64,7 +81,9 @@ const DETAIL_TABS = [
     label: 'Investments',
     icon: TrendingUp,
     load: getBranchManagerApprovedMemberInvestments,
+    branchAccountantLoad: getBranchAccountantApprovedMemberInvestments,
     districtLoad: getDistrictAccountantApprovedMemberInvestments,
+    superAdminLoad: getSuperAdminApprovedMemberInvestments,
     collectionKeys: ['investments', 'investment_enrollments', 'enrollments', 'applications', 'records', 'items', 'results'],
   },
 ];
@@ -1112,9 +1131,13 @@ function ApprovedMemberDetailsPanel({ memberId, activeSection, audience }) {
   const [detailData, setDetailData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const loadMemberData = audience === 'district_accountant'
-    ? activeSection.districtLoad
-    : activeSection.load;
+  const loadMemberData = audience === 'super_admin'
+    ? activeSection.superAdminLoad
+    : audience === 'district_accountant'
+      ? activeSection.districtLoad
+      : audience === 'branch_accountant'
+        ? activeSection.branchAccountantLoad
+        : activeSection.load;
 
   useEffect(() => {
     loadMemberData(memberId)
@@ -1148,7 +1171,7 @@ function ApprovedMemberDetailsPanel({ memberId, activeSection, audience }) {
   );
 }
 
-function ApprovedMemberDetails({ member, activeTab, onTabChange, onClose, audience }) {
+export function ApprovedMemberDetails({ member, activeTab, onTabChange, onClose, audience }) {
   const memberId = getMemberId(member);
   const activeSection = DETAIL_TABS.find((tab) => tab.id === activeTab) || DETAIL_TABS[0];
 
@@ -1213,6 +1236,7 @@ export default function BranchManagerAllMembers({
   audience = 'branch_manager',
 }) {
   const isDistrictAccountant = audience === 'district_accountant';
+  const isBranchAccountant = audience === 'branch_accountant';
   const pageSize = isDistrictAccountant ? 50 : PAGE_SIZE;
   const [user] = useState(() => {
     try {
@@ -1264,7 +1288,9 @@ export default function BranchManagerAllMembers({
           limit: pageSize,
           offset: nextOffset,
         })
-        : await getBranchManagerApprovedMembers({ limit: pageSize, offset: nextOffset });
+        : isBranchAccountant
+          ? await getBranchAccountantApprovedMembers({ limit: pageSize, offset: nextOffset })
+          : await getBranchManagerApprovedMembers({ limit: pageSize, offset: nextOffset });
       const result = getMemberPage(response, nextOffset, pageSize);
       setMembers(result.members);
       setTotal(result.total);
@@ -1275,7 +1301,7 @@ export default function BranchManagerAllMembers({
     } finally {
       setLoading(false);
     }
-  }, [isDistrictAccountant, pageSize, selectedBranchCode]);
+  }, [isBranchAccountant, isDistrictAccountant, pageSize, selectedBranchCode]);
 
   useEffect(() => {
     if (isDistrictAccountant && !selectedBranchCode) return;

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Building2, CheckCircle2, Coins, Loader2, QrCode, RefreshCw, ShieldCheck, Upload, Users } from 'lucide-react';
 import DashboardLayout from '../../components/dashboard/DashboardLayout';
+import BankTransferDetails from '../../components/dashboard/BankTransferDetails';
 import glossyBankGrowthIllustration from '../../assets/Glossy Bank Growth Illustration.png';
 import {
   getPublicMemberRegistrationSettings,
@@ -471,6 +472,15 @@ export default function StaffSharesPage({ portal = 'staff' }) {
                     )}
                   </div>
                 )}
+              </div>
+            )}
+            {form.payment_method === 'online' && (
+              <div className="sm:col-span-2">
+                <BankTransferDetails
+                  settings={paymentSettings}
+                  referenceLabel="share application reference"
+                  loading={paymentSettingsLoading}
+                />
               </div>
             )}
             <label className="text-sm font-bold text-slate-700">

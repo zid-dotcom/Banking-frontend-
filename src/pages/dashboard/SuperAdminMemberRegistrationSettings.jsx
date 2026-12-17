@@ -7,9 +7,23 @@ import {
   updateSuperAdminMemberRegistrationSettings,
 } from '../../services/memberRegistrationApiService';
 
+function formatCurrency(value) {
+  if (value === null || value === undefined || value === '') return 'Not configured';
+  const amount = Number(value);
+  if (!Number.isFinite(amount)) return 'Not configured';
+  return new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    maximumFractionDigits: 2,
+  }).format(amount);
+}
+
 export default function SuperAdminMemberRegistrationSettings() {
   const [settings, setSettings] = useState(null);
   const [membershipFee, setMembershipFee] = useState('');
+  const [bankName, setBankName] = useState('');
+  const [bankAccountNumber, setBankAccountNumber] = useState('');
+  const [ifscCode, setIfscCode] = useState('');
   const [qrImage, setQrImage] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -24,6 +38,9 @@ export default function SuperAdminMemberRegistrationSettings() {
       const data = await getSuperAdminMemberRegistrationSettings();
       setSettings(data);
       setMembershipFee(data.membership_fee ?? '');
+      setBankName(data.bank_name ?? '');
+      setBankAccountNumber(data.account_number ?? data.bank_account_number ?? '');
+      setIfscCode(data.ifsc_code ?? '');
     } catch (requestError) {
       setError(requestError.message || 'Unable to load member registration settings.');
     } finally {
@@ -38,6 +55,9 @@ export default function SuperAdminMemberRegistrationSettings() {
         if (isCurrent) {
           setSettings(data);
           setMembershipFee(data.membership_fee ?? '');
+          setBankName(data.bank_name ?? '');
+          setBankAccountNumber(data.account_number ?? data.bank_account_number ?? '');
+          setIfscCode(data.ifsc_code ?? '');
         }
       })
       .catch((requestError) => {
@@ -60,6 +80,10 @@ export default function SuperAdminMemberRegistrationSettings() {
       setError('Enter a membership fee greater than zero.');
       return;
     }
+    if (!bankName.trim() || !bankAccountNumber.trim() || !ifscCode.trim()) {
+      setError('Provide the bank account number, IFSC code, and bank name together.');
+      return;
+    }
 
     setSaving(true);
     setError('');
@@ -67,13 +91,20 @@ export default function SuperAdminMemberRegistrationSettings() {
     try {
       const updated = await updateSuperAdminMemberRegistrationSettings({
         membershipFee: amount,
+        bankName,
+        accountNumber: bankAccountNumber,
+        ifscCode,
         qrImage,
       });
       setSettings(updated);
       setMembershipFee(updated.membership_fee ?? amount);
+      setBankName(updated.bank_name ?? bankName);
+      setBankAccountNumber(updated.account_number ?? updated.bank_account_number ?? bankAccountNumber);
+      setIfscCode(updated.ifsc_code ?? ifscCode);
       setQrImage(null);
       if (qrInputRef.current) qrInputRef.current.value = '';
       setSuccess('Member registration settings saved successfully.');
+      await loadSettings();
     } catch (requestError) {
       setError(requestError.message || 'Unable to save member registration settings.');
     } finally {
@@ -143,6 +174,50 @@ export default function SuperAdminMemberRegistrationSettings() {
                 />
               </label>
 
+              <div className="mt-5 grid gap-4 sm:grid-cols-2">
+                <label className="block text-sm font-bold text-slate-700">
+                  Bank name
+                  <input
+                    type="text"
+                    name="bank_name"
+                    required
+                    value={bankName}
+                    onChange={(event) => setBankName(event.target.value)}
+                    placeholder="Enter bank name"
+                    autoComplete="organization"
+                    className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-normal outline-none focus:border-teal-500 focus:bg-white"
+                  />
+                </label>
+                <label className="block text-sm font-bold text-slate-700">
+                  Bank account number
+                  <input
+                    type="text"
+                    name="account_number"
+                    required
+                    value={bankAccountNumber}
+                    onChange={(event) => setBankAccountNumber(event.target.value)}
+                    placeholder="Enter bank account number"
+                    autoComplete="off"
+                    inputMode="numeric"
+                    className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-normal outline-none focus:border-teal-500 focus:bg-white"
+                  />
+                </label>
+                <label className="block text-sm font-bold text-slate-700 sm:col-span-2">
+                  IFSC code
+                  <input
+                    type="text"
+                    name="ifsc_code"
+                    required
+                    value={ifscCode}
+                    onChange={(event) => setIfscCode(event.target.value.toUpperCase())}
+                    placeholder="e.g. SBIN0001234"
+                    autoComplete="off"
+                    maxLength={11}
+                    className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-normal uppercase outline-none focus:border-teal-500 focus:bg-white sm:max-w-sm"
+                  />
+                </label>
+              </div>
+
               <div className="mt-7 grid gap-6 md:grid-cols-[minmax(0,1fr)_220px]">
                 <label className="flex cursor-pointer flex-col justify-center rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50 p-5 text-sm text-slate-600 hover:border-teal-400">
                   <span className="mb-2 flex items-center gap-2 font-bold text-slate-800"><ImagePlus className="h-5 w-5 text-teal-600" /> Payment QR image</span>
@@ -182,6 +257,34 @@ export default function SuperAdminMemberRegistrationSettings() {
             </>
           )}
         </form>
+
+        {settings && (
+          <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8">
+            <div className="mb-5">
+              <h2 className="text-lg font-black text-slate-900">Saved payment details</h2>
+              <p className="mt-1 text-sm text-slate-500">Latest values refreshed from the registration API.</p>
+            </div>
+            <dl className="grid gap-4 sm:grid-cols-2">
+              {[
+                ['Membership fee', formatCurrency(settings.membership_fee)],
+                ['Bank name', settings.bank_name || 'Not configured'],
+                ['Bank account number', settings.account_number || settings.bank_account_number || 'Not configured'],
+                ['IFSC code', settings.ifsc_code || 'Not configured'],
+              ].map(([label, value]) => (
+                <div key={label} className="rounded-xl border border-slate-100 bg-slate-50 p-4">
+                  <dt className="text-xs font-bold uppercase tracking-wide text-slate-500">{label}</dt>
+                  <dd className="mt-2 break-all text-sm font-bold text-slate-900">{value}</dd>
+                </div>
+              ))}
+            </dl>
+            {qrPreview && (
+              <div className="mt-4 flex items-center gap-4 rounded-xl border border-slate-100 bg-slate-50 p-4">
+                <img src={qrPreview} alt="Saved member registration payment QR code" className="h-20 w-20 rounded-lg border border-slate-200 bg-white object-contain p-1" />
+                <p className="text-sm font-semibold text-slate-700">Saved payment QR code</p>
+              </div>
+            )}
+          </section>
+        )}
       </div>
     </DashboardLayout>
   );

@@ -111,6 +111,24 @@ function getHolidayBusinessDate(holiday) {
   return String(holiday?.business_date || holiday?.holiday_date || holiday?.date || '').slice(0, 10);
 }
 
+function getHolidayReason(holiday) {
+  return String(holiday?.reason || holiday?.holiday_reason || '').trim();
+}
+
+function getDisplayedHolidayReason(holiday) {
+  const reason = getHolidayReason(holiday);
+  return isAutomaticSundayHoliday(holiday)
+    ? reason.replace(/\s*\(automatic\)$/i, '')
+    : reason;
+}
+
+function isAutomaticSundayHoliday(holiday) {
+  const date = getHolidayBusinessDate(holiday);
+  return Boolean(date)
+    && new Date(`${date}T00:00:00`).getDay() === 0
+    && /^sunday weekly holiday(?:\s*\(automatic\))?$/i.test(getHolidayReason(holiday));
+}
+
 async function fetchAccountantCalendarHolidays(monthDate) {
   const year = monthDate.getFullYear();
   const month = monthDate.getMonth();
@@ -240,6 +258,8 @@ export function AccountantBranchCashDayPanel() {
   const [openingBusy, setOpeningBusy] = useState(false);
   const [openingError, setOpeningError] = useState('');
   const [openingSuccess, setOpeningSuccess] = useState('');
+  const [openingConfirmationOpen, setOpeningConfirmationOpen] = useState(false);
+  const [openingSuccessMessage, setOpeningSuccessMessage] = useState('');
   const [submittedOpening, setSubmittedOpening] = useState(null);
   const [correctionAmount, setCorrectionAmount] = useState('');
   const [correctionBusy, setCorrectionBusy] = useState(false);
@@ -343,8 +363,19 @@ export function AccountantBranchCashDayPanel() {
     return () => window.clearInterval(intervalId);
   }, [refreshTodayCashDays]);
 
-  const handleSubmitOpening = async (event) => {
+  const handleSubmitOpening = (event) => {
     event.preventDefault();
+    const amount = Number(openingAmount);
+    if (!openingDate || openingAmount === '' || !Number.isFinite(amount) || amount < 0) {
+      setOpeningError('Enter a business date and a valid opening amount.');
+      return;
+    }
+    setOpeningError('');
+    setOpeningSuccessMessage('');
+    setOpeningConfirmationOpen(true);
+  };
+
+  const confirmSubmitOpening = async () => {
     const amount = Number(openingAmount);
     if (!openingDate || openingAmount === '' || !Number.isFinite(amount) || amount < 0) {
       setOpeningError('Enter a business date and a valid opening amount.');
@@ -368,6 +399,11 @@ export function AccountantBranchCashDayPanel() {
           ...cashDays.filter((day) => !created?.id || String(day.id) !== String(created.id)),
         ]);
       }
+      await Promise.all([refreshTodayCashDays(), loadPendingClosings()]);
+      setOpeningConfirmationOpen(false);
+      setOpeningSuccessMessage(
+        `Opening cash of ${formatCurrency(amount)} for ${formatDate(openingDate)} was submitted successfully and sent to the Cashier for acceptance.`,
+      );
     } catch (error) {
       setOpeningError(error.message || 'Unable to submit the opening cash.');
     } finally {
@@ -707,6 +743,69 @@ export function AccountantBranchCashDayPanel() {
           </section>
         </div>
       )}
+      {openingConfirmationOpen && (
+        <div
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/50 p-4"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !openingBusy) setOpeningConfirmationOpen(false);
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="opening-confirmation-title"
+            className="w-full max-w-lg space-y-5 rounded-2xl bg-white p-5 shadow-2xl sm:p-6"
+          >
+            <div className="flex items-start gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-teal-100 text-teal-700">
+                <Wallet className="h-5 w-5" />
+              </span>
+              <div>
+                <h2 id="opening-confirmation-title" className="text-lg font-black text-slate-900">Confirm Opening Cash Submission</h2>
+                <p className="mt-1 text-sm leading-6 text-slate-600">Submit this opening amount for Cashier acceptance?</p>
+              </div>
+            </div>
+            <dl className="grid grid-cols-2 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
+              <Field label="Business Date" value={formatDate(openingDate)} />
+              <Field label="Opening Amount" value={formatCurrency(Number(openingAmount))} />
+            </dl>
+            <ErrorMessage>{openingError}</ErrorMessage>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setOpeningConfirmationOpen(false)}
+                disabled={openingBusy}
+                className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void confirmSubmitOpening()}
+                disabled={openingBusy}
+                className="inline-flex items-center gap-2 rounded-lg bg-teal-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-teal-800 disabled:opacity-60"
+              >
+                {openingBusy && <Loader2 className="h-4 w-4 animate-spin" />}
+                Confirm Submit
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+      {openingSuccessMessage && (
+        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/50 p-4">
+          <section role="dialog" aria-modal="true" aria-labelledby="opening-success-title" className="w-full max-w-md space-y-4 rounded-2xl bg-white p-6 text-center shadow-2xl">
+            <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+              <Check className="h-6 w-6" />
+            </span>
+            <h2 id="opening-success-title" className="text-lg font-black text-slate-900">Opening Submitted Successfully</h2>
+            <p role="status" className="text-sm leading-6 text-slate-600">{openingSuccessMessage}</p>
+            <button type="button" onClick={() => setOpeningSuccessMessage('')} className="rounded-lg bg-emerald-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-emerald-800">
+              Done
+            </button>
+          </section>
+        </div>
+      )}
     </div>
   );
 }
@@ -910,8 +1009,11 @@ export function AccountantBranchHolidayPanel() {
     if (day < 1 || day > daysInMonth) return null;
     const date = toLocalISODate(new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), day));
     const holiday = calendarHolidays.find((item) => getHolidayBusinessDate(item) === date);
-    return { day, date, holiday, isPast: date < todayDate };
+    const isSunday = new Date(`${date}T00:00:00`).getDay() === 0;
+    return { day, date, holiday, isSunday, isHoliday: Boolean(holiday) || isSunday, isPast: date < todayDate };
   });
+  const monthHasHolidays = calendarCells.some((cell) => cell?.isHoliday);
+  const displayedHolidays = holidays.filter((holiday) => !isAutomaticSundayHoliday(holiday));
 
   return (
     <div className="space-y-5">
@@ -955,17 +1057,18 @@ export function AccountantBranchHolidayPanel() {
           ))}
           {calendarCells.map((cell, index) => {
             if (!cell) return <div key={`empty-${index}`} aria-hidden="true" />;
-            const reason = cell.holiday?.reason || cell.holiday?.holiday_reason || '';
+            const reason = getDisplayedHolidayReason(cell.holiday)
+              || (cell.isSunday ? 'Sunday weekly holiday' : '');
             const classes = [
               'flex min-h-24 w-full flex-col items-start rounded-xl border p-2 text-left transition sm:min-h-28',
-              cell.isPast
-                ? 'cursor-not-allowed border-slate-100 bg-slate-50 text-slate-400'
-                : cell.holiday
-                  ? 'border-teal-200 bg-teal-50 text-teal-900 hover:border-teal-400'
+              cell.isHoliday
+                ? 'border-red-200 bg-red-50 text-red-900 hover:border-red-400'
+                : cell.isPast
+                  ? 'cursor-not-allowed border-slate-100 bg-slate-50 text-slate-400'
                   : 'border-slate-200 bg-white text-slate-700 hover:border-teal-300 hover:bg-teal-50/60',
               cell.date === todayDate && 'ring-2 ring-teal-500 ring-offset-1',
             ].filter(Boolean).join(' ');
-            const label = `${formatDate(cell.date)}${cell.holiday ? `, holiday: ${reason || 'marked'}` : ''}${cell.isPast ? ', past date disabled' : ''}`;
+            const label = `${formatDate(cell.date)}${cell.isHoliday ? `, holiday: ${reason || 'marked'}` : ''}${cell.isPast ? ', past date disabled' : ''}`;
             return (
               <button
                 key={cell.date}
@@ -981,19 +1084,19 @@ export function AccountantBranchHolidayPanel() {
                   <span className="text-sm font-bold">{cell.day}</span>
                   {cell.date === todayDate && <span className="rounded-full bg-teal-100 px-1.5 py-0.5 text-[9px] font-bold text-teal-800">Today</span>}
                 </span>
-                {cell.holiday && (
+                {cell.isHoliday && (
                   <>
-                    <span className="mt-2 inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide text-teal-700">
-                      <span className="h-1.5 w-1.5 rounded-full bg-teal-600" /> Holiday
+                    <span className="mt-2 inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide text-red-700">
+                      <span className="h-1.5 w-1.5 rounded-full bg-red-600" /> Holiday
                     </span>
-                    <span className="mt-0.5 line-clamp-2 text-[10px] text-slate-600">{reason || 'Marked branch holiday'}</span>
+                    {reason && <span className="mt-0.5 line-clamp-2 text-[10px] text-red-800">{reason}</span>}
                   </>
                 )}
               </button>
             );
           })}
         </div>
-        {!calendarLoading && !calendarError && calendarHolidays.length === 0 && (
+        {!calendarLoading && !calendarError && calendarHolidays.length === 0 && !monthHasHolidays && (
           <p className="rounded-xl border border-dashed border-slate-200 p-3 text-center text-sm text-slate-500">
             No holidays are marked for this month.
           </p>
@@ -1004,7 +1107,7 @@ export function AccountantBranchHolidayPanel() {
             <div>
               <p className="text-sm font-bold text-teal-900">Holiday · {formatDate(getHolidayBusinessDate(selectedMarkedHoliday))}</p>
               <p className="mt-1 whitespace-pre-wrap text-sm text-slate-700">
-                {selectedMarkedHoliday.reason || selectedMarkedHoliday.holiday_reason || 'No reason provided.'}
+                {getDisplayedHolidayReason(selectedMarkedHoliday) || 'No reason provided.'}
               </p>
             </div>
             <button type="button" onClick={() => setSelectedMarkedHoliday(null)} aria-label="Close holiday details" className="rounded-lg p-1 text-slate-500 hover:bg-white hover:text-slate-800">
@@ -1050,25 +1153,30 @@ export function AccountantBranchHolidayPanel() {
           <p className="flex items-center justify-center gap-2 py-8 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin text-teal-700" />Loading marked holidays...</p>
         ) : holidaysError ? null : holidays.length ? (
           <>
-            <div className="overflow-x-auto rounded-xl border border-slate-200">
-              <table className="w-full min-w-[420px] text-left text-sm">
-                <thead className="bg-slate-50 text-xs font-bold uppercase tracking-wide text-slate-500">
-                  <tr><th className="px-4 py-3">Business Date</th><th className="px-4 py-3">Reason</th></tr>
-                </thead>
-                <tbody>
-                  {holidays.map((holiday, index) => (
-                    <tr key={holiday.id ?? `${holiday.business_date || holiday.holiday_date || holiday.date}-${index}`} className="border-t border-slate-100">
-                      <td className="whitespace-nowrap px-4 py-3 font-semibold text-slate-800">{formatDate(holiday.business_date || holiday.holiday_date || holiday.date)}</td>
-                      <td className="px-4 py-3 text-slate-600">{holiday.reason || holiday.holiday_reason || '—'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            {displayedHolidays.length ? (
+              <div className="overflow-x-auto rounded-xl border border-slate-200">
+                <table className="w-full min-w-[420px] text-left text-sm">
+                  <thead className="bg-slate-50 text-xs font-bold uppercase tracking-wide text-slate-500">
+                    <tr><th className="px-4 py-3">Business Date</th><th className="px-4 py-3">Reason</th></tr>
+                  </thead>
+                  <tbody>
+                    {displayedHolidays.map((holiday, index) => (
+                      <tr key={holiday.id ?? `${holiday.business_date || holiday.holiday_date || holiday.date}-${index}`} className="border-t border-slate-100">
+                        <td className="whitespace-nowrap px-4 py-3 font-semibold text-slate-800">{formatDate(holiday.business_date || holiday.holiday_date || holiday.date)}</td>
+                        <td className="px-4 py-3 text-slate-600">{getHolidayReason(holiday) || '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="rounded-xl border border-dashed border-slate-200 p-8 text-center text-sm text-slate-500">
+                No branch holidays to display on this page.
+              </p>
+            )}
             <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
               <span>
-                Showing {holidayQuery.offset + 1}–{holidayQuery.offset + holidays.length}
-                {holidayTotal !== null ? ` of ${holidayTotal}` : ''}
+                Showing {displayedHolidays.length} holidays on this page
               </span>
               <div className="flex gap-2">
                 <button type="button" onClick={() => void loadHolidays({ ...holidayQuery, offset: Math.max(0, holidayQuery.offset - holidayQuery.limit) })} disabled={holidaysLoading || holidayQuery.offset === 0} className="rounded-lg border border-slate-200 px-3 py-2 font-bold text-slate-700 disabled:opacity-50">
@@ -1158,6 +1266,7 @@ export function CashierBranchCashDayPanel({ onCurrentDayChange }) {
   const [transactionsLoading, setTransactionsLoading] = useState(false);
   const [transactionsError, setTransactionsError] = useState('');
   const [savingsAccountNumber, setSavingsAccountNumber] = useState('');
+  const [savingsTransactionSearch, setSavingsTransactionSearch] = useState('');
   const [savingsAccount, setSavingsAccount] = useState(null);
   const [savingsLookupLoading, setSavingsLookupLoading] = useState(false);
   const [savingsLookupError, setSavingsLookupError] = useState('');
@@ -1179,6 +1288,7 @@ export function CashierBranchCashDayPanel({ onCurrentDayChange }) {
   const [closingConfirmationOpen, setClosingConfirmationOpen] = useState(false);
 
   const loadCurrentDay = useCallback(async () => {
+    setCurrentLoading(true);
     try {
       const day = unwrapObject(await getCashierCurrentBranchCashDay());
       setCurrentDay(day);
@@ -1523,7 +1633,7 @@ export function CashierBranchCashDayPanel({ onCurrentDayChange }) {
       transaction?.transaction_code,
     ].some((value) => String(value || '').toLowerCase().includes(normalizedTransactionSearch)))
     : registerTransactions;
-  const pendingAgentTransactions = registerTransactions.filter((transaction) => (
+  const pendingAgentTransactions = transactions.filter((transaction) => (
     String(transaction?.source_type || '').toLowerCase() === 'collection_agent'
     && String(transaction?.status || '').toLowerCase() === 'pending_cashier'
   ));
@@ -1532,14 +1642,14 @@ export function CashierBranchCashDayPanel({ onCurrentDayChange }) {
     const type = normalizeTransactionType(transaction?.transaction_type);
     return ['deposit', 'withdrawal', 'savings_deposit', 'savings_withdrawal'].includes(type);
   });
-  const activeSavingsAccountNumber = savingsAccount
-    ? String(savingsAccount.savings_account_number || savingsAccountNumber).trim()
-    : '';
-  const visibleSavingsTransactions = activeSavingsAccountNumber
-    ? savingsTransactions.filter((transaction) => (
-      String(transaction?.savings_account_number || transaction?.account_number || '').trim() === activeSavingsAccountNumber
-      || (savingsAccount?.member_code && transaction?.member_code === savingsAccount.member_code)
-    ))
+  const normalizedSavingsTransactionSearch = savingsTransactionSearch.trim().toLowerCase();
+  const visibleSavingsTransactions = normalizedSavingsTransactionSearch
+    ? savingsTransactions.filter((transaction) => [
+      transaction?.savings_account_number,
+      transaction?.account_number,
+      transaction?.member_name,
+      transaction?.member_code,
+    ].some((value) => String(value ?? '').toLowerCase().includes(normalizedSavingsTransactionSearch)))
     : savingsTransactions;
   const tabs = [
     { id: 'overview', label: 'Overview', icon: Building2 },
@@ -1866,6 +1976,17 @@ export function CashierBranchCashDayPanel({ onCurrentDayChange }) {
               <ErrorMessage>{savingsTransactionError}</ErrorMessage>
               <div className="space-y-3 border-t border-slate-100 pt-4">
                 <h3 className="text-sm font-extrabold text-slate-900">Savings Account Transactions</h3>
+                <label className="relative block max-w-xl">
+                  <span className="sr-only">Search by account number, member name, or member code</span>
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="search"
+                    value={savingsTransactionSearch}
+                    onChange={(event) => setSavingsTransactionSearch(event.target.value)}
+                    className="w-full rounded-xl border border-slate-200 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-teal-500"
+                    placeholder="Search account number, member name, or member code"
+                  />
+                </label>
                 {currentLoading ? (
                   <p className="flex items-center gap-2 py-3 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin text-teal-700" />Loading savings transactions...</p>
                 ) : currentError ? (
@@ -1901,7 +2022,7 @@ export function CashierBranchCashDayPanel({ onCurrentDayChange }) {
                       </tbody>
                     </table>
                   </div>
-                ) : <p className="rounded-xl border border-dashed border-slate-200 p-5 text-center text-sm text-slate-500">{activeSavingsAccountNumber ? 'No deposit or withdrawal transactions were found for this savings account in the current register.' : 'No savings deposit or withdrawal transactions are available for this register.'}</p>}
+                ) : <p className="rounded-xl border border-dashed border-slate-200 p-5 text-center text-sm text-slate-500">{normalizedSavingsTransactionSearch ? 'No savings transactions match your search.' : 'No savings deposit or withdrawal transactions are available for this register.'}</p>}
               </div>
             </SectionCard>}
 
@@ -1909,9 +2030,9 @@ export function CashierBranchCashDayPanel({ onCurrentDayChange }) {
               <p className="rounded-xl border border-teal-100 bg-teal-50/70 p-3 text-sm leading-relaxed text-teal-900">
                 Collection Agent submissions appear here for Cashier review. Confirm the member and amount before verifying; reject a submission with a review note when it needs correction.
               </p>
-              {!Array.isArray(currentDay?.transactions) && <ErrorMessage onRetry={() => currentDay?.id && void loadPendingCollections(currentDay.id)}>{transactionsError}</ErrorMessage>}
+              <ErrorMessage onRetry={() => currentDay?.id && void loadPendingCollections(currentDay.id)}>{transactionsError}</ErrorMessage>
               <ErrorMessage>{reviewError}</ErrorMessage>
-              {currentLoading || (!Array.isArray(currentDay?.transactions) && transactionsLoading) ? (
+              {currentLoading || transactionsLoading ? (
                 <p className="flex items-center gap-2 py-4 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin text-teal-700" />Loading agent collections...</p>
               ) : pendingAgentTransactions.length ? (
                 <div className="space-y-3">
@@ -1942,13 +2063,25 @@ export function CashierBranchCashDayPanel({ onCurrentDayChange }) {
           </div>
         </>
       )}
-      {(activeTab === 'savings' || activeTab === 'collections') && currentDay?.status !== 'open' && (
+      {(activeTab === 'savings' || activeTab === 'collections') && currentLoading && currentDay?.status !== 'open' && (
         <SectionCard title={activeTab === 'savings' ? 'Savings Transactions' : 'Agent Collections Awaiting Review'} icon={activeTab === 'savings' ? Wallet : FileCheck2}>
-          <p className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500">
-            {activeTab === 'savings'
-              ? 'Savings transactions are available after opening cash has been accepted.'
-              : 'Agent collections can be reviewed when an accepted cash register is open.'}
+          <p className="flex items-center justify-center gap-2 py-6 text-sm text-slate-500">
+            <Loader2 className="h-4 w-4 animate-spin text-teal-700" />
+            Loading current cash register...
           </p>
+        </SectionCard>
+      )}
+      {(activeTab === 'savings' || activeTab === 'collections') && !currentLoading && currentDay?.status !== 'open' && (
+        <SectionCard title={activeTab === 'savings' ? 'Savings Transactions' : 'Agent Collections Awaiting Review'} icon={activeTab === 'savings' ? Wallet : FileCheck2}>
+          {currentError ? (
+            <ErrorMessage onRetry={() => void refresh()}>{currentError}</ErrorMessage>
+          ) : (
+            <p className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500">
+              {activeTab === 'savings'
+                ? 'Savings transactions are available after opening cash has been accepted.'
+                : 'Agent collections can be reviewed when an accepted cash register is open.'}
+            </p>
+          )}
         </SectionCard>
       )}
       {activeTab === 'closing' && <SectionCard title="Day Closing" icon={FileCheck2}>

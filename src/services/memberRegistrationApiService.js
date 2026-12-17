@@ -28,9 +28,18 @@ export function getPublicMemberRegistrationSettings() {
   return request('/public/member-registration/settings', { auth: false });
 }
 
-export function updateSuperAdminMemberRegistrationSettings({ membershipFee, qrImage }) {
+export function updateSuperAdminMemberRegistrationSettings({
+  membershipFee,
+  bankName,
+  accountNumber,
+  ifscCode,
+  qrImage,
+}) {
   const body = new FormData();
   body.append('membership_fee', String(membershipFee));
+  body.append('bank_name', bankName.trim());
+  body.append('account_number', accountNumber.trim());
+  body.append('ifsc_code', ifscCode.trim().toUpperCase());
   if (qrImage) body.append('qr_image', qrImage);
 
   return request('/superadmin/settings/member-registration', {
@@ -160,6 +169,30 @@ export function getSuperAdminApprovedMemberApplicationDetail(memberCode) {
   return request(
     `/super-admin/member-registration/applications/approved/${encodeURIComponent(normalizedMemberCode)}`,
   );
+}
+
+function getSuperAdminApprovedMemberDetailPath(memberId, section) {
+  const normalizedMemberId = String(memberId ?? '').trim();
+  if (!normalizedMemberId) {
+    throw new Error('A member ID is required to load approved member details.');
+  }
+  return `/super-admin/members/approved/${encodeURIComponent(normalizedMemberId)}/${section}`;
+}
+
+export function getSuperAdminApprovedMemberProfile(memberId) {
+  return request(getSuperAdminApprovedMemberDetailPath(memberId, 'profile'));
+}
+
+export function getSuperAdminApprovedMemberSavingsAccounts(memberId) {
+  return request(getSuperAdminApprovedMemberDetailPath(memberId, 'savings-accounts'));
+}
+
+export function getSuperAdminApprovedMemberShares(memberId) {
+  return request(getSuperAdminApprovedMemberDetailPath(memberId, 'shares'));
+}
+
+export function getSuperAdminApprovedMemberInvestments(memberId) {
+  return request(getSuperAdminApprovedMemberDetailPath(memberId, 'investments'));
 }
 
 export function updateSuperAdminApprovedMemberReferralCode(memberCode, referralCode) {

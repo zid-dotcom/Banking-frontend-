@@ -21,28 +21,49 @@ export function getBranchManagerApprovedMembers({ limit = 10, offset = 0 } = {})
   return request(`/branch-manager/members/approved?${query.toString()}`);
 }
 
-function getApprovedMemberPath(memberId, section) {
+function getApprovedMemberPath(rolePath, memberId, section) {
   const normalizedMemberId = String(memberId ?? '').trim();
   if (!normalizedMemberId) {
     throw new Error('The approved member record is missing its member ID.');
   }
-  return `/branch-manager/members/approved/${encodeURIComponent(normalizedMemberId)}/${section}`;
+  return `/${rolePath}/members/approved/${encodeURIComponent(normalizedMemberId)}/${section}`;
 }
 
 export function getBranchManagerApprovedMemberProfile(memberId) {
-  return request(getApprovedMemberPath(memberId, 'profile'));
+  return request(getApprovedMemberPath('branch-manager', memberId, 'profile'));
 }
 
 export function getBranchManagerApprovedMemberSavingsAccounts(memberId) {
-  return request(getApprovedMemberPath(memberId, 'savings-accounts'));
+  return request(getApprovedMemberPath('branch-manager', memberId, 'savings-accounts'));
 }
 
 export function getBranchManagerApprovedMemberShares(memberId) {
-  return request(getApprovedMemberPath(memberId, 'shares'));
+  return request(getApprovedMemberPath('branch-manager', memberId, 'shares'));
 }
 
 export function getBranchManagerApprovedMemberInvestments(memberId) {
-  return request(getApprovedMemberPath(memberId, 'investments'));
+  return request(getApprovedMemberPath('branch-manager', memberId, 'investments'));
+}
+
+export function getBranchAccountantApprovedMembers({ limit = 10, offset = 0 } = {}) {
+  const query = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+  return request(`/branch-accountant/members/approved?${query.toString()}`);
+}
+
+export function getBranchAccountantApprovedMemberProfile(memberId) {
+  return request(getApprovedMemberPath('branch-accountant', memberId, 'profile'));
+}
+
+export function getBranchAccountantApprovedMemberSavingsAccounts(memberId) {
+  return request(getApprovedMemberPath('branch-accountant', memberId, 'savings-accounts'));
+}
+
+export function getBranchAccountantApprovedMemberShares(memberId) {
+  return request(getApprovedMemberPath('branch-accountant', memberId, 'shares'));
+}
+
+export function getBranchAccountantApprovedMemberInvestments(memberId) {
+  return request(getApprovedMemberPath('branch-accountant', memberId, 'investments'));
 }
 
 export function getDistrictAccountantApprovedMembers({ branchCode, limit = 50, offset = 0 } = {}) {

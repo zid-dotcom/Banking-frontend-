@@ -17,7 +17,7 @@ export async function getSavingsScheme(schemeId) {
   const list = mockDb.getSavingsSchemes();
   return list.find((s) => String(s.id) === String(schemeId)) || list[0];
 }
-
+  
 export async function createSavingsScheme(schemeData) {
   const list = mockDb.getSavingsSchemes();
   const newScheme = {

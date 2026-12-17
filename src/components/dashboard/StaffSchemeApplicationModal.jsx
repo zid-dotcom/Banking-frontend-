@@ -5,6 +5,7 @@ import {
   resolveMemberRegistrationQrUrl,
 } from '../../services/memberRegistrationApiService';
 import { submitStaffSchemeApplication } from '../../services/staffSchemeApiService';
+import BankTransferDetails from './BankTransferDetails';
 
 const INPUT_CLASS = 'mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none transition focus:border-teal-500 focus:bg-white';
 
@@ -92,13 +93,43 @@ export default function StaffSchemeApplicationModal({ scheme, type, onClose }) {
         setError('Select a payment frequency to continue.');
         return;
       }
+      if (!paymentMethod) {
+        setError('Select a payment method to continue.');
+        return;
+      }
+
+      let payload = {
+        member_code: memberCode.trim(),
+        scheme_code: schemeCode,
+        payment_frequency: paymentFrequency,
+        payment_method: paymentMethod,
+      };
+      if (paymentMethod === 'online') {
+        if (!qrImageUrl) {
+          setError(settingsError || 'Online payment QR is unavailable. Please contact an administrator.');
+          return;
+        }
+        const trimmedTransactionId = transactionId.trim();
+        if (trimmedTransactionId.length < 3 || trimmedTransactionId.length > 120) {
+          setError('Enter a valid payment transaction ID (3–120 characters).');
+          return;
+        }
+        if (!paymentReceipt) {
+          setError('Upload the payment receipt to continue.');
+          return;
+        }
+        payload = new FormData();
+        payload.append('member_code', memberCode.trim());
+        payload.append('scheme_code', schemeCode);
+        payload.append('payment_frequency', paymentFrequency);
+        payload.append('payment_method', paymentMethod);
+        payload.append('payment_transaction_id', trimmedTransactionId);
+        payload.append('payment_proof', paymentReceipt);
+      }
+
       setSubmitting(true);
       try {
-        await submitStaffSchemeApplication(type, {
-          member_code: memberCode.trim(),
-          scheme_code: schemeCode,
-          payment_frequency: paymentFrequency,
-        });
+        await submitStaffSchemeApplication(type, payload);
         setSubmitted(true);
       } catch (requestError) {
         setError(requestError.message || 'Unable to submit the investment enrollment.');
@@ -231,29 +262,45 @@ export default function StaffSchemeApplicationModal({ scheme, type, onClose }) {
             </label>
 
             {isInvestment ? (
-              <label className="block text-sm font-bold text-slate-700">
-                Payment frequency *
-                <select
-                  name="payment_frequency"
-                  required
-                  value={paymentFrequency}
-                  onChange={(event) => {
-                    setPaymentFrequency(event.target.value);
-                    setError('');
-                  }}
-                  className={INPUT_CLASS}
-                >
-                  <option value="daily">
-                    Daily{Number(scheme.daily_contribution) > 0 ? ` (₹${Number(scheme.daily_contribution).toLocaleString('en-IN')})` : ''}
-                  </option>
-                  <option value="weekly">
-                    Weekly{Number(scheme.weekly_contribution) > 0 ? ` (₹${Number(scheme.weekly_contribution).toLocaleString('en-IN')})` : ''}
-                  </option>
-                  <option value="monthly">
-                    Monthly{Number(scheme.monthly_contribution) > 0 ? ` (₹${Number(scheme.monthly_contribution).toLocaleString('en-IN')})` : ''}
-                  </option>
-                </select>
-              </label>
+              <>
+                <label className="block text-sm font-bold text-slate-700">
+                  Payment frequency *
+                  <select
+                    name="payment_frequency"
+                    required
+                    value={paymentFrequency}
+                    onChange={(event) => {
+                      setPaymentFrequency(event.target.value);
+                      setError('');
+                    }}
+                    className={INPUT_CLASS}
+                  >
+                    <option value="daily">
+                      Daily{Number(scheme.daily_contribution) > 0 ? ` (₹${Number(scheme.daily_contribution).toLocaleString('en-IN')})` : ''}
+                    </option>
+                    <option value="weekly">
+                      Weekly{Number(scheme.weekly_contribution) > 0 ? ` (₹${Number(scheme.weekly_contribution).toLocaleString('en-IN')})` : ''}
+                    </option>
+                    <option value="monthly">
+                      Monthly{Number(scheme.monthly_contribution) > 0 ? ` (₹${Number(scheme.monthly_contribution).toLocaleString('en-IN')})` : ''}
+                    </option>
+                  </select>
+                </label>
+                <label className="block text-sm font-bold text-slate-700">
+                  Payment method *
+                  <select
+                    name="payment_method"
+                    required
+                    value={paymentMethod}
+                    onChange={handlePaymentMethodChange}
+                    className={INPUT_CLASS}
+                  >
+                    <option value="" disabled>Please select a payment method</option>
+                    <option value="online">Online Payment</option>
+                    <option value="cash">Cash Payment</option>
+                  </select>
+                </label>
+              </>
             ) : (
               <>
                 <label className="block text-sm font-bold text-slate-700">
@@ -351,6 +398,14 @@ export default function StaffSchemeApplicationModal({ scheme, type, onClose }) {
             )}
 
             {paymentMethod === 'online' && (
+              <BankTransferDetails
+                settings={paymentSettings}
+                referenceLabel={isInvestment ? 'investment scheme reference' : 'scheme name or code'}
+                loading={settingsLoading}
+              />
+            )}
+
+            {paymentMethod === 'online' && (
               <div className="space-y-4">
                 <div className="grid gap-4 rounded-2xl border border-teal-100 bg-teal-50/60 p-4 sm:grid-cols-[minmax(0,1fr)_160px] sm:items-center">
                   <div>
@@ -401,7 +456,7 @@ export default function StaffSchemeApplicationModal({ scheme, type, onClose }) {
                     <FileText className="h-4 w-4 text-teal-700" /> Payment receipt *
                   </span>
                   <input
-                    name="payment_screenshot"
+                    name={isInvestment ? 'payment_proof' : 'payment_screenshot'}
                     type="file"
                     accept="image/*,.pdf"
                     required

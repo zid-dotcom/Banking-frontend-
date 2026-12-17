@@ -36,22 +36,32 @@ export default function StaffInvestmentEnrollmentsPage({ reviewer = 'cashier', p
     ? isCashier
     : reviewer === 'branch_manager'
       ? isBranchManager
-      : isBranchAccountant;
+      : reviewer === 'district_accountant'
+        ? isDistrictAccountant
+        : isBranchAccountant;
 
   const reviewerLabel = reviewer === 'cashier'
     ? 'Cashier'
     : reviewer === 'branch_manager'
       ? 'Branch Manager'
-      : 'Branch Accountant';
+      : reviewer === 'district_accountant'
+        ? 'District Accountant'
+        : 'Branch Accountant';
 
   const description = reviewer === 'cashier'
     ? 'Confirm cash received for member investment scheme enrollments.'
     : reviewer === 'branch_manager'
       ? 'Review pending investment enrollments forwarded by branch accountants and browse approved enrollments.'
-      : 'Verify cash-received investment enrollments and forward them for branch manager approval.';
+      : reviewer === 'district_accountant'
+        ? 'Review pending online payments for investment scheme enrollments.'
+        : 'Verify cash-received investment enrollments and review pending online payments.';
 
   return (
-    <DashboardLayout role={portal === 'branch_manager' ? 'branch_manager' : 'staff'} user={user} activeTab="investment_enrollments">
+    <DashboardLayout
+      role={portal === 'branch_manager' ? 'branch_manager' : 'staff'}
+      user={user}
+      activeTab={reviewer === 'district_accountant' ? 'district_investment_approvals' : 'investment_enrollments'}
+    >
       <div className="space-y-6">
         <StaffPageBanner
           portalLabel={`${reviewerLabel} Portal`}
@@ -60,7 +70,13 @@ export default function StaffInvestmentEnrollmentsPage({ reviewer = 'cashier', p
           title="Investment Enrollments"
           description={description}
           chips={[
-            { icon: FileText, label: 'Workflow', value: reviewer === 'cashier' ? 'Cash Receipt' : reviewer === 'branch_manager' ? 'Final Approval' : 'Cash Verification' },
+            { icon: FileText, label: 'Workflow', value: reviewer === 'cashier'
+              ? 'Cash Receipt'
+              : reviewer === 'branch_manager'
+                ? 'Final Approval'
+                : reviewer === 'district_accountant'
+                  ? 'Online Payment Review'
+                  : 'Cash and Online Review' },
             ...((user?.branch?.name || user?.branch_name || user?.office_name)
               ? [{ icon: Building2, label: 'Branch', value: user?.branch?.name || user?.branch_name || user?.office_name }]
               : []),

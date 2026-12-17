@@ -111,6 +111,7 @@ const SIDEBAR_MESSAGES = {
   myInvestmentEnrollments: { id: 'sidebar.myInvestmentEnrollments', message: 'Investment Enrollments' },
   dailyCashManagement: { id: 'sidebar.dailyCashManagement', message: 'Daily Cash Management' },
   branchHoliday: { id: 'sidebar.branchHoliday', message: 'Branch Holiday' },
+  onlineTransactionReports: { id: 'sidebar.onlineTransactionReports', message: 'Online Transaction Reports' },
 };
 
 const BRANCH_MANAGER_SCHEME_ITEMS = [
@@ -143,6 +144,7 @@ export default function DashboardSidebar({
       nominees: 'branchNominees',
       cash_day: 'dailyCashManagement',
       branch_holiday: 'branchHoliday',
+      online_transaction_reports: 'onlineTransactionReports',
       savings_schemes: 'savingsSchemes',
       fd_mis_schemes: 'fdMisSchemes',
       investment_schemes: 'investmentSchemes',
@@ -222,8 +224,10 @@ export default function DashboardSidebar({
     branch_manager: [
       { id: 'overview', label: t("sidebar.branchDashboard", "Branch Dashboard"), icon: LayoutDashboard, path: '/branch-manager/dashboard' },
       { id: 'all_members', label: 'All Members', icon: Users, path: '/branch-manager/all-members' },
+      { id: 'withdrawal_limit', label: 'Withdrawal Limit', icon: Scale, path: '/branch-manager/withdrawal-limit' },
       { id: 'branch_holiday', label: 'Branch Holidays', icon: CalendarDays, path: '/branch-manager/branch-holidays' },
       { id: 'cash_day_reports', label: 'Cash Day Reports', icon: FileText, path: '/branch-manager/cash-day-reports' },
+      { id: 'online_transaction_reports', label: 'Online Transaction Reports', icon: FileText, path: '/branch-manager/online-transaction-reports' },
       { id: 'member_registration_review', label: t("sidebar.memberRegistrationReview", "Registration Payment Review"), icon: Receipt, path: '/branch-manager/member-registration-review' },
       { id: 'member_registration_applications', label: t("sidebar.memberRegistrationApplications", "Member Registration"), icon: UserPlus, path: '/branch-manager/member-registration' },
       { id: 'share_applications', label: 'Shares', icon: Coins, path: '/branch-manager/shares' },
@@ -324,6 +328,12 @@ export default function DashboardSidebar({
         icon: TrendingUp,
         path: '/staff/investment-enrollments/manager',
       };
+      const districtInvestmentApprovalsItem = {
+        id: 'district_investment_approvals',
+        label: 'Investment Pending Approvals',
+        icon: TrendingUp,
+        path: '/staff/investment-enrollments/district-accountant',
+      };
       const collectionAgentCollectionsItem = {
         id: 'collection_agent_collections',
         label: 'Investment Collections',
@@ -360,9 +370,25 @@ export default function DashboardSidebar({
         icon: CalendarDays,
         path: '/staff/branch-manager-holidays',
       };
+      const branchManagerWithdrawalLimitItem = {
+        id: 'withdrawal_limit',
+        label: 'Withdrawal Limit',
+        icon: Scale,
+        path: '/staff/branch-manager/withdrawal-limit',
+      };
       const branchManagerCashDayReportsItem = {
         ...cashDayReportsItem,
         path: '/staff/branch-manager/cash-day-reports',
+      };
+      const onlineTransactionReportsItem = {
+        id: 'online_transaction_reports',
+        label: 'Online Transaction Reports',
+        icon: FileText,
+        path: '/staff/online-transaction-reports',
+      };
+      const branchManagerOnlineTransactionReportsItem = {
+        ...onlineTransactionReportsItem,
+        path: '/staff/branch-manager/online-transaction-reports',
       };
       const cashierBranchHolidayItem = {
         id: 'branch_holiday',
@@ -391,6 +417,10 @@ export default function DashboardSidebar({
       const districtAccountantAllMembersItem = {
         ...allMembersItem,
         path: '/staff/all-members/district',
+      };
+      const branchAccountantAllMembersItem = {
+        ...allMembersItem,
+        path: '/staff/all-members/branch-accountant',
       };
       const shareVerificationItem = {
         id: 'share_verification',
@@ -441,8 +471,10 @@ export default function DashboardSidebar({
         return [
           { id: 'overview', label: i18n.t("sidebar.staffDashboard", "Staff Dashboard"), icon: LayoutDashboard, path: '/staff/dashboard' },
           allMembersItem,
+          branchManagerWithdrawalLimitItem,
           branchManagerHolidayItem,
           branchManagerCashDayReportsItem,
+          branchManagerOnlineTransactionReportsItem,
           memberRegistrationItem,
           registrationReviewItem,
           shareApprovalsItem,
@@ -493,14 +525,16 @@ export default function DashboardSidebar({
       if (isAccountant) {
         return [
           { id: 'overview', label: i18n.t("sidebar.staffDashboard", "Staff Dashboard"), icon: LayoutDashboard, path: '/staff/dashboard' },
+          ...(isBranchAccountant ? [branchCashDayItem, branchHolidayItem, cashDayReportsItem, onlineTransactionReportsItem] : []),
           memberRegistrationItem,
           registrationReviewItem,
+          ...(isBranchAccountant ? [branchAccountantAllMembersItem] : []),
           ...(isBranchAccountant || isDistrictAccountant ? [shareVerificationItem] : []),
           ...(isDistrictAccountant ? [districtAccountantAllMembersItem] : []),
           ...(isBranchAccountant
-            ? [onlineSavingsAccountApplicationsItem, onlineFdAccountApplicationsItem, accountantInvestmentEnrollmentsItem, branchCashDayItem, branchHolidayItem, cashDayReportsItem, workflowHistoryItem]
+            ? [onlineSavingsAccountApplicationsItem, onlineFdAccountApplicationsItem, accountantInvestmentEnrollmentsItem, workflowHistoryItem]
             : isDistrictAccountant
-              ? [districtSavingsAccountApplicationsItem, workflowHistoryItem]
+              ? [districtSavingsAccountApplicationsItem, districtInvestmentApprovalsItem, workflowHistoryItem]
               : []),
         ];
       }
@@ -508,22 +542,22 @@ export default function DashboardSidebar({
       if (isCollectionAgent) {
         return [
           { id: 'overview', label: i18n.t("sidebar.staffDashboard", "Staff Dashboard"), icon: LayoutDashboard, path: '/staff/dashboard' },
-          memberRegistrationItem,
           collectionAgentCollectionsItem,
+          memberRegistrationItem,
         ];
       }
       if (isCashier) {
         return [
           { id: 'overview', label: i18n.t("sidebar.staffDashboard", "Staff Dashboard"), icon: LayoutDashboard, path: '/staff/dashboard' },
+          branchCashDayItem,
+          cashierBranchHolidayItem,
+          cashDayReportsItem,
           memberRegistrationItem,
           cashPaymentReviewItem,
           shareCashReceiptsItem,
           savingsAccountApplicationsItem,
           fdAccountApplicationsItem,
           cashierInvestmentEnrollmentsItem,
-          branchCashDayItem,
-          cashierBranchHolidayItem,
-          cashDayReportsItem,
           workflowHistoryItem,
         ];
       }
@@ -536,11 +570,13 @@ export default function DashboardSidebar({
   };
 
   const baseNavItems = roleNavItems[role] || roleNavItems.member;
+  const cashDayReportsIndex = baseNavItems.findIndex((item) => item.id === 'cash_day_reports');
+  const shareApplicationsIndex = cashDayReportsIndex >= 0 ? cashDayReportsIndex + 1 : 2;
   const currentNavItems = role === 'staff'
     ? [
-        ...baseNavItems.slice(0, 2),
+        ...baseNavItems.slice(0, shareApplicationsIndex),
         { id: 'share_applications', label: 'Shares', icon: Coins, path: '/staff/shares' },
-        ...baseNavItems.slice(2),
+        ...baseNavItems.slice(shareApplicationsIndex),
       ]
     : baseNavItems;
   const canIssueMemberActivationCode = role === 'super_admin' || role === 'branch_manager' || isBranchManagerStaff;

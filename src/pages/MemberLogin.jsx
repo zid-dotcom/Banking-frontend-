@@ -4,7 +4,7 @@ import { Link, useNavigate, useLocation, useSearchParams } from 'react-router-do
 import { User, Lock, Eye, EyeOff, ArrowLeft, CheckCircle2, AlertCircle, KeyRound, Users } from 'lucide-react';
 import memberIllustration from '../assets/Modern Fintech Membership Illustration.png';
 import { memberLogin } from '../services/memberService';
-import { setMemberPassword } from '../services/memberAuthService';
+import { resetMemberPassword, setMemberPassword } from '../services/memberAuthService';
 import { validateStrongPassword } from '../utils/passwordValidation';
 import MemberRegistrationModal from '../components/MemberRegistrationModal';
 
@@ -43,11 +43,13 @@ export default function MemberLogin() {
   const [authStatus, setAuthStatus] = useState(null);
   const [authMode, setAuthMode] = useState('login');
   const [activationCode, setActivationCode] = useState('');
+  const [resetCode, setResetCode] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [passwordCreatedOpen, setPasswordCreatedOpen] = useState(false);
+  const [passwordSuccessMode, setPasswordSuccessMode] = useState('set');
   const [regModalOpen, setRegModalOpen] = useState(false);
   const [regMode, setRegMode] = useState('register');
 
@@ -131,6 +133,7 @@ export default function MemberLogin() {
       setConfirmPassword('');
       setShowConfirmPassword(false);
       setAuthMode('login');
+      setPasswordSuccessMode('set');
       setPasswordCreatedOpen(true);
     } catch (err) {
       setAuthStatus({
@@ -146,6 +149,64 @@ export default function MemberLogin() {
     setAuthMode('set_password');
     setAuthStatus(null);
     setActivationCode('');
+    setResetCode('');
+    setNewPassword('');
+    setShowNewPassword(false);
+    setConfirmPassword('');
+    setShowConfirmPassword(false);
+  };
+
+  const handleUpdatePassword = async (event) => {
+    event.preventDefault();
+    const normalizedMemberCode = memberId.trim();
+    const passwordValidation = validateStrongPassword(newPassword);
+    if (!normalizedMemberCode || !resetCode.trim()) {
+      setAuthStatus({ type: 'error', message: 'Enter your Member ID and password reset code.' });
+      return;
+    }
+    if (!passwordValidation.isValid) {
+      setAuthStatus({ type: 'error', message: passwordValidation.message });
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setAuthStatus({ type: 'error', message: 'Password and confirmation do not match.' });
+      return;
+    }
+
+    setIsLoading(true);
+    setAuthStatus(null);
+    try {
+      await resetMemberPassword({
+        memberCode: normalizedMemberCode,
+        resetCode,
+        newPassword,
+        confirmPassword,
+      });
+      setMemberId(normalizedMemberCode);
+      setPassword('');
+      setResetCode('');
+      setNewPassword('');
+      setShowNewPassword(false);
+      setConfirmPassword('');
+      setShowConfirmPassword(false);
+      setAuthMode('login');
+      setPasswordSuccessMode('update');
+      setPasswordCreatedOpen(true);
+    } catch (err) {
+      setAuthStatus({
+        type: 'error',
+        message: err.message || 'Unable to update your password. Check your Member ID and reset code.',
+      });
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleOpenUpdatePassword = () => {
+    setAuthMode('update_password');
+    setAuthStatus(null);
+    setActivationCode('');
+    setResetCode('');
     setNewPassword('');
     setShowNewPassword(false);
     setConfirmPassword('');
@@ -249,19 +310,27 @@ export default function MemberLogin() {
               {authMode === 'login'
                 ? <Users className="w-4 h-4 text-[#008f85]" />
                 : <KeyRound className="w-4 h-4 text-[#008f85]" />}
-              <span>{authMode === 'login' ? t("login.member.title", "Member Login") : 'Set Password'}</span>
+              <span>
+                {authMode === 'login'
+                  ? t("login.member.title", "Member Login")
+                  : authMode === 'update_password' ? 'Update Password' : 'Set Password'}
+              </span>
             </div>
           </div>
 
           {/* Heading & Subtitle */}
           <div className="mb-5 sm:mb-6">
             <h1 className="text-3xl sm:text-4xl lg:text-[40px] font-sans font-extrabold text-slate-900 tracking-tight leading-tight">
-              {authMode === 'login' ? t("login.member.title", "Member Login") : 'Set Password'}
+              {authMode === 'login'
+                ? t("login.member.title", "Member Login")
+                : authMode === 'update_password' ? 'Update Password' : 'Set Password'}
             </h1>
             <p className="text-slate-500 text-sm sm:text-base lg:text-lg font-normal mt-1.5 sm:mt-2">
               {authMode === 'login'
                 ? t("login.member.subtitle", "Please enter your details to access your account")
-                : 'Use the activation code provided to you to create your member password.'}
+                : authMode === 'update_password'
+                  ? 'Use the password reset code provided by your branch to update your password.'
+                  : 'Use the activation code provided to you to create your member password.'}
             </p>
           </div>
 
@@ -299,7 +368,14 @@ export default function MemberLogin() {
             </div>
           )}
 
-          <form onSubmit={authMode === 'login' ? handleSubmit : handleSetPassword} className="space-y-4 sm:space-y-5">
+          <form
+            onSubmit={
+              authMode === 'login'
+                ? handleSubmit
+                : authMode === 'update_password' ? handleUpdatePassword : handleSetPassword
+            }
+            className="space-y-4 sm:space-y-5"
+          >
             <div>
               <label className="block text-slate-900 text-sm sm:text-base font-semibold mb-2">
                 {t("members.memberId", "Member ID")}
@@ -351,13 +427,20 @@ export default function MemberLogin() {
                 </div>
 
                 <div className="space-y-2 pt-0.5">
-                  <div className="flex justify-end">
+                  <div className="flex justify-end gap-4">
                     <button
                       type="button"
                       onClick={handleOpenSetPassword}
                       className="text-[#008f85] hover:text-[#007068] font-semibold text-sm sm:text-base hover:underline cursor-pointer transition-colors"
                     >
                       Set Password
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleOpenUpdatePassword}
+                      className="text-[#008f85] hover:text-[#007068] font-semibold text-sm sm:text-base hover:underline cursor-pointer transition-colors"
+                    >
+                      Update Password
                     </button>
                   </div>
                   <p className="rounded-xl border border-teal-100 bg-teal-50/70 px-3.5 py-3 text-xs sm:text-sm leading-relaxed text-slate-600">
@@ -414,23 +497,29 @@ export default function MemberLogin() {
             ) : (
               <>
                 <div>
-                  <label htmlFor="member-activation-code" className="block text-slate-900 text-sm sm:text-base font-semibold mb-2">
-                    Activation Code
+                  <label htmlFor={authMode === 'update_password' ? 'member-reset-code' : 'member-activation-code'} className="block text-slate-900 text-sm sm:text-base font-semibold mb-2">
+                    {authMode === 'update_password' ? 'Password Reset Code' : 'Activation Code'}
                   </label>
                   <input
-                    id="member-activation-code"
+                    id={authMode === 'update_password' ? 'member-reset-code' : 'member-activation-code'}
                     type="text"
                     required
-                    value={activationCode}
-                    onChange={(event) => setActivationCode(event.target.value)}
-                    placeholder="Enter the code provided by your branch"
+                    value={authMode === 'update_password' ? resetCode : activationCode}
+                    onChange={(event) => (
+                      authMode === 'update_password'
+                        ? setResetCode(event.target.value)
+                        : setActivationCode(event.target.value)
+                    )}
+                    placeholder={authMode === 'update_password'
+                      ? 'Enter the password reset code'
+                      : 'Enter the code provided by your branch'}
                     autoComplete="one-time-code"
                     className="w-full h-12 sm:h-13.5 px-4 bg-white border border-slate-300 rounded-2xl text-slate-900 placeholder:text-slate-400 text-sm sm:text-base focus:outline-none focus:border-[#008f85] focus:ring-4 focus:ring-teal-100 transition-all shadow-xs"
                   />
                 </div>
                 <div>
                   <label htmlFor="member-new-password" className="block text-slate-900 text-sm sm:text-base font-semibold mb-2">
-                    Create Password
+                    {authMode === 'update_password' ? 'New Password' : 'Create Password'}
                   </label>
                   <div className="relative">
                     <input
@@ -486,7 +575,9 @@ export default function MemberLogin() {
                   disabled={isLoading}
                   className="w-full h-12 sm:h-13.5 px-6 rounded-2xl bg-[#008579] hover:bg-[#007469] text-white font-bold text-base sm:text-lg shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-70"
                 >
-                  {isLoading ? 'Creating Password...' : 'Create Password'}
+                  {isLoading
+                    ? authMode === 'update_password' ? 'Updating Password...' : 'Creating Password...'
+                    : authMode === 'update_password' ? 'Update Password' : 'Create Password'}
                 </button>
                 <button
                   type="button"
@@ -556,7 +647,7 @@ export default function MemberLogin() {
               <CheckCircle2 className="h-8 w-8" />
             </div>
             <h2 id="member-password-created-title" className="mt-4 text-xl font-black text-slate-900">
-              Password Created Successfully
+              {passwordSuccessMode === 'update' ? 'Password Updated Successfully' : 'Password Created Successfully'}
             </h2>
             <p className="mt-2 text-sm text-slate-600">
               Your password is ready. Sign in using Member ID <strong>{memberId}</strong> and your new password.

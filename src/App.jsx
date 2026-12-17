@@ -33,6 +33,7 @@ import StaffCashReconciliation from './pages/dashboard/StaffCashReconciliation';
 import StaffBranchHoliday from './pages/dashboard/StaffBranchHoliday';
 import BranchCashDayHolidays from './pages/dashboard/BranchCashDayHolidays';
 import CashDayReports from './pages/dashboard/CashDayReports';
+import OnlineTransactionReports from './pages/dashboard/OnlineTransactionReports';
 import StaffCashOperations from './pages/dashboard/StaffCashOperations';
 import StaffServiceRequests from './pages/dashboard/StaffServiceRequests';
 import StaffMembers from './pages/dashboard/StaffMembers';
@@ -53,6 +54,7 @@ import BranchManagerEmergencyCases from './pages/dashboard/BranchManagerEmergenc
 import BranchManagerSecurityEvents from './pages/dashboard/BranchManagerSecurityEvents';
 import BranchManagerMemberPasswordUpdate from './pages/dashboard/BranchManagerMemberPasswordUpdate';
 import BranchManagerMembershipSettings from './pages/dashboard/BranchManagerMembershipSettings';
+import BranchManagerWithdrawalLimit from './pages/dashboard/BranchManagerWithdrawalLimit';
 
 import SuperAdminDashboard from './pages/dashboard/SuperAdminDashboard';
 import SuperAdminOffices from './pages/dashboard/SuperAdminOffices';
@@ -281,6 +283,7 @@ function MainApp() {
         <Route path="/branch-admin/overview" element={<Navigate to="/branch-manager/dashboard" replace />} />
         <Route path="/branch-manager/members" element={<BranchManagerMembers />} />
         <Route path="/branch-admin/members" element={<BranchManagerMembers />} />
+        <Route path="/branch-manager/withdrawal-limit" element={<BranchManagerWithdrawalLimit />} />
         <Route path="/branch-manager/all-members" element={<BranchManagerAllMembers />} />
         <Route path="/branch-admin/all-members" element={<BranchManagerAllMembers />} />
         <Route path="/branch-manager/membership-settings" element={<BranchManagerMembershipSettings />} />
@@ -335,6 +338,8 @@ function MainApp() {
         <Route path="/branch-admin/branch-holidays" element={<BranchCashDayHolidays audience="branch_manager" />} />
         <Route path="/branch-manager/cash-day-reports" element={<CashDayReports audience="branch_manager" />} />
         <Route path="/branch-admin/cash-day-reports" element={<CashDayReports audience="branch_manager" />} />
+        <Route path="/branch-manager/online-transaction-reports" element={<OnlineTransactionReports audience="branch_manager" />} />
+        <Route path="/branch-admin/online-transaction-reports" element={<OnlineTransactionReports audience="branch_manager" />} />
         <Route path="/branch-manager/fd-mis-schemes" element={<StaffSchemeCatalogue key="branch-manager-fd" type="fd" portal="branch_manager" />} />
         <Route path="/branch-admin/fd-mis-schemes" element={<StaffSchemeCatalogue key="branch-manager-fd" type="fd" portal="branch_manager" />} />
         <Route path="/branch-manager/loan-schemes" element={<StaffSchemeCatalogue key="branch-manager-loan" type="loan" portal="branch_manager" />} />
@@ -394,6 +399,10 @@ function MainApp() {
           path="/staff/all-members/district"
           element={<BranchManagerAllMembers portal="staff" audience="district_accountant" />}
         />
+        <Route
+          path="/staff/all-members/branch-accountant"
+          element={<BranchManagerAllMembers portal="staff" audience="branch_accountant" />}
+        />
         <Route path="/staff/my-applications/member-registrations" element={<StaffMyApplications applicationType="member" />} />
         <Route path="/staff/my-applications/savings" element={<StaffMyApplications applicationType="savings" />} />
         <Route path="/staff/my-applications/shares" element={<StaffMyApplications applicationType="shares" />} />
@@ -414,13 +423,17 @@ function MainApp() {
         <Route path="/staff/account-applications/manager/savings" element={<StaffAccountApplicationsPage reviewer="branch_manager" accountType="savings" />} />
         <Route path="/staff/investment-enrollments/cashier" element={<StaffInvestmentEnrollmentsPage reviewer="cashier" />} />
         <Route path="/staff/investment-enrollments/accountant" element={<StaffInvestmentEnrollmentsPage reviewer="accountant" />} />
+        <Route path="/staff/investment-enrollments/district-accountant" element={<StaffInvestmentEnrollmentsPage reviewer="district_accountant" />} />
         <Route path="/staff/investment-enrollments/manager" element={<StaffInvestmentEnrollmentsPage reviewer="branch_manager" />} />
         <Route path="/staff/workflow-history" element={<StaffWorkflowHistoryPage />} />
         <Route path="/staff/approved-members" element={<ApprovedMembersPage />} />
         <Route path="/staff/cashier-holidays" element={<BranchCashDayHolidays audience="cashier" />} />
         <Route path="/staff/branch-manager-holidays" element={<BranchCashDayHolidays audience="branch_manager" portalRole="staff" />} />
+        <Route path="/staff/branch-manager/withdrawal-limit" element={<BranchManagerWithdrawalLimit portalRole="staff" />} />
         <Route path="/staff/cash-day-reports" element={<CashDayReports />} />
         <Route path="/staff/branch-manager/cash-day-reports" element={<CashDayReports audience="branch_manager" portalRole="staff" />} />
+        <Route path="/staff/online-transaction-reports" element={<OnlineTransactionReports audience="accountant" />} />
+        <Route path="/staff/branch-manager/online-transaction-reports" element={<OnlineTransactionReports audience="branch_manager" portalRole="staff" />} />
         <Route path="/staff/schemes" element={<StaffSchemeCatalogue key="loan" type="loan" />} />
         <Route path="/staff/loan-schemes" element={<StaffSchemeCatalogue key="loan" type="loan" />} />
         <Route path="/staff/investment-schemes" element={<StaffSchemeCatalogue key="investment" type="investment" />} />

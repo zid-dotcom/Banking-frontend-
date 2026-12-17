@@ -333,8 +333,10 @@ export default function CollectionAgentInvestmentCollections() {
       }]);
       setSelectedEnrollment(null);
       setSuccessMessage(`Collection submitted for ${selectedEnrollment.member_name} and sent to the Cashier for review.`);
-      await loadApprovedEnrollments();
-      void loadSubmittedTransactions(cashDay.cash_day_id);
+      await Promise.all([
+        loadApprovedEnrollments(),
+        loadSubmittedTransactions(cashDay.cash_day_id),
+      ]);
     } catch (error) {
       setSubmitError(error.message || 'Unable to submit this investment collection.');
     } finally {
