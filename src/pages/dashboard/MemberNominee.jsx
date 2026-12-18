@@ -166,7 +166,7 @@ export default function MemberNominee() {
       console.error(`Error opening document ${docType}:`, err);
       const rawField = nominee?.[`${docType}_url`] || nominee?.[docType];
       if (rawField && typeof rawField === 'string') {
-        const BASE_URL = import.meta.env.VITE_API_URL || 'https://banking-backend-qdoh.onrender.com';
+        const BASE_URL = import.meta.env.VITE_API_URL || 'https://bankingbackend-production-58c88825.up.railway.app';
         const cleanPath = rawField.startsWith('/') ? rawField : `/${rawField}`;
         const fullUrl = rawField.startsWith('http') ? rawField : `${BASE_URL}${cleanPath}`;
         setViewDoc({

@@ -9,6 +9,7 @@ import {
   RefreshCw,
   Pencil,
   Trash2,
+  Eye,
   CheckCircle2,
   XCircle,
   AlertCircle,
@@ -36,29 +37,82 @@ const OFFICE_TYPES = [
 
 const OFFICE_FILTER_TYPES = OFFICE_TYPES.slice(0, 4);
 
-const LOCATION_COLUMNS = [
-  { key: 'state_code', label: 'State Code', className: 'font-mono text-xs' },
-  { key: 'state_name', label: 'State Name', className: '' },
-  { key: 'district_code', label: 'District Code', className: 'font-mono text-xs' },
-  { key: 'district_name', label: 'District Name', className: '' },
-];
-
 const CREATE_OFFICE_TYPES = [
   { value: 'state', label: 'State Office' },
   { value: 'district', label: 'District Office' },
   { value: 'branch', label: 'Branch Office' },
 ];
 
+function OfficeDetailField({ label, value }) {
+  if (!hasOfficeDetailValue(value)) return null;
+  const displayValue = typeof value === 'boolean' ? value ? 'Yes' : 'No' : value;
+
+  return (
+    <div className="min-w-0 rounded-xl border border-slate-100 bg-slate-50/80 p-3">
+      <dt className="text-[10px] font-bold uppercase tracking-wide text-slate-400">{label}</dt>
+      <dd className="mt-1 break-words text-sm font-semibold text-slate-800">{displayValue}</dd>
+    </div>
+  );
+}
+
+function hasOfficeDetailValue(value) {
+  return value !== null && value !== undefined && (typeof value !== 'string' || value.trim() !== '');
+}
+
+function formatBankBalance(value) {
+  if (!hasOfficeDetailValue(value)) return 'Unavailable';
+  const rawBalance = String(value).trim();
+  if (rawBalance.toLowerCase() === 'not initialized') return 'Not Initialized';
+  const numericBalance = Number(rawBalance.replace(/[₹,\s]/g, ''));
+  if (!Number.isFinite(numericBalance)) return rawBalance;
+  return new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(numericBalance);
+}
+
+function formatCostCentreLockStatus(office, costCentre) {
+  const value = costCentre?.is_locked
+    ?? costCentre?.locked
+    ?? costCentre?.locked_status
+    ?? costCentre?.lock_status
+    ?? costCentre?.is_cost_centre_locked
+    ?? costCentre?.cost_centre_locked
+    ?? costCentre?.cost_centre_locked_status
+    ?? office?.is_cost_centre_locked
+    ?? office?.cost_centre_locked
+    ?? office?.cost_centre_locked_status;
+
+  if (!hasOfficeDetailValue(value)) return undefined;
+  if (typeof value === 'boolean') return value ? 'Locked' : 'Unlocked';
+  const normalized = String(value).trim().toLowerCase();
+  if (['locked', 'true', '1', 'yes'].includes(normalized)) return 'Locked';
+  if (['unlocked', 'false', '0', 'no'].includes(normalized)) return 'Unlocked';
+  return value;
+}
+
 export default function SuperAdminOffices() {
   const { t } = useTranslation();
   const [offices, setOffices] = useState([]);
   const [costCentres, setCostCentres] = useState([]);
+  const [branchBankBalances, setBranchBankBalances] = useState({});
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const [toast, setToast] = useState(null);
+  const [officeDetails, setOfficeDetails] = useState(null);
+  const [createdBranchForCredit, setCreatedBranchForCredit] = useState(null);
+  const [bankCreditTarget, setBankCreditTarget] = useState(null);
+  const [bankCreditAmount, setBankCreditAmount] = useState('');
+  const [bankCreditNote, setBankCreditNote] = useState('');
+  const [isSubmittingBankCredit, setIsSubmittingBankCredit] = useState(false);
+  const [bankCreditError, setBankCreditError] = useState('');
+  const [bankCreditRefreshError, setBankCreditRefreshError] = useState('');
+  const [bankCreditSuccess, setBankCreditSuccess] = useState('');
 
   // Modals state
   const [createModalOpen, setCreateModalOpen] = useState(false);
@@ -118,6 +172,33 @@ export default function SuperAdminOffices() {
     setTimeout(() => setToast(null), 4000);
   };
 
+  const loadBranchBankBalance = async (branchCode) => {
+    const normalizedBranchCode = String(branchCode ?? '').trim();
+    if (!normalizedBranchCode) return false;
+
+    setBranchBankBalances((previous) => ({
+      ...previous,
+      [normalizedBranchCode]: { status: 'loading' },
+    }));
+    try {
+      const data = await superadminApi.getBranchBankBalance(normalizedBranchCode);
+      setBranchBankBalances((previous) => ({
+        ...previous,
+        [normalizedBranchCode]: { status: 'loaded', data },
+      }));
+      return true;
+    } catch (balanceError) {
+      setBranchBankBalances((previous) => ({
+        ...previous,
+        [normalizedBranchCode]: {
+          status: 'error',
+          message: balanceError.message || 'Unable to load bank balance.',
+        },
+      }));
+      return false;
+    }
+  };
+
   const fetchOffices = async () => {
     setIsLoading(true);
     setError(null);
@@ -126,13 +207,69 @@ export default function SuperAdminOffices() {
         superadminApi.getOffices(),
         superadminApi.getCostCentres(),
       ]);
-      setOffices(Array.isArray(data) ? data : []);
+      const officeList = Array.isArray(data) ? data : [];
+      const branches = officeList.filter((office) => office.office_type === 'branch' && office.code);
+      const loadingBalances = {};
+      branches.forEach((branch) => {
+        loadingBalances[branch.code] = { status: 'loading' };
+      });
+      setOffices(officeList);
       setCostCentres(Array.isArray(centres) ? centres : []);
+      setBranchBankBalances(loadingBalances);
+      branches.forEach((branch) => {
+        void loadBranchBankBalance(branch.code);
+      });
     } catch (err) {
       console.error('Failed to load offices:', err);
       setError(err.message || 'Unable to load offices');
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const openBankCreditModal = (branch) => {
+    setCreatedBranchForCredit(null);
+    setBankCreditTarget(branch);
+    setBankCreditAmount('');
+    setBankCreditNote('');
+    setBankCreditError('');
+    setBankCreditRefreshError('');
+    setBankCreditSuccess('');
+  };
+
+  const handleBankCreditSubmit = async (event) => {
+    event.preventDefault();
+    if (!bankCreditTarget?.code || isSubmittingBankCredit) return;
+
+    const rawAmount = bankCreditAmount.trim();
+    const amount = Number(rawAmount);
+    if (!rawAmount || !Number.isFinite(amount) || amount < 0) {
+      setBankCreditError('Enter a valid credit amount of zero or more.');
+      return;
+    }
+
+    setIsSubmittingBankCredit(true);
+    setBankCreditError('');
+    setBankCreditRefreshError('');
+    setBankCreditSuccess('');
+    try {
+      const trimmedNote = bankCreditNote.trim();
+      await superadminApi.createBranchBankCredit(bankCreditTarget.code, {
+        amount,
+        ...(trimmedNote ? { note: trimmedNote } : {}),
+      });
+      setBankCreditAmount('');
+      setBankCreditNote('');
+
+      const refreshed = await loadBranchBankBalance(bankCreditTarget.code);
+      if (!refreshed) {
+        setBankCreditRefreshError('Credit was added, but the latest balance could not be refreshed.');
+      }
+      setBankCreditSuccess('Bank credit added successfully.');
+    } catch (creditError) {
+      setBankCreditError(creditError.message || 'Unable to add bank credit.');
+    } finally {
+      setIsSubmittingBankCredit(false);
     }
   };
 
@@ -164,16 +301,6 @@ export default function SuperAdminOffices() {
       return matchQuery && matchType && matchStatus;
     });
   }, [offices, searchQuery, typeFilter, statusFilter]);
-
-  const visibleLocationColumns = useMemo(
-    () => LOCATION_COLUMNS.filter(({ key }) =>
-      filteredOffices.some((office) => {
-        const value = office[key];
-        return value !== null && value !== undefined && String(value).trim() !== '';
-      }),
-    ),
-    [filteredOffices],
-  );
 
   // Statistics
   const stats = useMemo(() => {
@@ -333,10 +460,12 @@ export default function SuperAdminOffices() {
     }
 
     setIsCreating(true);
+    const createdOfficeName = createForm.name.trim();
+    const createdOfficeType = createForm.office_type;
     try {
       const res = await superadminApi.createOffice({
-        name: createForm.name.trim(),
-        office_type: createForm.office_type,
+        name: createdOfficeName,
+        office_type: createdOfficeType,
         parent_code: createForm.parent_code.trim() || null,
       });
       showToast(`Office "${createForm.name}" created successfully! Generated code: ${res?.code || ''}`, 'success');
@@ -347,6 +476,16 @@ export default function SuperAdminOffices() {
         parent_code: '',
       });
       setSelectedStateForBranch('');
+      if (createdOfficeType === 'branch' && res?.code) {
+        setCreatedBranchForCredit({
+          ...res,
+          code: res.code,
+          name: res.name || createdOfficeName,
+          office_type: 'branch',
+        });
+      } else if (createdOfficeType === 'branch') {
+        showToast('Branch created, but the API did not return its branch code for initial bank credit.', 'error');
+      }
       fetchOffices();
     } catch (err) {
       alert(`Error creating office: ${err.message}`);
@@ -423,6 +562,68 @@ export default function SuperAdminOffices() {
   ) || costCentres.find((centre) => office.cost_centre && (
     centre.code === office.cost_centre || centre.name === office.cost_centre
   ));
+
+  const officeDetailsCostCentre = officeDetails ? getOfficeCostCentre(officeDetails) : null;
+  const officeCostCentreFallback = typeof officeDetails?.cost_centre === 'string'
+    ? officeDetails.cost_centre
+    : undefined;
+  const officeDetailsCostCentreCode = officeDetailsCostCentre?.code
+    || officeDetails?.cost_centre_code
+    || officeCostCentreFallback;
+  const officeDetailsCostCentreName = officeDetailsCostCentre?.name
+    || officeDetails?.cost_centre_name
+    || (officeCostCentreFallback && officeCostCentreFallback !== officeDetailsCostCentreCode
+      ? officeCostCentreFallback
+      : undefined);
+  const officeDetailsCostCentreStatus = officeDetailsCostCentre?.status
+    ?? (typeof officeDetailsCostCentre?.is_active === 'boolean'
+      ? officeDetailsCostCentre.is_active ? 'Active' : 'Inactive'
+      : undefined);
+  const officeDetailsCostCentreFields = [
+    {
+      label: 'Assigned Office Code',
+      value: officeDetailsCostCentre?.branch_office_code
+        || officeDetailsCostCentre?.branch_code
+        || officeDetailsCostCentre?.office_code,
+    },
+    { label: 'Cost Centre Status', value: officeDetailsCostCentreStatus },
+    { label: 'Description', value: officeDetailsCostCentre?.description },
+  ].filter(({ value }) => hasOfficeDetailValue(value));
+  const officeDetailsStatus = officeDetails?.status === 'active'
+    ? 'Active'
+    : officeDetails?.status === 'inactive' ? 'Inactive' : officeDetails?.status;
+  const officeDetailsParent = officeDetails?.parent_office_name
+    || officeDetails?.parent_name
+    || officeDetails?.parent_code;
+  const officeDetailsLockStatus = officeDetails
+    ? formatCostCentreLockStatus(officeDetails, officeDetailsCostCentre)
+    : undefined;
+  const hasBasicOfficeDetails = [
+    officeDetails?.code,
+    officeDetails?.account_number_code,
+    officeDetails?.name,
+    getOfficeTypeLabel(officeDetails?.office_type),
+    officeDetailsStatus,
+  ].some(hasOfficeDetailValue);
+  const hasHierarchyDetails = [
+    officeDetailsParent,
+    officeDetails?.state_code,
+    officeDetails?.state_name,
+    officeDetails?.district_code,
+    officeDetails?.district_name,
+  ].some(hasOfficeDetailValue);
+  const hasCostCentreDetails = [
+    officeDetailsCostCentreCode,
+    officeDetailsCostCentreName,
+    officeDetailsLockStatus,
+    ...officeDetailsCostCentreFields.map(({ value }) => value),
+  ].some(hasOfficeDetailValue);
+  const showOfficeCostCentreSection = hasCostCentreDetails || officeDetails?.office_type === 'branch';
+  const showBankBalanceSection = officeDetails?.office_type === 'branch';
+  const officeDetailsBankBalance = officeDetails ? branchBankBalances[officeDetails.code] : null;
+  const officeDetailsSectionCount = [hasBasicOfficeDetails, hasHierarchyDetails, showOfficeCostCentreSection, showBankBalanceSection]
+    .filter(Boolean)
+    .length;
 
   const availableCostCentres = costCentres.filter((centre) =>
     !centre.branch_office_code && !centre.branch_code && !centre.office_code
@@ -569,14 +770,6 @@ export default function SuperAdminOffices() {
                 <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
                 <span>Refresh</span>
               </button>
-              <button
-                type="button"
-                onClick={() => setCreateModalOpen(true)}
-                className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#00b4a7] to-[#14b8a6] hover:from-[#009b8f] hover:to-[#0f9f90] text-slate-950 font-bold text-xs sm:text-sm shadow-md shadow-teal-500/20 transition-all flex items-center gap-2 cursor-pointer active:scale-95"
-              >
-                <PlusCircle className="w-4 h-4" />
-                <span>Create Office</span>
-              </button>
             </div>
           </div>
 
@@ -628,7 +821,7 @@ export default function SuperAdminOffices() {
             />
           </div>
 
-          <div className="flex items-center gap-2.5 w-full sm:w-auto justify-end">
+          <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto justify-end">
             {/* Type selector */}
             <select
               value={typeFilter}
@@ -651,6 +844,14 @@ export default function SuperAdminOffices() {
               <option value="active">Active Only</option>
               <option value="inactive">Inactive Only</option>
             </select>
+            <button
+              type="button"
+              onClick={() => setCreateModalOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#00b4a7] to-[#14b8a6] px-4 py-2 text-xs font-bold text-slate-950 shadow-sm shadow-teal-500/20 transition-all hover:from-[#009b8f] hover:to-[#0f9f90] active:scale-95"
+            >
+              <PlusCircle className="h-4 w-4" />
+              <span>Create Office</span>
+            </button>
           </div>
         </div>
 
@@ -676,111 +877,78 @@ export default function SuperAdminOffices() {
             <table className="w-full text-left text-sm border-collapse">
               <thead className="bg-slate-50/80 text-[11px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-100">
                 <tr>
-                  <th className="py-4 px-5">Code</th>
-                  <th className="py-4 px-5">Account Number Code</th>
-                  <th className="py-4 px-5">Office Name</th>
-                  {visibleLocationColumns.map(({ key, label }) => (
-                    <th key={key} className="py-4 px-5">{label}</th>
-                  ))}
-                  <th className="py-4 px-5">Type</th>
-                  <th className="py-4 px-5">Parent Office</th>
-                  <th className="py-4 px-5">Cost Centre</th>
-                  <th className="py-4 px-5">Assign</th>
-                  <th className="py-4 px-5">Status</th>
-                  <th className="py-4 px-5 text-right">Actions</th>
+                  <th className="whitespace-nowrap py-3 px-3">Office Code</th>
+                  <th className="whitespace-nowrap py-3 px-3">Office Name</th>
+                  <th className="whitespace-nowrap py-3 px-3">Office Type</th>
+                  <th className="whitespace-nowrap py-3 px-3">Parent Office</th>
+                  <th className="whitespace-nowrap py-3 px-3">Status</th>
+                  <th className="whitespace-nowrap py-3 px-3 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs sm:text-sm text-slate-700">
                 {isLoading ? (
                   <tr>
-                    <td colSpan={9 + visibleLocationColumns.length} className="py-12 text-center text-slate-400 font-medium">
+                    <td colSpan={6} className="py-12 text-center text-slate-400 font-medium">
                       <RefreshCw className="w-6 h-6 animate-spin mx-auto text-[#00b4a7] mb-2" />
                       Loading offices from central database...
                     </td>
                   </tr>
                 ) : filteredOffices.length === 0 ? (
                   <tr>
-                    <td colSpan={9 + visibleLocationColumns.length} className="py-12 text-center text-slate-400 font-medium">
+                    <td colSpan={6} className="py-12 text-center text-slate-400 font-medium">
                       No matching offices found.
                     </td>
                   </tr>
                 ) : (
                   filteredOffices.map((office) => {
-                    const assignedCentre = getOfficeCostCentre(office);
-                    const isBranchOffice = office.office_type === 'branch';
                     return (
                     <tr key={office.id || office.code} className="hover:bg-slate-50/70 transition-colors">
-                      <td className="py-4 px-5 font-mono font-bold text-slate-900">
+                      <td className="py-3 px-3 font-mono text-xs font-bold text-slate-900">
                         {office.code}
                       </td>
-                      <td className="py-4 px-5 font-mono text-slate-700">
-                        {office.account_number_code || '—'}
-                      </td>
-                      <td className="py-4 px-5 font-semibold text-slate-900">
+                      <td className="py-3 px-3 font-semibold text-slate-900">
                         {office.name}
                       </td>
-                      {visibleLocationColumns.map(({ key, className }) => (
-                        <td key={key} className={`py-4 px-5 text-slate-600 ${className}`}>
-                          {office[key] || '—'}
-                        </td>
-                      ))}
-                      <td className="py-4 px-5">
+                      <td className="py-3 px-3">
                         <span className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${getOfficeTypeBadge(office.office_type)}`}>
                           {getOfficeTypeLabel(office.office_type)}
                         </span>
                       </td>
-                      <td className="py-4 px-5 text-slate-500 font-mono text-xs">
+                      <td className="py-3 px-3 text-slate-500 font-mono text-xs">
                         {office.parent_code || '—'}
                       </td>
-                      <td className="py-4 px-5">
-                        {assignedCentre ? (
-                          <div>
-                            <p className="font-semibold text-slate-800">{assignedCentre.name || office.cost_centre}</p>
-                            <p className="mt-0.5 font-mono text-[11px] text-slate-500">{assignedCentre.code || office.cost_centre}</p>
-                          </div>
-                        ) : isBranchOffice ? (
-                          <button
-                            type="button"
-                            onClick={() => setCostCentreForm({ branch: office, name: '' })}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-teal-200 bg-teal-50 px-2.5 py-1.5 text-xs font-bold text-teal-800 hover:bg-teal-100"
-                          >
-                            <PlusCircle className="h-3.5 w-3.5" /> Add cost centre
-                          </button>
-                        ) : <span className="text-slate-400">—</span>}
-                      </td>
-                      <td className="py-4 px-5">
-                        {isBranchOffice ? (
-                          <button
-                            type="button"
-                            disabled={Boolean(assignedCentre) || availableCostCentres.length === 0}
-                            title={assignedCentre ? 'This branch already has a cost centre' : availableCostCentres.length === 0 ? 'Create an unassigned cost centre first' : 'Assign an existing cost centre'}
-                            onClick={() => {
-                              setSelectedCostCentreCode(availableCostCentres[0]?.code || '');
-                              setAssignmentModal(office);
-                            }}
-                            className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-700 hover:border-teal-300 hover:bg-teal-50 disabled:cursor-not-allowed disabled:opacity-50"
-                          >
-                            {assignedCentre ? 'Assigned' : 'Assign'}
-                          </button>
-                        ) : <span className="text-slate-400">—</span>}
-                      </td>
-                      <td className="py-4 px-5">
-                        <button
-                          type="button"
-                          onClick={() => handleToggleStatus(office)}
-                          role="switch"
-                          aria-checked={office.status === 'active'}
-                          title={office.status === 'active' ? 'Deactivate office' : 'Activate office'}
-                          className="inline-flex items-center gap-2 cursor-pointer"
-                        >
-                          <span className={`relative inline-flex h-6 w-11 flex-shrink-0 rounded-full transition-colors ${office.status === 'active' ? 'bg-emerald-500' : 'bg-slate-300'}`}>
-                            <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${office.status === 'active' ? 'translate-x-5' : 'translate-x-0.5'}`} />
+                      <td className="py-3 px-3">
+                        {office.office_type === 'central' ? (
+                          <span className={`text-[11px] font-bold ${office.status === 'active' ? 'text-emerald-700' : 'text-slate-500'}`}>
+                            {office.status === 'active' ? 'Active' : 'Inactive'}
                           </span>
-                          <span className={`text-[11px] font-bold ${office.status === 'active' ? 'text-emerald-700' : 'text-slate-500'}`}>{office.status === 'active' ? 'Active' : 'Inactive'}</span>
-                        </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleToggleStatus(office)}
+                            role="switch"
+                            aria-checked={office.status === 'active'}
+                            title={office.status === 'active' ? 'Deactivate office' : 'Activate office'}
+                            className="inline-flex items-center gap-2 cursor-pointer"
+                          >
+                            <span className={`relative inline-flex h-6 w-11 flex-shrink-0 rounded-full transition-colors ${office.status === 'active' ? 'bg-emerald-500' : 'bg-slate-300'}`}>
+                              <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${office.status === 'active' ? 'translate-x-5' : 'translate-x-0.5'}`} />
+                            </span>
+                            <span className={`text-[11px] font-bold ${office.status === 'active' ? 'text-emerald-700' : 'text-slate-500'}`}>{office.status === 'active' ? 'Active' : 'Inactive'}</span>
+                          </button>
+                        )}
                       </td>
-                      <td className="py-4 px-5 text-right">
+                      <td className="py-3 px-3 text-right">
                         <div className="inline-flex items-center gap-1 justify-end">
+                          <button
+                            type="button"
+                            onClick={() => setOfficeDetails(office)}
+                            title="View Office Details"
+                            aria-label={`View details for ${office.name || office.code}`}
+                            className="p-1.5 rounded-lg text-teal-700 hover:text-teal-900 hover:bg-teal-50 transition-colors cursor-pointer"
+                          >
+                            <Eye className="w-4 h-4" />
+                          </button>
                           <button
                             type="button"
                             onClick={() => {
@@ -813,6 +981,331 @@ export default function SuperAdminOffices() {
             </table>
           </div>
         </div>
+
+        {officeDetails && (
+          <div
+            className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs"
+            onClick={() => setOfficeDetails(null)}
+          >
+            <section
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="office-details-title"
+              className={`max-h-[90vh] w-full ${officeDetailsSectionCount > 1 ? 'max-w-3xl' : 'max-w-md'} overflow-y-auto rounded-2xl border border-slate-100 bg-white p-4 shadow-2xl sm:p-5`}
+              onClick={(event) => event.stopPropagation()}
+            >
+              <div className="mb-4 flex items-center justify-between gap-3 border-b border-slate-100 pb-3">
+                <div>
+                  <h2 id="office-details-title" className="text-lg font-bold text-slate-900">Office Details</h2>
+                  <p className="mt-0.5 text-xs text-slate-500">{officeDetails.name || officeDetails.code || 'Selected office'}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setOfficeDetails(null)}
+                  aria-label="Close office details"
+                  className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              <div className={`grid gap-3 ${officeDetailsSectionCount > 1 ? 'md:grid-cols-2' : 'grid-cols-1'}`}>
+                {hasBasicOfficeDetails && (
+                  <section className="rounded-xl border border-slate-200 p-3">
+                  <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-slate-800">
+                    <Building2 className="h-4 w-4 text-teal-700" />
+                    Basic Office Information
+                  </h3>
+                  <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <OfficeDetailField label="Office Code" value={officeDetails.code} />
+                    <OfficeDetailField label="Account Number Code" value={officeDetails.account_number_code} />
+                    <OfficeDetailField label="Office Name" value={officeDetails.name} />
+                    <OfficeDetailField label="Office Type" value={getOfficeTypeLabel(officeDetails.office_type)} />
+                    <OfficeDetailField label="Status" value={officeDetailsStatus} />
+                  </dl>
+                  </section>
+                )}
+
+                {hasHierarchyDetails && (
+                  <section className="rounded-xl border border-slate-200 p-3">
+                  <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-slate-800">
+                    <MapPin className="h-4 w-4 text-teal-700" />
+                    Hierarchy &amp; Location
+                  </h3>
+                  <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <OfficeDetailField label="Parent Office" value={officeDetailsParent} />
+                    <OfficeDetailField label="State Code" value={officeDetails.state_code} />
+                    <OfficeDetailField label="State Name" value={officeDetails.state_name} />
+                    <OfficeDetailField label="District Code" value={officeDetails.district_code} />
+                    <OfficeDetailField label="District Name" value={officeDetails.district_name} />
+                  </dl>
+                  </section>
+                )}
+
+                {showOfficeCostCentreSection && (
+                  <section className="rounded-xl border border-slate-200 p-3">
+                  <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-slate-800">
+                    <Landmark className="h-4 w-4 text-teal-700" />
+                    Cost Centre Information
+                  </h3>
+                  <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <OfficeDetailField label="Cost Centre Code" value={officeDetailsCostCentreCode} />
+                    <OfficeDetailField label="Cost Centre Name" value={officeDetailsCostCentreName} />
+                    <OfficeDetailField
+                      label="Cost Centre Locked Status"
+                      value={officeDetailsLockStatus}
+                    />
+                    {officeDetailsCostCentreFields.map(({ label, value }) => (
+                      <OfficeDetailField key={label} label={label} value={value} />
+                    ))}
+                  </dl>
+                  {officeDetails.office_type === 'branch' && (
+                    officeDetailsCostCentre ? (
+                      <span className="mt-3 inline-flex rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700">
+                        Assigned
+                      </span>
+                    ) : (
+                      <div className="mt-3 flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const branch = officeDetails;
+                            setOfficeDetails(null);
+                            setCostCentreForm({ branch, name: '' });
+                          }}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-xs font-bold text-teal-800 hover:bg-teal-100"
+                        >
+                          <PlusCircle className="h-3.5 w-3.5" /> Add cost centre
+                        </button>
+                        <button
+                          type="button"
+                          disabled={availableCostCentres.length === 0}
+                          title={availableCostCentres.length === 0 ? 'Create an unassigned cost centre first' : 'Assign an existing cost centre'}
+                          onClick={() => {
+                            const branch = officeDetails;
+                            setSelectedCostCentreCode(availableCostCentres[0]?.code || '');
+                            setOfficeDetails(null);
+                            setAssignmentModal(branch);
+                          }}
+                          className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700 hover:border-teal-300 hover:bg-teal-50 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          Assign existing
+                        </button>
+                      </div>
+                    )
+                  )}
+                  </section>
+                )}
+
+                {showBankBalanceSection && (
+                  <section className="rounded-xl border border-slate-200 p-3">
+                    <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-slate-800">
+                      <Landmark className="h-4 w-4 text-teal-700" />
+                      Bank Balance
+                    </h3>
+                    {officeDetailsBankBalance?.status === 'loading' ? (
+                      <p className="flex items-center gap-2 text-sm text-slate-500">
+                        <RefreshCw className="h-4 w-4 animate-spin text-teal-700" />
+                        Loading branch bank balance...
+                      </p>
+                    ) : officeDetailsBankBalance?.status === 'error' ? (
+                      <div>
+                        <p role="alert" className="text-sm text-rose-700">
+                          Unable to load balance: {officeDetailsBankBalance.message}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => void loadBranchBankBalance(officeDetails.code)}
+                          className="mt-2 text-xs font-bold text-teal-700 underline underline-offset-2"
+                        >
+                          Retry balance
+                        </button>
+                      </div>
+                    ) : officeDetailsBankBalance?.status === 'loaded' ? (
+                      <dl className="grid gap-2">
+                        <OfficeDetailField
+                          label="Current Balance"
+                          value={formatBankBalance(officeDetailsBankBalance.data?.current_balance)}
+                        />
+                      </dl>
+                    ) : (
+                      <p className="text-sm text-slate-500">Balance has not been loaded.</p>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => openBankCreditModal(officeDetails)}
+                      className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-3 py-2 text-xs font-bold text-white hover:bg-teal-800"
+                    >
+                      <PlusCircle className="h-3.5 w-3.5" />
+                      Add Bank Credit
+                    </button>
+                  </section>
+                )}
+              </div>
+            </section>
+          </div>
+        )}
+
+        {createdBranchForCredit && (
+          <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
+            <section
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="initial-bank-credit-title"
+              className="w-full max-w-md rounded-2xl border border-slate-100 bg-white p-5 shadow-2xl"
+            >
+              <h2 id="initial-bank-credit-title" className="text-lg font-bold text-slate-900">
+                Branch Created Successfully
+              </h2>
+              <p className="mt-1 text-sm text-slate-600">
+                Add an initial bank credit for {createdBranchForCredit.name} ({createdBranchForCredit.code}) now?
+              </p>
+              <div className="mt-5 flex flex-wrap justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setCreatedBranchForCredit(null)}
+                  className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50"
+                >
+                  Skip for Now
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openBankCreditModal(createdBranchForCredit)}
+                  className="inline-flex items-center gap-2 rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-teal-800"
+                >
+                  <PlusCircle className="h-4 w-4" />
+                  Add Initial Bank Credit
+                </button>
+              </div>
+            </section>
+          </div>
+        )}
+
+        {bankCreditTarget && (
+          <div
+            className="fixed inset-0 z-[90] flex items-center justify-center overflow-y-auto bg-slate-950/60 p-4 backdrop-blur-xs"
+            onMouseDown={(event) => {
+              if (event.target === event.currentTarget && !isSubmittingBankCredit) setBankCreditTarget(null);
+            }}
+          >
+            <form
+              onSubmit={handleBankCreditSubmit}
+              className="w-full max-w-md rounded-2xl border border-slate-100 bg-white p-5 shadow-2xl"
+            >
+              <div className="mb-4 flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
+                <div>
+                  <h2 id="branch-bank-credit-title" className="text-lg font-bold text-slate-900">Add Bank Credit</h2>
+                  <p className="mt-1 text-sm text-slate-600">
+                    {bankCreditTarget.name} <span className="font-mono text-xs">({bankCreditTarget.code})</span>
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setBankCreditTarget(null)}
+                  disabled={isSubmittingBankCredit}
+                  aria-label="Close bank credit form"
+                  className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 disabled:opacity-50"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              {bankCreditError && (
+                <p role="alert" className="mb-3 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
+                  {bankCreditError}
+                </p>
+              )}
+              {bankCreditRefreshError && (
+                <p role="alert" className="mb-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+                  {bankCreditRefreshError}
+                </p>
+              )}
+
+              <label className="grid gap-1.5 text-xs font-bold text-slate-700">
+                Credit Amount
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  required
+                  value={bankCreditAmount}
+                  onChange={(event) => setBankCreditAmount(event.target.value)}
+                  disabled={isSubmittingBankCredit}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-normal text-slate-800 outline-none focus:border-teal-500 disabled:opacity-50"
+                  placeholder="0.00"
+                />
+              </label>
+              <label className="mt-3 grid gap-1.5 text-xs font-bold text-slate-700">
+                Note (optional)
+                <textarea
+                  value={bankCreditNote}
+                  onChange={(event) => setBankCreditNote(event.target.value)}
+                  maxLength={1000}
+                  rows={3}
+                  disabled={isSubmittingBankCredit}
+                  className="w-full resize-y rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-normal text-slate-800 outline-none focus:border-teal-500 disabled:opacity-50"
+                  placeholder="Add a note for this credit"
+                />
+              </label>
+              <div className="mt-5 flex justify-end gap-2 border-t border-slate-100 pt-4">
+                <button
+                  type="button"
+                  onClick={() => setBankCreditTarget(null)}
+                  disabled={isSubmittingBankCredit}
+                  className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                >
+                  Close
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmittingBankCredit}
+                  className="inline-flex items-center gap-2 rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {isSubmittingBankCredit && <RefreshCw className="h-4 w-4 animate-spin" />}
+                  {isSubmittingBankCredit ? 'Submitting...' : 'Add Bank Credit'}
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
+
+        {bankCreditSuccess && !isSubmittingBankCredit && bankCreditTarget && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
+            <section
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="bank-credit-success-title"
+              className="w-full max-w-sm rounded-2xl border border-slate-100 bg-white p-6 text-center shadow-2xl"
+            >
+              <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+                <CheckCircle2 className="h-6 w-6" />
+              </span>
+              <h2 id="bank-credit-success-title" className="mt-4 text-lg font-bold text-slate-900">
+                Bank Credit Added Successfully
+              </h2>
+              <p role="status" className="mt-2 text-sm text-slate-600">
+                The bank credit for {bankCreditTarget.name} ({bankCreditTarget.code}) was saved.
+              </p>
+              {bankCreditRefreshError && (
+                <p role="alert" className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-left text-xs text-amber-800">
+                  {bankCreditRefreshError}
+                </p>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  const branch = bankCreditTarget;
+                  setBankCreditSuccess('');
+                  setBankCreditTarget(null);
+                  setOfficeDetails(branch);
+                }}
+                className="mt-5 w-full rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-teal-800"
+              >
+                OK
+              </button>
+            </section>
+          </div>
+        )}
 
         {/* =====================================================================
             MODAL: CREATE OFFICE (POST /superadmin/offices)

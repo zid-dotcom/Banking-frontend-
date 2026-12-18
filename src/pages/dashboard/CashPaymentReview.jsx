@@ -67,6 +67,16 @@ function formatColumnLabel(key) {
     .replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
+function isImageDocumentField(key, value) {
+  if (typeof value !== 'string' || !/^https?:\/\//i.test(value)) return false;
+  if (!/(photo|signature|aadhaar|aadhar|screenshot|image)/i.test(key)) return false;
+  try {
+    return !new URL(value).pathname.toLowerCase().endsWith('.pdf');
+  } catch {
+    return false;
+  }
+}
+
 function formatCellValue(value, key) {
   if (value === null || value === undefined || value === '') return '—';
   if (typeof value === 'boolean') return value ? 'Yes' : 'No';
@@ -208,6 +218,8 @@ export default function CashPaymentReview() {
   const [busyCode, setBusyCode] = useState('');
   const [decisionModal, setDecisionModal] = useState(null);
   const [detailsApplication, setDetailsApplication] = useState(null);
+  const [imagePreview, setImagePreview] = useState(null);
+  const [imagePreviewError, setImagePreviewError] = useState(false);
   const [feedback, setFeedback] = useState(null);
   const [reviewTab, setReviewTab] = useState('cash');
   const flattenedApplications = useMemo(
@@ -587,13 +599,28 @@ export default function CashPaymentReview() {
                         }
                         const displayValue = formatDetailValue(value, key);
                         const isUrl = typeof value === 'string' && /^https?:\/\//i.test(value);
+                        const imageUrl = isImageDocumentField(key, value)
+                          ? resolveMemberRegistrationQrUrl(value)
+                          : '';
+                        const fieldLabel = formatColumnLabel(key).replace(/\s*(?:\/\s*)?Url$/i, '');
                         return (
                           <div key={key} className="min-w-0 rounded-xl bg-slate-50 p-3">
                             <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                              {formatColumnLabel(key)}
+                              {fieldLabel}
                             </dt>
                             <dd className="mt-1 break-words whitespace-pre-wrap text-sm text-slate-800">
-                              {isUrl ? (
+                              {imageUrl ? (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setImagePreview({ url: imageUrl, label: fieldLabel });
+                                    setImagePreviewError(false);
+                                  }}
+                                  className="inline-flex items-center gap-1.5 rounded-lg border border-teal-200 bg-white px-3 py-1.5 font-semibold text-teal-800 hover:bg-teal-50"
+                                >
+                                  <Eye className="h-4 w-4" /> View
+                                </button>
+                              ) : isUrl ? (
                                 <a
                                   href={resolveMemberRegistrationQrUrl(value)}
                                   target="_blank"
@@ -621,6 +648,52 @@ export default function CashPaymentReview() {
                 Close
               </button>
             </footer>
+          </section>
+        </div>
+      )}
+      {imagePreview && (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/80 p-4">
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="cash-application-image-title"
+            className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
+          >
+            <header className="flex items-center justify-between gap-4 border-b border-slate-200 px-5 py-4">
+              <h2 id="cash-application-image-title" className="text-sm font-bold text-slate-900">
+                {imagePreview.label}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setImagePreview(null)}
+                aria-label="Close image preview"
+                className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </header>
+            <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-slate-100 p-4">
+              {imagePreviewError ? (
+                <div className="text-center text-sm text-slate-600">
+                  <p>Unable to display this image preview.</p>
+                  <a
+                    href={imagePreview.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mt-2 inline-block font-semibold text-teal-800 underline"
+                  >
+                    Open image in a new tab
+                  </a>
+                </div>
+              ) : (
+                <img
+                  src={imagePreview.url}
+                  alt={imagePreview.label}
+                  onError={() => setImagePreviewError(true)}
+                  className="max-h-[78vh] max-w-full object-contain"
+                />
+              )}
+            </div>
           </section>
         </div>
       )}

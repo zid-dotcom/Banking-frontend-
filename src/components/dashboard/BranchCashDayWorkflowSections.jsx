@@ -10,6 +10,7 @@ import {
   Clock3,
   FileCheck2,
   Loader2,
+  PlusCircle,
   RefreshCw,
   Search,
   Send,
@@ -20,17 +21,21 @@ import {
   correctAccountantBranchOpening,
   createCashierSavingsTransaction,
   decideAccountantBranchClosing,
+  decideCashierAdditionalOpening,
   decideCashierBranchCollection,
   decideCashierBranchOpening,
   getAccountantBranchCashDay,
+  getAccountantBranchBankBalance,
   getAccountantBranchHolidays,
   getAccountantPendingBranchClosings,
   getAccountantTodayBranchCashDays,
   getCashierCurrentBranchCashDay,
+  getCashierPendingAdditionalOpenings,
   getCashierPendingBranchCollections,
   getCashierPendingBranchOpenings,
   lookupCashierSavingsAccount,
   markAccountantBranchHoliday,
+  submitAccountantAdditionalOpeningCash,
   submitAccountantBranchOpening,
   submitCashierBranchClosing,
 } from '../../services/branchCashDayApiService';
@@ -252,6 +257,13 @@ export function AccountantBranchCashDayPanel() {
   const [todayCashDays, setTodayCashDays] = useState([]);
   const [todayLoading, setTodayLoading] = useState(true);
   const [todayError, setTodayError] = useState('');
+  const [additionalOpeningDay, setAdditionalOpeningDay] = useState(null);
+  const [additionalOpeningAmount, setAdditionalOpeningAmount] = useState('');
+  const [additionalOpeningNote, setAdditionalOpeningNote] = useState('');
+  const [additionalOpeningBusy, setAdditionalOpeningBusy] = useState(false);
+  const [additionalOpeningError, setAdditionalOpeningError] = useState('');
+  const [additionalOpeningSuccessMessage, setAdditionalOpeningSuccessMessage] = useState('');
+  const [branchBankBalance, setBranchBankBalance] = useState({ status: 'loading', data: null, error: '' });
   const [currentBusinessDate, setCurrentBusinessDate] = useState(todayISO);
   const [openingDate, setOpeningDate] = useState(todayISO);
   const [openingAmount, setOpeningAmount] = useState('');
@@ -272,6 +284,24 @@ export function AccountantBranchCashDayPanel() {
   const [selectedDetails, setSelectedDetails] = useState(null);
   const [loadingDetailsId, setLoadingDetailsId] = useState(null);
   const [detailsError, setDetailsError] = useState('');
+
+  const loadBranchBankBalance = useCallback(async () => {
+    setBranchBankBalance({ status: 'loading', data: null, error: '' });
+    try {
+      const data = unwrapObject(await getAccountantBranchBankBalance());
+      if (!data || data.current_balance === null || data.current_balance === undefined || data.current_balance === '') {
+        setBranchBankBalance({ status: 'unavailable', data, error: '' });
+        return;
+      }
+      setBranchBankBalance({ status: 'loaded', data, error: '' });
+    } catch (error) {
+      setBranchBankBalance({
+        status: 'error',
+        data: null,
+        error: error.message || 'Unable to load branch bank balance.',
+      });
+    }
+  }, []);
 
   const refreshTodayCashDays = useCallback(async (silent = false) => {
     if (!silent) setTodayLoading(true);
@@ -296,6 +326,53 @@ export function AccountantBranchCashDayPanel() {
       if (!silent) setLoadingClosings(false);
     }
   }, []);
+
+  const openAdditionalOpeningModal = (day) => {
+    setAdditionalOpeningDay(day);
+    setAdditionalOpeningAmount('');
+    setAdditionalOpeningNote('');
+    setAdditionalOpeningError('');
+  };
+
+  const handleAdditionalOpeningSubmit = async (event) => {
+    event.preventDefault();
+    if (!additionalOpeningDay?.id || additionalOpeningBusy) return;
+
+    const rawAmount = additionalOpeningAmount.trim();
+    const amount = Number(rawAmount);
+    if (!rawAmount || !Number.isFinite(amount) || amount <= 0) {
+      setAdditionalOpeningError('Enter an additional cash amount greater than zero.');
+      return;
+    }
+
+    setAdditionalOpeningBusy(true);
+    setAdditionalOpeningError('');
+    try {
+      const note = additionalOpeningNote.trim();
+      await submitAccountantAdditionalOpeningCash(additionalOpeningDay.id, {
+        amount,
+        ...(note ? { note } : {}),
+      });
+      setAdditionalOpeningDay(null);
+      setAdditionalOpeningAmount('');
+      setAdditionalOpeningNote('');
+      setAdditionalOpeningSuccessMessage(
+        `Additional opening cash of ${formatCurrency(amount)} was submitted for Cashier acceptance.`,
+      );
+      void refreshTodayCashDays();
+    } catch (error) {
+      setAdditionalOpeningError(error.message || 'Unable to submit additional opening cash.');
+    } finally {
+      setAdditionalOpeningBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    const timerId = window.setTimeout(() => {
+      void loadBranchBankBalance();
+    }, 0);
+    return () => window.clearTimeout(timerId);
+  }, [loadBranchBankBalance]);
 
   useEffect(() => {
     let active = true;
@@ -518,6 +595,56 @@ export function AccountantBranchCashDayPanel() {
         </div>
       </header>
 
+      <SectionCard
+        title="Branch Bank Balance"
+        icon={Wallet}
+        action={
+          <button
+            type="button"
+            onClick={() => void loadBranchBankBalance()}
+            disabled={branchBankBalance.status === 'loading'}
+            className="inline-flex items-center gap-2 rounded-lg border border-teal-200 bg-white px-3 py-2 text-xs font-bold text-teal-800 hover:bg-teal-50 disabled:opacity-50"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${branchBankBalance.status === 'loading' ? 'animate-spin' : ''}`} />
+            Refresh
+          </button>
+        }
+      >
+        <div className="grid gap-4 rounded-xl border border-teal-100 bg-gradient-to-r from-teal-50/80 to-emerald-50/70 p-4 sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] sm:items-center">
+          <div className="min-w-0">
+            <p className="text-xs font-bold uppercase tracking-wide text-teal-800">Current Bank Balance</p>
+            {branchBankBalance.status === 'loading' ? (
+              <p className="mt-2 flex items-center gap-2 text-sm font-semibold text-slate-500">
+                <Loader2 className="h-4 w-4 animate-spin text-teal-700" />
+                Loading balance...
+              </p>
+            ) : branchBankBalance.status === 'error' ? (
+              <ErrorMessage>{branchBankBalance.error}</ErrorMessage>
+            ) : branchBankBalance.status === 'unavailable' ? (
+              <p role="status" className="mt-2 text-sm font-semibold text-slate-500">Current balance is unavailable.</p>
+            ) : (
+              <p className="mt-1 break-words text-2xl font-black tabular-nums text-slate-900 sm:text-3xl">
+                {formatCurrency(branchBankBalance.data.current_balance)}
+              </p>
+            )}
+          </div>
+          <dl className="grid gap-3 sm:grid-cols-2">
+            <div className="min-w-0">
+              <dt className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Branch Name</dt>
+              <dd className="mt-1 truncate text-sm font-bold text-slate-800" title={branchBankBalance.data?.branch_name || '—'}>
+                {branchBankBalance.data?.branch_name || '—'}
+              </dd>
+            </div>
+            <div className="min-w-0">
+              <dt className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Branch Code</dt>
+              <dd className="mt-1 truncate font-mono text-sm font-bold text-slate-800">
+                {branchBankBalance.data?.branch_code || '—'}
+              </dd>
+            </div>
+          </dl>
+        </div>
+      </SectionCard>
+
       <div className={`grid gap-5 ${showOpeningForm ? 'xl:grid-cols-2' : 'grid-cols-1'}`}>
         {showOpeningForm && (
           <SectionCard title="Submit Opening Cash" icon={Wallet}>
@@ -575,6 +702,16 @@ export function AccountantBranchCashDayPanel() {
                     <Field label="Expected Closing" value={formatCurrency(day.expected_closing_amount ?? day.expected_closing_cash)} />
                     <Field label="Closing Amount" value={formatCurrency(day.closing_amount ?? day.closing_cash)} />
                   </dl>
+                  {day.id && String(day.status || '').toLowerCase() === 'open' && (
+                    <button
+                      type="button"
+                      onClick={() => openAdditionalOpeningModal(day)}
+                      className="flex w-full items-center justify-center gap-2 rounded-full border border-slate-200 bg-slate-100 px-4 py-3 text-sm font-bold text-slate-800 transition-colors hover:border-teal-200 hover:bg-teal-50 hover:text-teal-800"
+                    >
+                      <PlusCircle className="h-4 w-4" />
+                      Add Additional Opening Cash
+                    </button>
+                  )}
                 </article>
               ))}
             </div>
@@ -801,6 +938,104 @@ export function AccountantBranchCashDayPanel() {
             <h2 id="opening-success-title" className="text-lg font-black text-slate-900">Opening Submitted Successfully</h2>
             <p role="status" className="text-sm leading-6 text-slate-600">{openingSuccessMessage}</p>
             <button type="button" onClick={() => setOpeningSuccessMessage('')} className="rounded-lg bg-emerald-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-emerald-800">
+              Done
+            </button>
+          </section>
+        </div>
+      )}
+      {additionalOpeningDay && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-slate-950/50 p-4"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !additionalOpeningBusy) setAdditionalOpeningDay(null);
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="additional-opening-title"
+            className="my-auto w-full max-w-lg space-y-5 rounded-2xl bg-white p-5 shadow-2xl sm:p-6"
+          >
+            <div className="flex items-start gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-teal-100 text-teal-700">
+                <PlusCircle className="h-5 w-5" />
+              </span>
+              <div>
+                <h2 id="additional-opening-title" className="text-lg font-black text-slate-900">Add Additional Opening Cash</h2>
+                <p className="mt-1 text-sm leading-6 text-slate-600">
+                  Assign more cash to {additionalOpeningDay.branch_name || additionalOpeningDay.branch_code || 'this branch'} for {formatDate(additionalOpeningDay.business_date)}.
+                  The Cashier must accept the allocation before the bank is debited.
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close additional opening form"
+                onClick={() => setAdditionalOpeningDay(null)}
+                disabled={additionalOpeningBusy}
+                className="ml-auto rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <form onSubmit={handleAdditionalOpeningSubmit} className="space-y-4">
+              <label className="grid gap-1.5 text-xs font-bold text-slate-700">
+                Additional Cash Amount
+                <input
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  required
+                  value={additionalOpeningAmount}
+                  onChange={(event) => setAdditionalOpeningAmount(event.target.value)}
+                  disabled={additionalOpeningBusy}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-normal text-slate-800 outline-none focus:border-teal-500 disabled:opacity-50"
+                  placeholder="0.00"
+                />
+              </label>
+              <label className="grid gap-1.5 text-xs font-bold text-slate-700">
+                Note (optional)
+                <textarea
+                  value={additionalOpeningNote}
+                  onChange={(event) => setAdditionalOpeningNote(event.target.value)}
+                  maxLength={1000}
+                  rows={3}
+                  disabled={additionalOpeningBusy}
+                  className="w-full resize-y rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-normal text-slate-800 outline-none focus:border-teal-500 disabled:opacity-50"
+                  placeholder="Add a note for the additional cash allocation"
+                />
+              </label>
+              <ErrorMessage>{additionalOpeningError}</ErrorMessage>
+              <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
+                <button
+                  type="button"
+                  onClick={() => setAdditionalOpeningDay(null)}
+                  disabled={additionalOpeningBusy}
+                  className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={additionalOpeningBusy}
+                  className="inline-flex items-center gap-2 rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {additionalOpeningBusy && <Loader2 className="h-4 w-4 animate-spin" />}
+                  {additionalOpeningBusy ? 'Submitting...' : 'Submit Additional Cash'}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
+      {additionalOpeningSuccessMessage && (
+        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-950/50 p-4">
+          <section role="dialog" aria-modal="true" aria-labelledby="additional-opening-success-title" className="w-full max-w-md space-y-4 rounded-2xl bg-white p-6 text-center shadow-2xl">
+            <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+              <Check className="h-6 w-6" />
+            </span>
+            <h2 id="additional-opening-success-title" className="text-lg font-black text-slate-900">Additional Cash Submitted</h2>
+            <p role="status" className="text-sm leading-6 text-slate-600">{additionalOpeningSuccessMessage}</p>
+            <button type="button" onClick={() => setAdditionalOpeningSuccessMessage('')} className="rounded-lg bg-emerald-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-emerald-800">
               Done
             </button>
           </section>
@@ -1257,6 +1492,12 @@ export function CashierBranchCashDayPanel({ onCurrentDayChange }) {
   const [pendingOpenings, setPendingOpenings] = useState([]);
   const [openingsLoading, setOpeningsLoading] = useState(true);
   const [openingsError, setOpeningsError] = useState('');
+  const [pendingAdditionalOpenings, setPendingAdditionalOpenings] = useState([]);
+  const [additionalOpeningsLoading, setAdditionalOpeningsLoading] = useState(true);
+  const [additionalOpeningsError, setAdditionalOpeningsError] = useState('');
+  const [additionalOpeningNotes, setAdditionalOpeningNotes] = useState({});
+  const [additionalOpeningBusyId, setAdditionalOpeningBusyId] = useState(null);
+  const [additionalOpeningActionError, setAdditionalOpeningActionError] = useState('');
   const [openingNotes, setOpeningNotes] = useState({});
   const [openingBusyId, setOpeningBusyId] = useState(null);
   const [openingActionError, setOpeningActionError] = useState('');
@@ -1277,6 +1518,7 @@ export function CashierBranchCashDayPanel({ onCurrentDayChange }) {
   const [savingsTransactionError, setSavingsTransactionError] = useState('');
   const [savingsTransactionSuccess, setSavingsTransactionSuccess] = useState('');
   const [pendingSavingsTransactionType, setPendingSavingsTransactionType] = useState('');
+  const [savingsImagePreview, setSavingsImagePreview] = useState(null);
   const [reviewNotes, setReviewNotes] = useState({});
   const [reviewBusyId, setReviewBusyId] = useState(null);
   const [reviewError, setReviewError] = useState('');
@@ -1286,6 +1528,15 @@ export function CashierBranchCashDayPanel({ onCurrentDayChange }) {
   const [closingError, setClosingError] = useState('');
   const [closingSuccess, setClosingSuccess] = useState('');
   const [closingConfirmationOpen, setClosingConfirmationOpen] = useState(false);
+
+  useEffect(() => {
+    if (!savingsImagePreview) return undefined;
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') setSavingsImagePreview(null);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [savingsImagePreview]);
 
   const loadCurrentDay = useCallback(async () => {
     setCurrentLoading(true);
@@ -1314,6 +1565,18 @@ export function CashierBranchCashDayPanel({ onCurrentDayChange }) {
     }
   }, []);
 
+  const loadPendingAdditionalOpenings = useCallback(async () => {
+    setAdditionalOpeningsLoading(true);
+    try {
+      setPendingAdditionalOpenings(unwrapList(await getCashierPendingAdditionalOpenings()));
+      setAdditionalOpeningsError('');
+    } catch (error) {
+      setAdditionalOpeningsError(error.message || 'Unable to load additional cash allocations.');
+    } finally {
+      setAdditionalOpeningsLoading(false);
+    }
+  }, []);
+
   const loadPendingCollections = useCallback(async (cashDayId) => {
     if (!cashDayId) {
       setTransactions([]);
@@ -1331,9 +1594,13 @@ export function CashierBranchCashDayPanel({ onCurrentDayChange }) {
   }, []);
 
   const refresh = useCallback(async () => {
-    const [day] = await Promise.all([loadCurrentDay(), loadPendingOpenings()]);
+    const [day] = await Promise.all([
+      loadCurrentDay(),
+      loadPendingOpenings(),
+      loadPendingAdditionalOpenings(),
+    ]);
     if (day?.id && day.status === 'open') await loadPendingCollections(day.id);
-  }, [loadCurrentDay, loadPendingCollections, loadPendingOpenings]);
+  }, [loadCurrentDay, loadPendingAdditionalOpenings, loadPendingCollections, loadPendingOpenings]);
 
   useEffect(() => {
     let active = true;
@@ -1382,6 +1649,20 @@ export function CashierBranchCashDayPanel({ onCurrentDayChange }) {
         if (active) setOpeningsLoading(false);
       });
 
+    getCashierPendingAdditionalOpenings()
+      .then((response) => {
+        if (active) {
+          setPendingAdditionalOpenings(unwrapList(response));
+          setAdditionalOpeningsError('');
+        }
+      })
+      .catch((error) => {
+        if (active) setAdditionalOpeningsError(error.message || 'Unable to load additional cash allocations.');
+      })
+      .finally(() => {
+        if (active) setAdditionalOpeningsLoading(false);
+      });
+
     return () => {
       active = false;
     };
@@ -1394,6 +1675,7 @@ export function CashierBranchCashDayPanel({ onCurrentDayChange }) {
   const requestReviewConfirmation = (confirmation) => {
     setOpeningActionError('');
     setReviewError('');
+    setAdditionalOpeningActionError('');
     setReviewSuccessMessage('');
     setReviewConfirmation(confirmation);
   };
@@ -1413,6 +1695,24 @@ export function CashierBranchCashDayPanel({ onCurrentDayChange }) {
       return false;
     } finally {
       setOpeningBusyId(null);
+    }
+  };
+
+  const handleAdditionalOpeningDecision = async (allocation, decision) => {
+    setAdditionalOpeningActionError('');
+    setAdditionalOpeningBusyId(allocation.id);
+    try {
+      await decideCashierAdditionalOpening(allocation.cash_day_id, allocation.id, {
+        decision,
+        note: String(additionalOpeningNotes[allocation.id] || '').trim() || null,
+      });
+      await refresh();
+      return true;
+    } catch (error) {
+      setAdditionalOpeningActionError(error.message || 'Unable to submit the additional cash decision.');
+      return false;
+    } finally {
+      setAdditionalOpeningBusyId(null);
     }
   };
 
@@ -1536,7 +1836,9 @@ export function CashierBranchCashDayPanel({ onCurrentDayChange }) {
     const { type, record, decision } = reviewConfirmation;
     const succeeded = type === 'opening'
       ? await handleOpeningDecision(record, decision)
-      : await handleCollectionDecision(record, decision);
+      : type === 'additional-opening'
+        ? await handleAdditionalOpeningDecision(record, decision)
+        : await handleCollectionDecision(record, decision);
     if (succeeded) {
       const outcome = decision === 'accepted'
         ? 'accepted'
@@ -1545,7 +1847,9 @@ export function CashierBranchCashDayPanel({ onCurrentDayChange }) {
           : 'rejected';
       setReviewSuccessMessage(type === 'opening'
         ? `Opening cash for ${formatDate(record.business_date)} was ${outcome} successfully.`
-        : `The collection for ${record.member_name || 'the member'} (${formatCurrency(record.amount)}) was ${outcome} successfully.`);
+        : type === 'additional-opening'
+          ? `Additional cash of ${formatCurrency(record.amount)} for ${formatDate(record.business_date)} was ${outcome} successfully.`
+          : `The collection for ${record.member_name || 'the member'} (${formatCurrency(record.amount)}) was ${outcome} successfully.`);
       setReviewConfirmation(null);
     }
   };
@@ -1599,18 +1903,24 @@ export function CashierBranchCashDayPanel({ onCurrentDayChange }) {
   const canSubmitClosing = currentDay?.status === 'open';
   const closingSubmitted = Boolean(currentDay?.closing_submitted_at || currentDay?.closing_approved_at);
   const reviewConfirmationBusy = reviewConfirmation
-    ? (reviewConfirmation.type === 'opening'
+    ? reviewConfirmation.type === 'opening'
       ? openingBusyId === reviewConfirmation.record.id
-      : reviewBusyId === reviewConfirmation.record.id)
+      : reviewConfirmation.type === 'additional-opening'
+        ? additionalOpeningBusyId === reviewConfirmation.record.id
+        : reviewBusyId === reviewConfirmation.record.id
     : false;
   const reviewConfirmationAction = reviewConfirmation
     ? reviewConfirmation.type === 'opening'
       ? reviewConfirmation.decision === 'accepted' ? 'Accept Opening Cash' : 'Reject Opening Cash'
-      : reviewConfirmation.decision === 'verified' ? 'Verify Agent Collection' : 'Reject Agent Collection'
+      : reviewConfirmation.type === 'additional-opening'
+        ? reviewConfirmation.decision === 'accepted' ? 'Accept Additional Cash' : 'Reject Additional Cash'
+        : reviewConfirmation.decision === 'verified' ? 'Verify Agent Collection' : 'Reject Agent Collection'
     : '';
   const reviewConfirmationError = reviewConfirmation?.type === 'opening'
     ? openingActionError
-    : reviewError;
+    : reviewConfirmation?.type === 'additional-opening'
+      ? additionalOpeningActionError
+      : reviewError;
   const canRecordDeposit = Boolean(
     currentDay?.id
     && currentDay.status === 'open'
@@ -1705,6 +2015,88 @@ export function CashierBranchCashDayPanel({ onCurrentDayChange }) {
       ) : (
         <p className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500">No opening cash submissions are awaiting acceptance.</p>
       )}
+      <div className="space-y-3 border-t border-slate-100 pt-4">
+        <header className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="font-bold text-slate-900">Additional Cash Allocations</h3>
+            <p className="mt-1 text-xs text-slate-500">Review extra opening cash assigned for this business day.</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void loadPendingAdditionalOpenings()}
+            disabled={additionalOpeningsLoading}
+            className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${additionalOpeningsLoading ? 'animate-spin' : ''}`} />
+            Refresh
+          </button>
+        </header>
+        <ErrorMessage onRetry={() => void loadPendingAdditionalOpenings()}>{additionalOpeningsError}</ErrorMessage>
+        <ErrorMessage>{additionalOpeningActionError}</ErrorMessage>
+        {additionalOpeningsLoading ? (
+          <p className="flex items-center gap-2 py-4 text-sm text-slate-500">
+            <Loader2 className="h-4 w-4 animate-spin text-teal-700" />
+            Loading additional cash allocations...
+          </p>
+        ) : pendingAdditionalOpenings.length ? (
+          <div className="space-y-3">
+            {pendingAdditionalOpenings.map((allocation) => (
+              <article key={`${allocation.cash_day_id}-${allocation.id}`} className="grid gap-3 rounded-xl border border-teal-100 bg-teal-50/30 p-3 sm:grid-cols-[1fr_auto] sm:items-center">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="font-bold text-slate-900">Additional opening · {formatDate(allocation.business_date)}</p>
+                    <StatusBadge value={allocation.status} />
+                  </div>
+                  <dl className="mt-2 grid gap-2 text-sm sm:grid-cols-2">
+                    <Field label="Additional Cash" value={formatCurrency(allocation.amount)} />
+                    <Field label="Submitted By" value={allocation.submitted_by_name || '—'} />
+                    <Field label="Submitted At" value={formatDate(allocation.submitted_at, true)} />
+                    <Field label="Note" value={allocation.note || '—'} />
+                  </dl>
+                  <label className="mt-3 grid gap-1 text-xs font-bold text-slate-600 sm:max-w-lg">
+                    Review note
+                    <textarea
+                      rows="2"
+                      maxLength="1000"
+                      value={additionalOpeningNotes[allocation.id] || ''}
+                      onChange={(event) => setAdditionalOpeningNotes((previous) => ({
+                        ...previous,
+                        [allocation.id]: event.target.value,
+                      }))}
+                      className="resize-y rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal outline-none focus:border-teal-500"
+                      placeholder="Optional review note"
+                    />
+                  </label>
+                </div>
+                <div className="flex flex-wrap justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => requestReviewConfirmation({ type: 'additional-opening', record: allocation, decision: 'rejected' })}
+                    disabled={additionalOpeningBusyId === allocation.id}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-800 hover:bg-rose-100 disabled:opacity-50"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                    Reject
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => requestReviewConfirmation({ type: 'additional-opening', record: allocation, decision: 'accepted' })}
+                    disabled={additionalOpeningBusyId === allocation.id}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-50"
+                  >
+                    {additionalOpeningBusyId === allocation.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
+                    Accept
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+        ) : (
+          <p className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500">
+            No additional cash allocations are awaiting acceptance.
+          </p>
+        )}
+      </div>
     </SectionCard>
   );
 
@@ -1892,18 +2284,68 @@ export function CashierBranchCashDayPanel({ onCurrentDayChange }) {
               <ErrorMessage>{savingsLookupError}</ErrorMessage>
               {savingsAccount && (
                 <div className="space-y-3 rounded-xl border border-teal-100 bg-teal-50/50 p-3">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] md:items-center">
                     <div>
+                      <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Member Name</p>
                       <p className="font-bold text-slate-900">
-                        {savingsAccount.member_name || 'Savings Account'}
+                        {savingsAccount.member_name || '—'}
                       </p>
-                      <p className="mt-1 text-xs text-slate-500">
-                        Account {savingsAccount.savings_account_number || savingsAccountNumber}
-                        {savingsAccount.scheme_name ? ` · ${savingsAccount.scheme_name}` : ''}
-                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-start gap-8 md:justify-start md:pl-4">
+                      <div className="grid gap-1">
+                        <span className="text-center text-[10px] font-bold uppercase tracking-wide text-slate-400">Member Photo</span>
+                        {savingsAccount.member_photo_url ? (
+                          <img
+                            src={savingsAccount.member_photo_url}
+                            alt={`${savingsAccount.member_name || 'Member'} photo`}
+                            loading="lazy"
+                            className="h-36 w-36 rounded-lg border border-slate-200 bg-white object-cover"
+                          />
+                        ) : (
+                          <div className="grid h-36 w-36 place-items-center rounded-lg border border-dashed border-slate-200 bg-white px-2 text-center text-[10px] text-slate-500">
+                            Not available
+                          </div>
+                        )}
+                        {savingsAccount.member_photo_url && (
+                          <button
+                            type="button"
+                            onClick={() => setSavingsImagePreview({ src: savingsAccount.member_photo_url, title: 'Member Photo' })}
+                            className="text-xs font-semibold text-teal-700 underline underline-offset-2 hover:text-teal-900"
+                          >
+                            Full view
+                          </button>
+                        )}
+                      </div>
+                      <div className="grid gap-1">
+                        <span className="text-center text-[10px] font-bold uppercase tracking-wide text-slate-400">Member Signature</span>
+                        {savingsAccount.member_signature_url ? (
+                          <img
+                            src={savingsAccount.member_signature_url}
+                            alt={`${savingsAccount.member_name || 'Member'} signature`}
+                            loading="lazy"
+                            className="h-36 w-64 rounded-lg border border-slate-200 bg-white object-contain p-2"
+                          />
+                        ) : (
+                          <div className="grid h-36 w-64 place-items-center rounded-lg border border-dashed border-slate-200 bg-white px-2 text-center text-[10px] text-slate-500">
+                            Not available
+                          </div>
+                        )}
+                        {savingsAccount.member_signature_url && (
+                          <button
+                            type="button"
+                            onClick={() => setSavingsImagePreview({ src: savingsAccount.member_signature_url, title: 'Member Signature' })}
+                            className="text-xs font-semibold text-teal-700 underline underline-offset-2 hover:text-teal-900"
+                          >
+                            Full view
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </div>
                   <dl className="grid grid-cols-2 gap-2">
+                    <Field label="Account Number" value={savingsAccount.savings_account_number || savingsAccountNumber} />
+                    <Field label="Scheme Name" value={savingsAccount.scheme_name} />
+                    <Field label="Opened At" value={formatDate(savingsAccount.opened_at, true)} />
                     <Field label="Available Balance" value={formatCurrency(savingsAccount.current_balance)} />
                     <Field label="Member Code" value={savingsAccount.member_code} />
                     <Field label="Phone" value={savingsAccount.member_phone} />
@@ -2270,6 +2712,31 @@ export function CashierBranchCashDayPanel({ onCurrentDayChange }) {
                   <dd className="font-bold text-slate-900">{formatCurrency(reviewConfirmation.record.opening_amount)}</dd>
                 </div>
               </dl>
+            ) : reviewConfirmation.type === 'additional-opening' ? (
+              <dl className="my-4 space-y-3 rounded-xl bg-slate-50 p-4 text-sm">
+                <div className="flex justify-between gap-3">
+                  <dt className="text-slate-500">Branch</dt>
+                  <dd className="text-right font-bold text-slate-900">{currentDay?.branch_name || currentDay?.branch_code || 'Current branch'}</dd>
+                </div>
+                <div className="flex justify-between gap-3">
+                  <dt className="text-slate-500">Business Date</dt>
+                  <dd className="font-bold text-slate-900">{formatDate(reviewConfirmation.record.business_date)}</dd>
+                </div>
+                <div className="flex justify-between gap-3">
+                  <dt className="text-slate-500">Additional Cash</dt>
+                  <dd className="font-bold text-slate-900">{formatCurrency(reviewConfirmation.record.amount)}</dd>
+                </div>
+                <div className="flex justify-between gap-3">
+                  <dt className="text-slate-500">Submitted By</dt>
+                  <dd className="text-right font-bold text-slate-900">{reviewConfirmation.record.submitted_by_name || '—'}</dd>
+                </div>
+                {reviewConfirmation.record.note && (
+                  <div className="flex justify-between gap-3">
+                    <dt className="text-slate-500">Note</dt>
+                    <dd className="text-right font-bold text-slate-900">{reviewConfirmation.record.note}</dd>
+                  </div>
+                )}
+              </dl>
             ) : (
               <dl className="my-4 space-y-3 rounded-xl bg-slate-50 p-4 text-sm">
                 <div className="flex justify-between gap-3">
@@ -2292,9 +2759,11 @@ export function CashierBranchCashDayPanel({ onCurrentDayChange }) {
             )}
             {reviewConfirmationError && <ErrorMessage>{reviewConfirmationError}</ErrorMessage>}
             <p className="mt-3 text-xs leading-relaxed text-slate-500">
-              {reviewConfirmation.decision === 'rejected'
-                ? 'This submission will be marked as rejected and the decision will be recorded.'
-                : 'This decision will be recorded and the relevant cash workflow will be updated.'}
+              {reviewConfirmation.type === 'additional-opening' && reviewConfirmation.decision === 'accepted'
+                ? 'Accepting this allocation will add the additional cash to the drawer and debit the branch bank balance.'
+                : reviewConfirmation.decision === 'rejected'
+                  ? 'This submission will be marked as rejected and the decision will be recorded.'
+                  : 'This decision will be recorded and the relevant cash workflow will be updated.'}
             </p>
             <div className="mt-5 flex justify-end gap-2">
               <button
@@ -2430,6 +2899,41 @@ export function CashierBranchCashDayPanel({ onCurrentDayChange }) {
             <button type="button" onClick={() => setClosingSuccess('')} className="mt-5 w-full rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-emerald-800">
               Done
             </button>
+          </section>
+        </div>
+      )}
+      {savingsImagePreview && (
+        <div
+          className="fixed inset-0 z-[140] flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm"
+          onClick={() => setSavingsImagePreview(null)}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="savings-image-preview-title"
+            className="w-full max-w-6xl rounded-2xl bg-white p-3 shadow-2xl sm:p-4"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <h2 id="savings-image-preview-title" className="text-base font-bold text-slate-900">
+                {savingsImagePreview.title}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setSavingsImagePreview(null)}
+                aria-label="Close image preview"
+                className="rounded-lg p-1 text-slate-500 hover:bg-slate-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="flex max-h-[85vh] items-center justify-center overflow-auto rounded-xl bg-slate-100 p-2">
+              <img
+                src={savingsImagePreview.src}
+                alt={savingsImagePreview.title}
+                className="max-h-[80vh] max-w-full object-contain"
+              />
+            </div>
           </section>
         </div>
       )}

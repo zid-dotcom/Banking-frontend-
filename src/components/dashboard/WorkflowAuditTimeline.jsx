@@ -114,16 +114,17 @@ function getDecisionStyle(decision) {
 
 function formatAuditDate(value) {
   if (!hasValue(value)) return '';
-  const date = new Date(value);
+  const timestamp = typeof value === 'string' ? value.trim() : value;
+  const hasTimezone = typeof timestamp === 'string' && /(?:Z|[+-]\d{2}:\d{2})$/i.test(timestamp);
+  const dateValue = typeof timestamp === 'string' && !hasTimezone ? `${timestamp}Z` : timestamp;
+  const date = new Date(dateValue);
   if (Number.isNaN(date.getTime())) return String(value);
-  return date.toLocaleString('en-GB', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: true,
-  }).replace(',', ' ·');
+  const formattedDate = new Intl.DateTimeFormat('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    dateStyle: 'medium',
+    timeStyle: 'medium',
+  }).format(date).replace(/\b(am|pm)\b/i, (period) => period.toUpperCase());
+  return formattedDate;
 }
 
 export default function WorkflowAuditTimeline({ value, fallbackCreatedAt }) {

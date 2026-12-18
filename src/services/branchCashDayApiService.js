@@ -1,6 +1,6 @@
 import { getAuthHeaders, parseApiError } from './superadminApiService';
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'https://banking-backend-qdoh.onrender.com';
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'https://bankingbackend-production-58c88825.up.railway.app';
 
 async function request(path, { method = 'GET', body } = {}) {
   const response = await fetch(`${API_BASE_URL}${path}`, {
@@ -35,12 +35,23 @@ export function correctAccountantBranchOpening(cashDayId, payload) {
   return request(getCashDayIdPath('accountant', cashDayId, '/opening'), { method: 'PATCH', body: payload });
 }
 
+export function submitAccountantAdditionalOpeningCash(cashDayId, payload) {
+  return request(getCashDayIdPath('accountant', cashDayId, '/additional-openings'), {
+    method: 'POST',
+    body: payload,
+  });
+}
+
 export function markAccountantBranchHoliday(payload) {
   return request('/accountant/branch-cash-days/holiday', { method: 'POST', body: payload });
 }
 
 export function getAccountantTodayBranchCashDays() {
   return request('/accountant/branch-cash-days/today');
+}
+
+export function getAccountantBranchBankBalance() {
+  return request('/accountant/branch-bank-balance');
 }
 
 export function getAccountantBranchHolidays({ from_date, to_date, limit, offset } = {}) {
@@ -83,6 +94,10 @@ export function getBranchManagerBranchCashDayReport(params) {
   return getBranchCashDayReport('branch-manager', params);
 }
 
+export function getBranchManagerBranchBankBalance() {
+  return request('/branch-manager/branch-bank-balance');
+}
+
 export function getAccountantPendingBranchClosings() {
   return request('/accountant/branch-cash-days/pending-closing');
 }
@@ -99,8 +114,25 @@ export function getCashierPendingBranchOpenings() {
   return request('/cashier/branch-cash-days/pending-opening');
 }
 
+export function getCashierPendingAdditionalOpenings() {
+  return request('/cashier/branch-cash-days/additional-openings/pending');
+}
+
 export function decideCashierBranchOpening(cashDayId, payload) {
   return request(getCashDayIdPath('cashier', cashDayId, '/opening-decision'), { method: 'PATCH', body: payload });
+}
+
+export function decideCashierAdditionalOpening(cashDayId, allocationId, payload) {
+  const normalizedAllocationId = String(allocationId ?? '').trim();
+  if (!/^\d+$/.test(normalizedAllocationId) || Number(normalizedAllocationId) <= 0) {
+    throw new Error('A valid additional opening allocation ID is required.');
+  }
+  const path = getCashDayIdPath(
+    'cashier',
+    cashDayId,
+    `/additional-openings/${encodeURIComponent(normalizedAllocationId)}/decision`,
+  );
+  return request(path, { method: 'PATCH', body: payload });
 }
 
 export function getCashierCurrentBranchCashDay() {

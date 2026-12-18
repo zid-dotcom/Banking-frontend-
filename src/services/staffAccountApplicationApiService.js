@@ -1,6 +1,6 @@
 import { getAuthHeaders, parseApiError } from './superadminApiService';
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'https://banking-backend-qdoh.onrender.com';
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'https://bankingbackend-production-58c88825.up.railway.app';
 const SAVINGS_APPLICATION_PATH = '/savings-account-applications';
 
 const PENDING_APPLICATION_PATHS = {

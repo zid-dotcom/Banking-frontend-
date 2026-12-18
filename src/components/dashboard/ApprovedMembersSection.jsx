@@ -61,6 +61,10 @@ function formatColumnLabel(key) {
     .replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
+function formatDocumentLabel(key) {
+  return formatColumnLabel(key.replace(/[._-]?(?:url|document)$/i, ''));
+}
+
 function formatCellValue(value, key) {
   if (value === null || value === undefined || value === '') return '—';
   if (typeof value === 'boolean') return value ? 'Yes' : 'No';
@@ -150,6 +154,17 @@ function formatDetailValue(value, key) {
   return formatCellValue(value, key);
 }
 
+function withTimeout(promise, timeoutMs) {
+  let timeoutId;
+  const timeoutPromise = new Promise((_, reject) => {
+    timeoutId = window.setTimeout(
+      () => reject(new Error('The document link refresh timed out. Try again.')),
+      timeoutMs,
+    );
+  });
+  return Promise.race([promise, timeoutPromise]).finally(() => window.clearTimeout(timeoutId));
+}
+
 export default function ApprovedMembersSection({
   title = 'Branch Manager Approved Members',
   branchCode = '',
@@ -161,6 +176,10 @@ export default function ApprovedMembersSection({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [detailsApplication, setDetailsApplication] = useState(null);
+  const [documentLoadingKey, setDocumentLoadingKey] = useState('');
+  const [documentError, setDocumentError] = useState(null);
+  const [documentPreview, setDocumentPreview] = useState(null);
+  const [documentPreviewError, setDocumentPreviewError] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const showCompactView = cashierView || compactView;
   const flattenedApplications = useMemo(
@@ -225,6 +244,58 @@ export default function ApprovedMembersSection({
     if (!Array.isArray(list)) throw new Error('The approved member response is not a valid array.');
     return list;
   }, [branchCode]);
+
+  const openDocumentPreview = (key, label, url) => {
+    setDocumentError(null);
+    setDocumentPreview({
+      key,
+      url,
+      label,
+      isPdf: new URL(url).pathname.toLowerCase().endsWith('.pdf'),
+    });
+    setDocumentPreviewError(false);
+  };
+
+  const refreshDocumentPreview = async () => {
+    if (!documentPreview) return;
+    const { key } = documentPreview;
+    setDocumentLoadingKey(key);
+    setDocumentError(null);
+    try {
+      const applications = await withTimeout(fetchApprovedApplications(), 12000);
+      const applicationCode = getCashierApprovedValue(detailsApplication, 'application_code');
+      const applicationId = detailsApplication.id || detailsApplication.application_id;
+      const refreshedApplication = applications.find((application) => (
+        (applicationCode
+          && String(getCashierApprovedValue(application, 'application_code')) === String(applicationCode))
+        || (applicationId
+          && String(application.id || application.application_id) === String(applicationId))
+      ));
+      if (!refreshedApplication) {
+        throw new Error('Unable to refresh this application. Reload the approved members list and try again.');
+      }
+
+      const refreshedValue = flattenApplicationDetails(refreshedApplication)[key];
+      const url = resolveMemberRegistrationQrUrl(refreshedValue);
+      if (!url) throw new Error('A current document link is not available.');
+
+      setDetailsApplication(refreshedApplication);
+      setDocumentPreview((current) => current && ({
+        ...current,
+        url,
+        isPdf: new URL(url).pathname.toLowerCase().endsWith('.pdf'),
+      }));
+      setDocumentPreviewError(false);
+    } catch (requestError) {
+      setDocumentError({
+        key,
+        message: requestError.message || 'Unable to load this document.',
+      });
+      setDocumentPreviewError(true);
+    } finally {
+      setDocumentLoadingKey('');
+    }
+  };
 
   const loadApplications = useCallback(async () => {
     setLoading(true);
@@ -514,27 +585,29 @@ export default function ApprovedMembersSection({
                       }
                       const displayValue = formatDetailValue(value, key);
                       const normalizedKey = key.toLowerCase().replace(/[^a-z]/g, '');
-                      const isRegistrationDocumentUrl = /^(aadhaar|aadhar)(front|back)(url|document)$/.test(normalizedKey);
+                      const isRegistrationDocumentUrl = /^(nominee)?(aadhaar|aadhar)(front|back)(url|document)$/.test(normalizedKey)
+                        || /^member(photo|signature)(url|image|document)?$/.test(normalizedKey);
                       const isPaymentUrl = /payment.*(url|proof|screenshot|receipt)/.test(normalizedKey);
                       const isUrl = typeof value === 'string'
                         && (key.endsWith('_url') || /^https?:\/\//i.test(value));
                       const href = isUrl ? resolveMemberRegistrationQrUrl(value) : '';
+                      const isDocumentLink = isRegistrationDocumentUrl || isPaymentUrl;
                       return (
                         <div key={key} className="min-w-0 rounded-xl bg-slate-50 p-3">
                           <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                            {formatColumnLabel(key)}
+                            {isDocumentLink ? formatDocumentLabel(key) : formatColumnLabel(key)}
                           </dt>
                           <dd className="mt-1 break-words whitespace-pre-wrap text-sm text-slate-800">
-                            {isRegistrationDocumentUrl || isPaymentUrl
+                            {isDocumentLink
                               ? href ? (
-                                <a
-                                  href={href}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="font-semibold text-teal-700 underline"
+                                <button
+                                  type="button"
+                                  onClick={() => openDocumentPreview(key, formatDocumentLabel(key), href)}
+                                  disabled={documentLoadingKey === key}
+                                  className="rounded-lg bg-teal-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-teal-800 disabled:opacity-60"
                                 >
-                                  View
-                                </a>
+                                  {documentLoadingKey === key ? 'Loading…' : 'View'}
+                                </button>
                               ) : 'Unavailable'
                               : href ? (
                               <a
@@ -547,6 +620,11 @@ export default function ApprovedMembersSection({
                               </a>
                               ) : displayValue}
                           </dd>
+                          {documentError?.key === key && (
+                            <p role="alert" className="mt-1 text-xs font-medium text-rose-700">
+                              {documentError.message}
+                            </p>
+                          )}
                         </div>
                       );
                     })}
@@ -564,6 +642,62 @@ export default function ApprovedMembersSection({
               Close
             </button>
           </footer>
+        </section>
+      </div>
+    )}
+    {documentPreview && (
+      <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/80 p-4">
+        <section
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="approved-member-document-preview-title"
+          className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
+        >
+          <header className="flex items-center justify-between gap-4 border-b border-slate-200 px-5 py-4">
+            <h2 id="approved-member-document-preview-title" className="text-sm font-bold text-slate-900">
+              {documentPreview.label}
+            </h2>
+            <button
+              type="button"
+              onClick={() => setDocumentPreview(null)}
+              aria-label="Close preview"
+              className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </header>
+          <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-slate-100 p-4">
+            {documentPreviewError ? (
+              <div className="space-y-3 text-center">
+                <p role="alert" className="text-sm text-rose-700">
+                  {documentError?.key === documentPreview.key
+                    ? documentError.message
+                    : 'Unable to preview this document. It may have expired or use an unsupported format.'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void refreshDocumentPreview()}
+                  disabled={documentLoadingKey === documentPreview.key}
+                  className="rounded-lg bg-teal-700 px-3 py-2 text-xs font-bold text-white hover:bg-teal-800 disabled:opacity-60"
+                >
+                  {documentLoadingKey === documentPreview.key ? 'Refreshing…' : 'Refresh link'}
+                </button>
+              </div>
+            ) : documentPreview.isPdf ? (
+              <iframe
+                title={documentPreview.label}
+                src={documentPreview.url}
+                className="h-[78vh] w-full bg-white"
+              />
+            ) : (
+              <img
+                src={documentPreview.url}
+                alt={documentPreview.label}
+                onError={() => setDocumentPreviewError(true)}
+                className="max-h-[78vh] max-w-full object-contain"
+              />
+            )}
+          </div>
         </section>
       </div>
     )}

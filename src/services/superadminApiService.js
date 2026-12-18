@@ -1,7 +1,7 @@
 // Super Admin API Service
 // Binds live backend APIs for Authentication, Central Dashboard, Offices, Roles, Employees, and Users.
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'https://banking-backend-qdoh.onrender.com';
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'https://bankingbackend-production-58c88825.up.railway.app';
 
 export function getAuthHeaders() {
   const token =
@@ -255,6 +255,51 @@ export async function getCostCentres() {
     throw new Error(parseApiError(data, response.status, 'Failed to fetch cost centres'));
   }
   return Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : []);
+}
+
+export async function getBranchBankBalance(branchCode) {
+  const normalizedBranchCode = String(branchCode ?? '').trim();
+  if (!normalizedBranchCode || normalizedBranchCode.length > 30) {
+    throw new Error('A valid branch code is required to fetch the bank balance.');
+  }
+
+  const response = await fetch(
+    `${API_BASE_URL}/super-admin/branches/${encodeURIComponent(normalizedBranchCode)}/bank-balance`,
+    {
+      method: 'GET',
+      headers: getAuthHeaders(),
+    },
+  );
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error(parseApiError(data, response.status, 'Failed to fetch branch bank balance.'));
+  }
+  return data;
+}
+
+export async function createBranchBankCredit(branchCode, { amount, note } = {}) {
+  const normalizedBranchCode = String(branchCode ?? '').trim();
+  if (!normalizedBranchCode || normalizedBranchCode.length > 30) {
+    throw new Error('A valid branch code is required to add a bank credit.');
+  }
+
+  const body = {
+    amount,
+    ...(note === undefined ? {} : { note }),
+  };
+  const response = await fetch(
+    `${API_BASE_URL}/super-admin/branches/${encodeURIComponent(normalizedBranchCode)}/bank-balance/credits`,
+    {
+      method: 'POST',
+      headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    },
+  );
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error(parseApiError(data, response.status, 'Failed to add branch bank credit.'));
+  }
+  return data;
 }
 
 export async function createCostCentre({ code = null, name }) {

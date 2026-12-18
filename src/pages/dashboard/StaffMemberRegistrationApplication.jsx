@@ -20,19 +20,93 @@ const EMPTY_FIELDS = {
   pan_number: '',
   nominee_name: '',
   nominee_relationship: '',
+  nominee_date_of_birth: '',
   nominee_phone: '',
+  nominee_aadhaar_number: '',
   referral_code: '',
   payment_method: '',
   payment_transaction_id: '',
 };
 
-const REQUIRED_DOCUMENTS = [
+const APPLICANT_DOCUMENTS = [
   { name: 'aadhaar_front', label: 'Aadhaar front', accept: 'image/*,.pdf' },
   { name: 'aadhaar_back', label: 'Aadhaar back', accept: 'image/*,.pdf' },
-  { name: 'payment_screenshot', label: 'Payment receipt', accept: 'image/*,.pdf' },
+  {
+    name: 'member_photo',
+    label: 'Passport-size member photo',
+    accept: 'image/png,image/jpeg,image/webp',
+    maxSize: 5 * 1024 * 1024,
+    imageOnly: true,
+    passportPhoto: true,
+  },
+  {
+    name: 'member_signature',
+    label: 'Member signature',
+    accept: 'image/png,image/jpeg,image/webp',
+    maxSize: 5 * 1024 * 1024,
+    imageOnly: true,
+  },
 ];
 
+const NOMINEE_DOCUMENTS = [
+  {
+    name: 'nominee_aadhaar_front',
+    label: 'Nominee Aadhaar front',
+    accept: 'image/png,image/jpeg,image/webp',
+    maxSize: 6 * 1024 * 1024,
+    imageOnly: true,
+  },
+  {
+    name: 'nominee_aadhaar_back',
+    label: 'Nominee Aadhaar back',
+    accept: 'image/png,image/jpeg,image/webp',
+    maxSize: 6 * 1024 * 1024,
+    imageOnly: true,
+  },
+];
+
+const PAYMENT_RECEIPT = { name: 'payment_screenshot', label: 'Payment receipt', accept: 'image/*,.pdf' };
+const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 const INPUT_CLASS = 'mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none transition focus:border-teal-500 focus:bg-white';
+
+function getImageDimensions(file) {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    const imageUrl = URL.createObjectURL(file);
+    image.onload = () => {
+      URL.revokeObjectURL(imageUrl);
+      resolve({ width: image.naturalWidth, height: image.naturalHeight });
+    };
+    image.onerror = () => {
+      URL.revokeObjectURL(imageUrl);
+      reject(new Error('The selected file is not a valid image.'));
+    };
+    image.src = imageUrl;
+  });
+}
+
+async function validateImageDocument(document, file) {
+  if (!IMAGE_TYPES.includes(file.type)) {
+    return 'Choose a PNG, JPEG, or WebP image.';
+  }
+  if (file.size > document.maxSize) {
+    return `The file must be no larger than ${document.maxSize / (1024 * 1024)} MB.`;
+  }
+  try {
+    if (document.passportPhoto) {
+      const { width, height } = await getImageDimensions(file);
+      const aspectRatio = width / height;
+      if (Math.abs(aspectRatio - (35 / 45)) > 0.05) {
+        return 'Use a portrait photo with a passport-size 35:45 aspect ratio.';
+      }
+    } else {
+      await getImageDimensions(file);
+    }
+  } catch (error) {
+    return error.message || 'The selected file is not a valid image.';
+  }
+  return '';
+}
 
 function formatCurrency(value) {
   const amount = Number(value);
@@ -47,6 +121,7 @@ function formatCurrency(value) {
 export default function StaffMemberRegistrationApplication({ portal = 'staff' }) {
   const [fields, setFields] = useState(EMPTY_FIELDS);
   const [documents, setDocuments] = useState({});
+  const [documentErrors, setDocumentErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState(null);
   const [registrationSettings, setRegistrationSettings] = useState(null);
@@ -97,12 +172,30 @@ export default function StaffMemberRegistrationApplication({ portal = 'staff' })
   const totalDue = Number(registrationSettings?.total_due ?? membershipFee + initialShareTotal);
   const settingsReady = Number(registrationSettings?.membership_fee) > 0 && Boolean(qrImageUrl);
   const isOnlinePayment = fields.payment_method === 'online';
-  const isCashPayment = fields.payment_method === 'cash';
 
   const setField = (event) => {
     const { name, value } = event.target;
     setFields((previous) => ({ ...previous, [name]: value }));
     if (name === 'referral_code') setReferralFeedback('');
+  };
+
+  const handleDocumentChange = async (event, document) => {
+    const file = event.target.files?.[0] || null;
+    if (!file) {
+      setDocuments((previous) => ({ ...previous, [document.name]: null }));
+      return;
+    }
+
+    const error = document.imageOnly ? await validateImageDocument(document, file) : '';
+    if (error) {
+      event.target.value = '';
+      setDocuments((previous) => ({ ...previous, [document.name]: null }));
+      setDocumentErrors((previous) => ({ ...previous, [document.name]: error }));
+      return;
+    }
+
+    setDocuments((previous) => ({ ...previous, [document.name]: file }));
+    setDocumentErrors((previous) => ({ ...previous, [document.name]: '' }));
   };
 
   const validateReferralCode = async () => {
@@ -148,7 +241,7 @@ export default function StaffMemberRegistrationApplication({ portal = 'staff' })
       const invalidField = Array.from(formRef.current.elements).find(
         (element) => element.willValidate && !element.validity.valid,
       );
-      const isAadhaar = invalidField?.name === 'aadhaar_number';
+      const isAadhaar = ['aadhaar_number', 'nominee_aadhaar_number'].includes(invalidField?.name);
       setFeedback({
         type: 'error',
         title: isAadhaar ? 'Invalid Aadhaar number' : 'Please check the form',
@@ -172,9 +265,11 @@ export default function StaffMemberRegistrationApplication({ portal = 'staff' })
       setFeedback({ type: 'error', title: 'Invalid Aadhaar number', message: 'Enter a valid 12-digit Aadhaar number.' });
       return;
     }
-    const requiredDocuments = isOnlinePayment
-      ? REQUIRED_DOCUMENTS
-      : REQUIRED_DOCUMENTS.filter(({ name }) => name !== 'payment_screenshot');
+    const requiredDocuments = [
+      ...APPLICANT_DOCUMENTS,
+      ...NOMINEE_DOCUMENTS,
+      ...(isOnlinePayment ? [PAYMENT_RECEIPT] : []),
+    ];
     const missingDocument = requiredDocuments.find(({ name }) => !documents[name]);
     if (missingDocument) {
       setFeedback({
@@ -183,6 +278,18 @@ export default function StaffMemberRegistrationApplication({ portal = 'staff' })
         message: `Upload the ${missingDocument.label.toLowerCase()} to continue.`,
       });
       return;
+    }
+    for (const document of requiredDocuments.filter(({ imageOnly }) => imageOnly)) {
+      const imageError = await validateImageDocument(document, documents[document.name]);
+      if (imageError) {
+        setDocumentErrors((previous) => ({ ...previous, [document.name]: imageError }));
+        setFeedback({
+          type: 'error',
+          title: 'Invalid image',
+          message: `${document.label}: ${imageError}`,
+        });
+        return;
+      }
     }
     if (fields.referral_code.trim() && (fields.referral_code.trim().length < 4 || fields.referral_code.trim().length > 20)) {
       setFeedback({
@@ -205,6 +312,7 @@ export default function StaffMemberRegistrationApplication({ portal = 'staff' })
       const result = await submitMemberRegistrationApplication(payload);
       setFields(EMPTY_FIELDS);
       setDocuments({});
+      setDocumentErrors({});
       setReferralFeedback('');
       formRef.current?.reset();
       const details = [
@@ -353,17 +461,76 @@ export default function StaffMemberRegistrationApplication({ portal = 'staff' })
           </section>
 
           <section className="border-t border-slate-100 pt-6">
-            <h2 className="mb-4 text-lg font-black text-slate-900">Nominee details <span className="text-sm font-medium text-slate-400">(optional)</span></h2>
+            <h2 className="mb-4 text-lg font-black text-slate-900">Nominee details</h2>
             <div className="grid gap-4 sm:grid-cols-3">
-              <label className="text-sm font-bold text-slate-700">Nominee name
-                <input name="nominee_name" maxLength={150} value={fields.nominee_name} onChange={setField} placeholder="e.g. Rahul Menon" className={INPUT_CLASS} />
+              <label className="text-sm font-bold text-slate-700">Nominee name *
+                <input name="nominee_name" required minLength={2} maxLength={150} value={fields.nominee_name} onChange={setField} placeholder="e.g. Rahul Menon" className={INPUT_CLASS} />
               </label>
-              <label className="text-sm font-bold text-slate-700">Relationship
-                <input name="nominee_relationship" maxLength={60} value={fields.nominee_relationship} onChange={setField} placeholder="e.g. Spouse" className={INPUT_CLASS} />
+              <label className="text-sm font-bold text-slate-700">Relationship *
+                <input name="nominee_relationship" required maxLength={60} value={fields.nominee_relationship} onChange={setField} placeholder="e.g. Spouse" className={INPUT_CLASS} />
               </label>
-              <label className="text-sm font-bold text-slate-700">Nominee phone
-                <input name="nominee_phone" type="tel" minLength={7} maxLength={16} value={fields.nominee_phone} onChange={setField} placeholder="e.g. 9876543210" className={INPUT_CLASS} />
+              <label className="text-sm font-bold text-slate-700">Date of birth *
+                <input name="nominee_date_of_birth" type="date" required value={fields.nominee_date_of_birth} onChange={setField} className={INPUT_CLASS} />
               </label>
+              <label className="text-sm font-bold text-slate-700">Nominee phone *
+                <input name="nominee_phone" type="tel" required minLength={7} maxLength={16} value={fields.nominee_phone} onChange={setField} placeholder="e.g. 9876543210" className={INPUT_CLASS} />
+              </label>
+              <label className="text-sm font-bold text-slate-700">Nominee Aadhaar number *
+                <input
+                  name="nominee_aadhaar_number"
+                  inputMode="numeric"
+                  pattern="[0-9]{12}"
+                  maxLength={12}
+                  required
+                  value={fields.nominee_aadhaar_number}
+                  onChange={setField}
+                  placeholder="12-digit Aadhaar number"
+                  className={INPUT_CLASS}
+                />
+              </label>
+            </div>
+            <div className="mt-5 grid gap-4 border-t border-slate-100 pt-5 sm:grid-cols-2">
+              {NOMINEE_DOCUMENTS.map((document) => (
+                <label key={document.name} className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm font-bold text-slate-700">
+                  <span className="mb-3 flex items-center gap-2"><FileText className="h-4 w-4 text-teal-700" />{document.label} *</span>
+                  <span className="mb-2 block text-xs font-medium text-slate-500">PNG, JPEG, or WebP; up to 6 MB.</span>
+                  <input
+                    type="file"
+                    accept={document.accept}
+                    required
+                    onChange={(event) => handleDocumentChange(event, document)}
+                    className="w-full text-xs file:mr-2 file:rounded-lg file:border-0 file:bg-teal-50 file:px-2.5 file:py-2 file:font-bold file:text-teal-800"
+                  />
+                  {documents[document.name] && <span className="mt-2 block truncate text-xs font-medium text-slate-500">{documents[document.name].name}</span>}
+                  {documentErrors[document.name] && <span className="mt-2 block text-xs font-semibold text-rose-700">{documentErrors[document.name]}</span>}
+                </label>
+              ))}
+            </div>
+          </section>
+
+          <section className="border-t border-slate-100 pt-6">
+            <h2 className="mb-4 text-lg font-black text-slate-900">Applicant documents</h2>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {APPLICANT_DOCUMENTS.map((document) => (
+                <label key={document.name} className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm font-bold text-slate-700">
+                  <span className="mb-3 flex items-center gap-2"><FileText className="h-4 w-4 text-teal-700" />{document.label} *</span>
+                  {document.passportPhoto && (
+                    <span className="mb-2 block text-xs font-medium text-slate-500">PNG, JPEG, or WebP; up to 5 MB; 35:45 portrait ratio.</span>
+                  )}
+                  {document.name === 'member_signature' && (
+                    <span className="mb-2 block text-xs font-medium text-slate-500">PNG, JPEG, or WebP; up to 5 MB.</span>
+                  )}
+                  <input
+                    type="file"
+                    accept={document.accept}
+                    required
+                    onChange={(event) => handleDocumentChange(event, document)}
+                    className="w-full text-xs file:mr-2 file:rounded-lg file:border-0 file:bg-teal-50 file:px-2.5 file:py-2 file:font-bold file:text-teal-800"
+                  />
+                  {documents[document.name] && <span className="mt-2 block truncate text-xs font-medium text-slate-500">{documents[document.name].name}</span>}
+                  {documentErrors[document.name] && <span className="mt-2 block text-xs font-semibold text-rose-700">{documentErrors[document.name]}</span>}
+                </label>
+              ))}
             </div>
           </section>
 
@@ -447,22 +614,19 @@ export default function StaffMemberRegistrationApplication({ portal = 'staff' })
             </label>
               </>
             )}
-            {isCashPayment && <h3 className="mb-4 text-lg font-black text-slate-900">Documents</h3>}
-            {(isOnlinePayment || isCashPayment) && (
-              <div className="grid gap-4 md:grid-cols-3">
-                {REQUIRED_DOCUMENTS.filter(({ name }) => isOnlinePayment || name !== 'payment_screenshot').map(({ name, label, accept }) => (
-                  <label key={name} className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm font-bold text-slate-700">
-                    <span className="mb-3 flex items-center gap-2"><FileText className="h-4 w-4 text-teal-700" />{label} *</span>
-                    <input
-                      type="file"
-                      accept={accept}
-                      required
-                      onChange={(event) => setDocuments((previous) => ({ ...previous, [name]: event.target.files?.[0] || null }))}
-                      className="w-full text-xs file:mr-2 file:rounded-lg file:border-0 file:bg-teal-50 file:px-2.5 file:py-2 file:font-bold file:text-teal-800"
-                    />
-                    {documents[name] && <span className="mt-2 block truncate text-xs font-medium text-slate-500">{documents[name].name}</span>}
-                  </label>
-                ))}
+            {isOnlinePayment && (
+              <div className="max-w-sm">
+                <label className="block rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm font-bold text-slate-700">
+                  <span className="mb-3 flex items-center gap-2"><FileText className="h-4 w-4 text-teal-700" />{PAYMENT_RECEIPT.label} *</span>
+                  <input
+                    type="file"
+                    accept={PAYMENT_RECEIPT.accept}
+                    required
+                    onChange={(event) => setDocuments((previous) => ({ ...previous, [PAYMENT_RECEIPT.name]: event.target.files?.[0] || null }))}
+                    className="w-full text-xs file:mr-2 file:rounded-lg file:border-0 file:bg-teal-50 file:px-2.5 file:py-2 file:font-bold file:text-teal-800"
+                  />
+                  {documents[PAYMENT_RECEIPT.name] && <span className="mt-2 block truncate text-xs font-medium text-slate-500">{documents[PAYMENT_RECEIPT.name].name}</span>}
+                </label>
               </div>
             )}
           </section>

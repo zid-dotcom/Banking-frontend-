@@ -10,6 +10,7 @@ import {
   FileCheck2,
   FileText,
   Loader2,
+  RefreshCw,
   Search,
   Send,
   Wallet,
@@ -18,7 +19,9 @@ import {
 import DashboardLayout from '../../components/dashboard/DashboardLayout';
 import StaffPageBanner from '../../components/dashboard/StaffPageBanner';
 import {
+  getAccountantBranchBankBalance,
   getAccountantBranchCashDayReport,
+  getBranchManagerBranchBankBalance,
   getBranchManagerBranchCashDayReport,
   getCashierBranchCashDayReport,
 } from '../../services/branchCashDayApiService';
@@ -241,6 +244,68 @@ function MetricCard({ label, value, count, icon: Icon, tone = 'teal' }) {
       <p className="mt-3 truncate text-base font-black text-slate-900 sm:text-lg">{value}</p>
       {count !== undefined && <p className="mt-1 text-xs text-slate-500">{formatCount(count)} transactions</p>}
     </div>
+  );
+}
+
+function BranchBankBalanceCard({ state, onRetry }) {
+  const isLoading = state.status === 'loading' || state.status === 'idle';
+  return (
+    <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="flex items-center gap-2 text-base font-black text-slate-900">
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-50 text-teal-700">
+            <Wallet className="h-4 w-4" />
+          </span>
+          Branch Bank Balance
+        </h2>
+        <button
+          type="button"
+          onClick={onRetry}
+          disabled={isLoading}
+          className="inline-flex items-center gap-2 rounded-lg border border-teal-200 bg-white px-3 py-2 text-xs font-bold text-teal-800 hover:bg-teal-50 disabled:opacity-50"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`} />
+          Refresh
+        </button>
+      </header>
+      <div className="grid gap-4 rounded-xl border border-teal-100 bg-gradient-to-r from-teal-50/80 to-emerald-50/70 p-4 sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] sm:items-center">
+        <div className="min-w-0">
+          <p className="text-xs font-bold uppercase tracking-wide text-teal-800">Current Bank Balance</p>
+          {isLoading ? (
+            <p className="mt-2 flex items-center gap-2 text-sm font-semibold text-slate-500">
+              <Loader2 className="h-4 w-4 animate-spin text-teal-700" />
+              Loading balance...
+            </p>
+          ) : state.status === 'error' ? (
+            <div role="alert" className="mt-2 flex flex-wrap items-center gap-2 text-sm text-rose-700">
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              <span>{state.error}</span>
+              <button type="button" onClick={onRetry} className="font-bold underline">Retry</button>
+            </div>
+          ) : state.status === 'unavailable' ? (
+            <p role="status" className="mt-2 text-sm font-semibold text-slate-500">Current balance is unavailable.</p>
+          ) : (
+            <p className="mt-1 break-words text-2xl font-black tabular-nums text-slate-900 sm:text-3xl">
+              {formatCurrency(state.data?.current_balance)}
+            </p>
+          )}
+        </div>
+        <dl className="grid gap-3 sm:grid-cols-2">
+          <div className="min-w-0">
+            <dt className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Branch Name</dt>
+            <dd className="mt-1 truncate text-sm font-bold text-slate-800" title={state.data?.branch_name || '—'}>
+              {state.data?.branch_name || '—'}
+            </dd>
+          </div>
+          <div className="min-w-0">
+            <dt className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Branch Code</dt>
+            <dd className="mt-1 truncate font-mono text-sm font-bold text-slate-800">
+              {state.data?.branch_code || '—'}
+            </dd>
+          </div>
+        </dl>
+      </div>
+    </section>
   );
 }
 
@@ -588,6 +653,7 @@ export default function CashDayReports({ audience: requestedAudience, portalRole
   const [selectedTransaction, setSelectedTransaction] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [branchBankBalance, setBranchBankBalance] = useState({ status: 'idle', data: null, error: '' });
 
   const loadReport = useCallback(async (nextQuery) => {
     setLoading(true);
@@ -603,6 +669,34 @@ export default function CashDayReports({ audience: requestedAudience, portalRole
       setLoading(false);
     }
   }, [audience]);
+
+  const loadBranchBankBalance = useCallback(async () => {
+    setBranchBankBalance({ status: 'loading', data: null, error: '' });
+    try {
+      const getBankBalance = audience === 'accountant'
+        ? getAccountantBranchBankBalance
+        : getBranchManagerBranchBankBalance;
+      const data = await getBankBalance();
+      const isAvailable = data?.current_balance !== null
+        && data?.current_balance !== undefined
+        && data?.current_balance !== '';
+      setBranchBankBalance({ status: isAvailable ? 'loaded' : 'unavailable', data, error: '' });
+    } catch (balanceError) {
+      setBranchBankBalance({
+        status: 'error',
+        data: null,
+        error: balanceError.message || 'Unable to load branch bank balance.',
+      });
+    }
+  }, [audience]);
+
+  useEffect(() => {
+    if (audience !== 'branch_manager' && audience !== 'accountant') return undefined;
+    const timerId = window.setTimeout(() => {
+      void loadBranchBankBalance();
+    }, 0);
+    return () => window.clearTimeout(timerId);
+  }, [audience, loadBranchBankBalance]);
 
   useEffect(() => {
     const today = getTodayISO();
@@ -705,6 +799,9 @@ export default function CashDayReports({ audience: requestedAudience, portalRole
     <DashboardLayout role={layoutRole} user={user} activeTab="cash_day_reports">
       <div className="space-y-5">
         {banner}
+        {(audience === 'branch_manager' || audience === 'accountant') && (
+          <BranchBankBalanceCard state={branchBankBalance} onRetry={() => void loadBranchBankBalance()} />
+        )}
         <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
           <header className="flex items-center gap-2">
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-50 text-teal-700"><Search className="h-4 w-4" /></span>
