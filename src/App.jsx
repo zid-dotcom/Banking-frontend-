@@ -33,6 +33,8 @@ import StaffCashReconciliation from './pages/dashboard/StaffCashReconciliation';
 import StaffBranchHoliday from './pages/dashboard/StaffBranchHoliday';
 import BranchCashDayHolidays from './pages/dashboard/BranchCashDayHolidays';
 import CashDayReports from './pages/dashboard/CashDayReports';
+import CashDaySummary from './pages/dashboard/CashDaySummary';
+import AccountantBankOutflows from './pages/dashboard/AccountantBankOutflows';
 import OnlineTransactionReports from './pages/dashboard/OnlineTransactionReports';
 import StaffCashOperations from './pages/dashboard/StaffCashOperations';
 import StaffServiceRequests from './pages/dashboard/StaffServiceRequests';
@@ -338,6 +340,8 @@ function MainApp() {
         <Route path="/branch-admin/branch-holidays" element={<BranchCashDayHolidays audience="branch_manager" />} />
         <Route path="/branch-manager/cash-day-reports" element={<CashDayReports audience="branch_manager" />} />
         <Route path="/branch-admin/cash-day-reports" element={<CashDayReports audience="branch_manager" />} />
+        <Route path="/branch-manager/cash-day-summary" element={<CashDaySummary audience="branch_manager" />} />
+        <Route path="/branch-admin/cash-day-summary" element={<CashDaySummary audience="branch_manager" />} />
         <Route path="/branch-manager/online-transaction-reports" element={<OnlineTransactionReports audience="branch_manager" />} />
         <Route path="/branch-admin/online-transaction-reports" element={<OnlineTransactionReports audience="branch_manager" />} />
         <Route path="/branch-manager/fd-mis-schemes" element={<StaffSchemeCatalogue key="branch-manager-fd" type="fd" portal="branch_manager" />} />
@@ -431,7 +435,10 @@ function MainApp() {
         <Route path="/staff/branch-manager-holidays" element={<BranchCashDayHolidays audience="branch_manager" portalRole="staff" />} />
         <Route path="/staff/branch-manager/withdrawal-limit" element={<BranchManagerWithdrawalLimit portalRole="staff" />} />
         <Route path="/staff/cash-day-reports" element={<CashDayReports />} />
+        <Route path="/staff/cash-day-summary" element={<CashDaySummary audience="accountant" />} />
+        <Route path="/staff/bank-outflows" element={<AccountantBankOutflows />} />
         <Route path="/staff/branch-manager/cash-day-reports" element={<CashDayReports audience="branch_manager" portalRole="staff" />} />
+        <Route path="/staff/branch-manager/cash-day-summary" element={<CashDaySummary audience="branch_manager" portalRole="staff" />} />
         <Route path="/staff/online-transaction-reports" element={<OnlineTransactionReports audience="accountant" />} />
         <Route path="/staff/branch-manager/online-transaction-reports" element={<OnlineTransactionReports audience="branch_manager" portalRole="staff" />} />
         <Route path="/staff/schemes" element={<StaffSchemeCatalogue key="loan" type="loan" />} />

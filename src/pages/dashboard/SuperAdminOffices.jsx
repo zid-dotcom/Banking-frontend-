@@ -73,6 +73,45 @@ function formatBankBalance(value) {
   }).format(numericBalance);
 }
 
+function formatBankDateTime(value, includeTime = false) {
+  if (!hasOfficeDetailValue(value)) return '—';
+  const raw = String(value).trim();
+  const hasTz = /(?:z|[+-]\d{2}:?\d{2})$/i.test(raw);
+  const isDateOnly = /^\d{4}-\d{2}-\d{2}$/.test(raw);
+  const date = new Date(hasTz || isDateOnly ? raw : `${raw}Z`);
+  if (Number.isNaN(date.getTime())) return raw;
+  return date
+    .toLocaleString(
+      'en-IN',
+      includeTime
+        ? {
+            timeZone: 'Asia/Kolkata',
+            day: '2-digit',
+            month: 'short',
+            year: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: true,
+          }
+        : {
+            timeZone: 'Asia/Kolkata',
+            day: '2-digit',
+            month: 'short',
+            year: 'numeric',
+          },
+    )
+    .replace(/\b(am|pm)\b/i, (m) => m.toUpperCase());
+}
+
+function humanizeBankType(value) {
+  if (!hasOfficeDetailValue(value)) return '—';
+  return String(value)
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/[_-]+/g, ' ')
+    .toLowerCase()
+    .replace(/\b\w/g, (m) => m.toUpperCase());
+}
+
 function formatCostCentreLockStatus(office, costCentre) {
   const value = costCentre?.is_locked
     ?? costCentre?.locked
@@ -991,7 +1030,7 @@ export default function SuperAdminOffices() {
               role="dialog"
               aria-modal="true"
               aria-labelledby="office-details-title"
-              className={`max-h-[90vh] w-full ${officeDetailsSectionCount > 1 ? 'max-w-3xl' : 'max-w-md'} overflow-y-auto rounded-2xl border border-slate-100 bg-white p-4 shadow-2xl sm:p-5`}
+              className={`max-h-[90vh] w-full ${officeDetailsSectionCount > 1 ? 'max-w-4xl' : 'max-w-md'} overflow-y-auto rounded-2xl border border-slate-100 bg-white p-4 shadow-2xl sm:p-5`}
               onClick={(event) => event.stopPropagation()}
             >
               <div className="mb-4 flex items-center justify-between gap-3 border-b border-slate-100 pb-3">
@@ -1122,10 +1161,26 @@ export default function SuperAdminOffices() {
                         </button>
                       </div>
                     ) : officeDetailsBankBalance?.status === 'loaded' ? (
-                      <dl className="grid gap-2">
+                      <dl className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                         <OfficeDetailField
                           label="Current Balance"
                           value={formatBankBalance(officeDetailsBankBalance.data?.current_balance)}
+                        />
+                        <OfficeDetailField
+                          label="Total Credits"
+                          value={
+                            officeDetailsBankBalance.data?.total_credits !== undefined
+                              ? String(officeDetailsBankBalance.data.total_credits)
+                              : '0'
+                          }
+                        />
+                        <OfficeDetailField
+                          label="Total Transactions"
+                          value={
+                            officeDetailsBankBalance.data?.total_transactions !== undefined
+                              ? String(officeDetailsBankBalance.data.total_transactions)
+                              : '0'
+                          }
                         />
                       </dl>
                     ) : (
@@ -1140,6 +1195,146 @@ export default function SuperAdminOffices() {
                       Add Bank Credit
                     </button>
                   </section>
+                )}
+
+                {showBankBalanceSection && officeDetailsBankBalance?.status === 'loaded' && (
+                  <>
+                    <section className="rounded-xl border border-slate-200 p-3 md:col-span-2">
+                      <h3 className="mb-3 flex items-center justify-between gap-2 text-sm font-bold text-slate-800">
+                        <span className="flex items-center gap-2">
+                          <Landmark className="h-4 w-4 text-emerald-700" />
+                          Bank Credits History
+                        </span>
+                        <span className="text-xs font-semibold text-slate-500">
+                          {Array.isArray(officeDetailsBankBalance.data?.credits) ? officeDetailsBankBalance.data.credits.length : 0} record(s)
+                        </span>
+                      </h3>
+                      {Array.isArray(officeDetailsBankBalance.data?.credits) && officeDetailsBankBalance.data.credits.length > 0 ? (
+                        <div className="overflow-x-auto rounded-lg border border-slate-200">
+                          <table className="w-full min-w-[38rem] text-left text-xs">
+                            <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                              <tr>
+                                <th className="border-b border-slate-200 px-3 py-2.5">Credited Date &amp; Time</th>
+                                <th className="border-b border-slate-200 px-3 py-2.5 text-right">Amount</th>
+                                <th className="border-b border-slate-200 px-3 py-2.5 text-right">Balance After</th>
+                                <th className="border-b border-slate-200 px-3 py-2.5">Credited By</th>
+                                <th className="border-b border-slate-200 px-3 py-2.5">Note</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                              {officeDetailsBankBalance.data.credits.map((credit, idx) => (
+                                <tr key={credit.id ?? `credit-${idx}`} className="hover:bg-teal-50/30">
+                                  <td className="whitespace-nowrap px-3 py-2.5 text-slate-600">
+                                    {formatBankDateTime(credit.credited_at, true)}
+                                  </td>
+                                  <td className="whitespace-nowrap px-3 py-2.5 text-right font-bold tabular-nums text-emerald-700">
+                                    +{formatBankBalance(credit.amount)}
+                                  </td>
+                                  <td className="whitespace-nowrap px-3 py-2.5 text-right font-semibold tabular-nums text-slate-800">
+                                    {formatBankBalance(credit.balance_after)}
+                                  </td>
+                                  <td className="whitespace-nowrap px-3 py-2.5 text-slate-700">
+                                    {credit.credited_by_name || '—'}
+                                  </td>
+                                  <td className="px-3 py-2.5 text-slate-600">
+                                    {credit.note || '—'}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      ) : (
+                        <p className="rounded-lg border border-dashed border-slate-200 p-4 text-center text-xs text-slate-500">
+                          No bank credits recorded for this branch.
+                        </p>
+                      )}
+                    </section>
+
+                    <section className="rounded-xl border border-slate-200 p-3 md:col-span-2">
+                      <h3 className="mb-3 flex items-center justify-between gap-2 text-sm font-bold text-slate-800">
+                        <span className="flex items-center gap-2">
+                          <Landmark className="h-4 w-4 text-teal-700" />
+                          Bank Transaction History
+                        </span>
+                        <span className="text-xs font-semibold text-slate-500">
+                          {Array.isArray(officeDetailsBankBalance.data?.transactions) ? officeDetailsBankBalance.data.transactions.length : 0} transaction(s)
+                        </span>
+                      </h3>
+                      {Array.isArray(officeDetailsBankBalance.data?.transactions) && officeDetailsBankBalance.data.transactions.length > 0 ? (
+                        <div className="overflow-x-auto rounded-lg border border-slate-200">
+                          <table className="w-full min-w-[48rem] text-left text-xs">
+                            <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                              <tr>
+                                <th className="border-b border-slate-200 px-3 py-2.5">Business Date</th>
+                                <th className="border-b border-slate-200 px-3 py-2.5">Transaction Type</th>
+                                <th className="border-b border-slate-200 px-3 py-2.5">Direction</th>
+                                <th className="border-b border-slate-200 px-3 py-2.5 text-right">Amount</th>
+                                <th className="border-b border-slate-200 px-3 py-2.5 text-right">Balance After</th>
+                                <th className="border-b border-slate-200 px-3 py-2.5">Performed By</th>
+                                <th className="border-b border-slate-200 px-3 py-2.5">Date &amp; Time</th>
+                                <th className="border-b border-slate-200 px-3 py-2.5">Note</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                              {officeDetailsBankBalance.data.transactions.map((tx, idx) => {
+                                const dir = String(tx.direction || '').toLowerCase();
+                                const isCredit = /credit|inflow|received|^in$/.test(dir);
+                                const isDebit = /debit|outflow|withdrawal|^out$/.test(dir);
+                                return (
+                                  <tr key={tx.id ?? `tx-${idx}`} className="hover:bg-teal-50/30">
+                                    <td className="whitespace-nowrap px-3 py-2.5 text-slate-600">
+                                      {formatBankDateTime(tx.business_date)}
+                                    </td>
+                                    <td className="whitespace-nowrap px-3 py-2.5 font-semibold text-slate-800">
+                                      {humanizeBankType(tx.transaction_type)}
+                                    </td>
+                                    <td className="whitespace-nowrap px-3 py-2.5">
+                                      <span
+                                        className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                                          isCredit
+                                            ? 'bg-emerald-50 text-emerald-700'
+                                            : isDebit
+                                              ? 'bg-rose-50 text-rose-700'
+                                              : 'bg-slate-100 text-slate-600'
+                                        }`}
+                                      >
+                                        {isCredit ? 'Credit' : isDebit ? 'Debit' : humanizeBankType(tx.direction)}
+                                      </span>
+                                    </td>
+                                    <td
+                                      className={`whitespace-nowrap px-3 py-2.5 text-right font-bold tabular-nums ${
+                                        isCredit ? 'text-emerald-700' : isDebit ? 'text-rose-700' : 'text-slate-800'
+                                      }`}
+                                    >
+                                      {isCredit ? '+' : isDebit ? '-' : ''}
+                                      {formatBankBalance(tx.amount)}
+                                    </td>
+                                    <td className="whitespace-nowrap px-3 py-2.5 text-right font-semibold tabular-nums text-slate-800">
+                                      {formatBankBalance(tx.balance_after)}
+                                    </td>
+                                    <td className="whitespace-nowrap px-3 py-2.5 text-slate-700">
+                                      {tx.actor_name || '—'}
+                                    </td>
+                                    <td className="whitespace-nowrap px-3 py-2.5 text-slate-600">
+                                      {formatBankDateTime(tx.occurred_at, true)}
+                                    </td>
+                                    <td className="px-3 py-2.5 text-slate-600">
+                                      {tx.note || '—'}
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      ) : (
+                        <p className="rounded-lg border border-dashed border-slate-200 p-4 text-center text-xs text-slate-500">
+                          No bank transactions recorded for this branch.
+                        </p>
+                      )}
+                    </section>
+                  </>
                 )}
               </div>
             </section>

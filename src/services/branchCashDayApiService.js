@@ -50,8 +50,18 @@ export function getAccountantTodayBranchCashDays() {
   return request('/accountant/branch-cash-days/today');
 }
 
-export function getAccountantBranchBankBalance() {
-  return request('/accountant/branch-bank-balance');
+export function getAccountantBranchBankBalance({ limit, offset, from_date, to_date } = {}) {
+  const query = new URLSearchParams();
+  if (from_date) query.set('from_date', from_date);
+  if (to_date) query.set('to_date', to_date);
+  if (limit !== undefined && limit !== null && limit !== '') query.set('limit', String(limit));
+  if (offset !== undefined && offset !== null && offset !== '') query.set('offset', String(offset));
+  const queryString = query.toString();
+  return request(`/accountant/branch-bank-balance${queryString ? `?${queryString}` : ''}`);
+}
+
+export function submitAccountantBranchBankOutflow(payload) {
+  return request('/accountant/branch-bank-balance/outflows', { method: 'POST', body: payload });
 }
 
 export function getAccountantBranchHolidays({ from_date, to_date, limit, offset } = {}) {
@@ -72,12 +82,25 @@ export function getBranchManagerBranchHolidays() {
   return request('/branch-manager/branch-cash-days/holidays');
 }
 
-function getBranchCashDayReport(rolePath, { from_date, to_date, limit, offset } = {}) {
+function getBranchCashDayReport(rolePath, {
+  from_date,
+  to_date,
+  limit,
+  offset,
+  bank_transaction_limit,
+  bank_transaction_offset,
+} = {}) {
   const query = new URLSearchParams();
   if (from_date) query.set('from_date', from_date);
   if (to_date) query.set('to_date', to_date);
   if (limit !== undefined && limit !== null && limit !== '') query.set('limit', String(limit));
   if (offset !== undefined && offset !== null && offset !== '') query.set('offset', String(offset));
+  if (bank_transaction_limit !== undefined && bank_transaction_limit !== null && bank_transaction_limit !== '') {
+    query.set('bank_transaction_limit', String(bank_transaction_limit));
+  }
+  if (bank_transaction_offset !== undefined && bank_transaction_offset !== null && bank_transaction_offset !== '') {
+    query.set('bank_transaction_offset', String(bank_transaction_offset));
+  }
   const queryString = query.toString();
   return request(`/${rolePath}/branch-cash-days/report${queryString ? `?${queryString}` : ''}`);
 }
@@ -92,6 +115,41 @@ export function getAccountantBranchCashDayReport(params) {
 
 export function getBranchManagerBranchCashDayReport(params) {
   return getBranchCashDayReport('branch-manager', params);
+}
+
+function getBranchCashDaySummary(rolePath, {
+  from_date,
+  to_date,
+  super_admin_credit_limit,
+  super_admin_credit_offset,
+  bank_outflow_limit,
+  bank_outflow_offset,
+} = {}) {
+  const query = new URLSearchParams();
+  if (from_date) query.set('from_date', from_date);
+  if (to_date) query.set('to_date', to_date);
+  if (super_admin_credit_limit !== undefined && super_admin_credit_limit !== null && super_admin_credit_limit !== '') {
+    query.set('super_admin_credit_limit', String(super_admin_credit_limit));
+  }
+  if (super_admin_credit_offset !== undefined && super_admin_credit_offset !== null && super_admin_credit_offset !== '') {
+    query.set('super_admin_credit_offset', String(super_admin_credit_offset));
+  }
+  if (bank_outflow_limit !== undefined && bank_outflow_limit !== null && bank_outflow_limit !== '') {
+    query.set('bank_outflow_limit', String(bank_outflow_limit));
+  }
+  if (bank_outflow_offset !== undefined && bank_outflow_offset !== null && bank_outflow_offset !== '') {
+    query.set('bank_outflow_offset', String(bank_outflow_offset));
+  }
+  const queryString = query.toString();
+  return request(`/${rolePath}/branch-cash-days/summary${queryString ? `?${queryString}` : ''}`);
+}
+
+export function getAccountantBranchCashDaySummary(params) {
+  return getBranchCashDaySummary('accountant', params);
+}
+
+export function getBranchManagerBranchCashDaySummary(params) {
+  return getBranchCashDaySummary('branch-manager', params);
 }
 
 export function getBranchManagerBranchBankBalance() {

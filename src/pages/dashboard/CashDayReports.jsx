@@ -6,6 +6,7 @@ import {
   ArrowUpRight,
   BadgeCheck,
   CalendarDays,
+  ChevronDown,
   Eye,
   FileCheck2,
   FileText,
@@ -121,6 +122,76 @@ function getBreakdownAmount(item) {
 
 function getBreakdownCount(item) {
   return getValue(item, 'transaction_count', 'count');
+}
+
+function getAdditionalOpeningAmount(day) {
+  const rawAcceptedTotal = getValue(day, 'total_accepted_opening_cash');
+  const rawOpeningAmount = getValue(day, 'opening_amount');
+  if (rawAcceptedTotal === null || rawAcceptedTotal === undefined || rawAcceptedTotal === ''
+    || rawOpeningAmount === null || rawOpeningAmount === undefined || rawOpeningAmount === '') return null;
+  const acceptedTotal = Number(rawAcceptedTotal);
+  const openingAmount = Number(rawOpeningAmount);
+  if (!Number.isFinite(acceptedTotal) || !Number.isFinite(openingAmount)) return null;
+  return acceptedTotal - openingAmount;
+}
+
+function getAllocationTypeLabel(allocation) {
+  const type = String(getValue(allocation, 'allocation_type', 'type') || '').toLowerCase().replace(/[\s-]+/g, '_');
+  if (type.includes('additional')) return 'Additional Opening';
+  return 'Initial Opening';
+}
+
+function isAcceptedAllocation(allocation) {
+  return Boolean(getValue(allocation, 'accepted_at', 'approved_at'))
+    || /accepted|approved/i.test(String(getValue(allocation, 'status', 'approval_status') || ''));
+}
+
+function getReportRows(report, items, key) {
+  if (Array.isArray(report?.[key])) {
+    return report[key].map((record) => ({ day: null, record }));
+  }
+  if (Array.isArray(report?.summary?.[key])) {
+    return report.summary[key].map((record) => ({ day: null, record }));
+  }
+  return items.flatMap((day) => (
+    Array.isArray(day?.[key]) ? day[key].map((record) => ({ day, record })) : []
+  ));
+}
+
+function getReportTotal(report, items, key) {
+  const direct = getSummaryValue(report, key);
+  if (direct !== null && direct !== undefined && direct !== '') return direct;
+  const values = items
+    .map((day) => getValue(day, key))
+    .filter((value) => value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value)));
+  if (!values.length) return null;
+  return values.reduce((total, value) => total + Number(value), 0);
+}
+
+function getLatestDayValue(items, key) {
+  const latestDay = items
+    .filter((day) => getValue(day, key) !== null && getValue(day, key) !== undefined && getValue(day, key) !== '')
+    .sort((left, right) => String(getValue(left, 'business_date') || '').localeCompare(String(getValue(right, 'business_date') || '')))
+    .pop();
+  return latestDay ? getValue(latestDay, key) : null;
+}
+
+function formatDirection(value) {
+  const direction = String(value || '').toLowerCase();
+  if (/credit|inflow|received|inbound|^in$/.test(direction)) return 'Credit';
+  if (/debit|outflow|withdrawal|outbound|^out$/.test(direction)) return 'Debit';
+  return value ? humanizeKey(value) : 'Not Available';
+}
+
+function SignedAmount({ amount, direction, transactionType }) {
+  const value = Number(String(amount ?? '').replace(/[₹,\s]/g, ''));
+  const kind = String(direction || transactionType || '').toLowerCase().replace(/[\s-]+/g, '_');
+  const debit = /debit|withdrawal|outflow/.test(kind);
+  const credit = /credit|deposit|inflow|received/.test(kind);
+  if (amount === null || amount === undefined || amount === '' || !Number.isFinite(value) || (!debit && !credit)) {
+    return <span className="text-slate-800">{formatCurrency(amount)}</span>;
+  }
+  return <span className={debit ? 'text-rose-700' : 'text-emerald-700'}>{debit ? '-' : '+'}{formatCurrency(Math.abs(value))}</span>;
 }
 
 function formatCurrency(value) {
@@ -354,6 +425,74 @@ function TransactionBreakdown({ categories, compact = false }) {
   );
 }
 
+function OpeningAllocationTable({ rows }) {
+  if (!rows.length) {
+    return <p className="rounded-xl border border-dashed border-slate-200 p-5 text-center text-sm text-slate-500">No opening allocations are available.</p>;
+  }
+  return (
+    <div className="overflow-x-auto rounded-xl border border-slate-200">
+      <table className="w-full min-w-[70rem] text-left text-xs sm:text-sm">
+        <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wide text-slate-500 sm:text-xs">
+          <tr>
+            {['Business Date', 'Allocation Type', 'Amount', 'Submitted By', 'Submitted Date & Time', 'Accepted By', 'Accepted Date & Time', 'Status', 'Note', 'Review Note'].map((heading) => <th key={heading} className="border-b border-slate-200 px-3 py-3">{heading}</th>)}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-slate-100">
+          {rows.map(({ day, record }, index) => (
+            <tr key={getValue(record, 'id', 'allocation_id') ?? `${getValue(day, 'id') ?? 'allocation'}-${index}`}>
+              <td className="whitespace-nowrap px-3 py-3 text-slate-600">{formatDate(getValue(day, 'business_date', 'date') ?? getValue(record, 'business_date'))}</td>
+              <td className="px-3 py-3 font-semibold text-slate-800">{getAllocationTypeLabel(record)}</td>
+              <td className="whitespace-nowrap px-3 py-3 font-semibold tabular-nums text-slate-800">{formatCurrency(getValue(record, 'amount', 'allocation_amount'))}</td>
+              <td className="px-3 py-3 text-slate-600">{getValue(record, 'submitted_by_name') || 'Not Available'}</td>
+              <td className="whitespace-nowrap px-3 py-3 text-slate-600">{formatDate(getValue(record, 'submitted_at'), true)}</td>
+              <td className="px-3 py-3 text-slate-600">{getValue(record, 'accepted_by_name') || getValue(record, 'approved_by_name') || 'Not Available'}</td>
+              <td className="whitespace-nowrap px-3 py-3 text-slate-600">{formatDate(getValue(record, 'accepted_at', 'approved_at'), true)}</td>
+              <td className="px-3 py-3"><StatusBadge value={getValue(record, 'status', 'approval_status') || (isAcceptedAllocation(record) ? 'Accepted' : 'Pending')} /></td>
+              <td className="px-3 py-3 text-slate-600">{getValue(record, 'note') || '—'}</td>
+              <td className="px-3 py-3 text-slate-600">{getValue(record, 'review_note') || '—'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function BankTransactionTable({ rows }) {
+  if (!rows.length) {
+    return <p className="rounded-xl border border-dashed border-slate-200 p-5 text-center text-sm text-slate-500">No bank transactions are available.</p>;
+  }
+  return (
+    <div className="overflow-x-auto rounded-xl border border-slate-200">
+      <table className="w-full min-w-[68rem] text-left text-xs sm:text-sm">
+        <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wide text-slate-500 sm:text-xs">
+          <tr>
+            {['Business Date', 'Transaction ID', 'Transaction Type', 'Direction', 'Amount', 'Balance After', 'Performed By', 'Transaction Date & Time', 'Note'].map((heading) => <th key={heading} className="border-b border-slate-200 px-3 py-3">{heading}</th>)}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-slate-100">
+          {rows.map(({ day, record }, index) => {
+            const direction = formatDirection(getValue(record, 'direction', 'transaction_direction'));
+            return (
+              <tr key={getValue(record, 'id', 'transaction_id') ?? `bank-${index}`}>
+                <td className="whitespace-nowrap px-3 py-3 text-slate-600">{formatDate(getValue(record, 'business_date') ?? getValue(day, 'business_date'))}</td>
+                <td className="px-3 py-3 font-mono text-xs text-slate-600">{getValue(record, 'transaction_id', 'id') ?? '—'}</td>
+                <td className="px-3 py-3 text-slate-700">{getTransactionTypeLabel(getValue(record, 'transaction_type'))}</td>
+                <td className="px-3 py-3"><span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-bold ${direction === 'Credit' ? 'bg-emerald-50 text-emerald-700' : direction === 'Debit' ? 'bg-rose-50 text-rose-700' : 'bg-slate-100 text-slate-600'}`}>{direction}</span></td>
+                <td className="whitespace-nowrap px-3 py-3 font-semibold tabular-nums"><SignedAmount amount={getValue(record, 'amount')} direction={getValue(record, 'direction', 'transaction_direction')} /></td>
+                <td className="whitespace-nowrap px-3 py-3 tabular-nums text-slate-700">{formatCurrency(getValue(record, 'balance_after'))}</td>
+                <td className="px-3 py-3 text-slate-600">{getValue(record, 'actor_name', 'performed_by_name') || 'Not Available'}</td>
+                <td className="whitespace-nowrap px-3 py-3 text-slate-600">{formatDate(getValue(record, 'occurred_at', 'transaction_date'), true)}</td>
+                <td className="px-3 py-3 text-slate-600">{getValue(record, 'note') || '—'}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function getAvailableFields(fields) {
   return fields.filter(({ value }) => value !== null && value !== undefined && value !== '');
 }
@@ -398,6 +537,18 @@ function CashDayDetailModal({ selected, onClose }) {
     { label: 'Reference', value: getValue(transaction, 'reference') },
     { label: 'Note', value: getValue(transaction, 'note') },
   ]);
+  const openingAllocations = Array.isArray(day?.opening_allocations) ? day.opening_allocations : [];
+  const bankTransactions = Array.isArray(day?.bank_transactions) ? day.bank_transactions : [];
+  const additionalOpeningAmount = getAdditionalOpeningAmount(day);
+  const workflowSteps = [
+    { label: 'Opening Cash Submitted', by: getValue(day, 'opening_submitted_by_name'), at: getValue(day, 'opening_submitted_at'), status: getValue(day, 'opening_submitted_at') ? 'Submitted' : 'Not Submitted' },
+    { label: 'Opening Cash Accepted', by: getValue(day, 'opening_accepted_by_name'), at: getValue(day, 'opening_accepted_at'), status: getValue(day, 'opening_accepted_at') ? 'Accepted' : getValue(day, 'opening_submitted_at') ? 'Awaiting Approval' : 'Not Applicable' },
+    { label: 'Additional Opening Allocations', status: openingAllocations.some((allocation) => /additional/i.test(getAllocationTypeLabel(allocation))) ? `${openingAllocations.filter((allocation) => /additional/i.test(getAllocationTypeLabel(allocation))).length} recorded` : 'Not Applicable' },
+    { label: 'Cash Day Closing Submitted', by: getValue(day, 'closing_submitted_by_name'), at: getValue(day, 'closing_submitted_at'), status: getValue(day, 'closing_submitted_at') ? 'Submitted' : 'Not Submitted' },
+    { label: 'Closing Approval', by: getValue(day, 'closing_approved_by_name'), at: getValue(day, 'closing_approved_at'), status: getValue(day, 'closing_approved_at') ? 'Approved' : getValue(day, 'closing_submitted_at') ? 'Awaiting Approval' : 'Not Applicable' },
+    { label: 'Accountant Approval', by: getValue(day, 'accountant_approved_by_name'), at: getValue(day, 'accountant_approved_at'), status: getPresentValue(day, 'accountant_approval_status') || 'Pending' },
+  ];
+  const closingDifference = getValue(day, 'closing_difference');
 
   const submittedBy = getValue(transaction, 'submitted_by_name');
   const submittedAt = getValue(transaction, 'submitted_at');
@@ -526,7 +677,9 @@ function CashDayDetailModal({ selected, onClose }) {
             <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
               <h3 className="mb-2 font-extrabold text-slate-900">Opening &amp; Closing Details</h3>
               <DetailGrid fields={[
-                { label: 'Opening Amount', value: getValue(day, 'opening_amount') },
+                { label: 'Initial Opening Amount', value: getValue(day, 'opening_amount') },
+                { label: 'Additional Opening Amount', value: additionalOpeningAmount },
+                { label: 'Total Accepted Opening Cash', value: getValue(day, 'total_accepted_opening_cash') },
                 { label: 'Expected Closing Amount', value: getValue(day, 'expected_closing_amount') },
                 {
                   label: 'Actual Closing Amount',
@@ -536,10 +689,20 @@ function CashDayDetailModal({ selected, onClose }) {
                 },
                 {
                   label: 'Closing Difference',
-                  value: getValue(day, 'closing_difference') === null || getValue(day, 'closing_difference') === undefined || getValue(day, 'closing_difference') === ''
+                  value: closingDifference === null || closingDifference === undefined || closingDifference === ''
                     ? 'Not Available'
-                    : getValue(day, 'closing_difference'),
+                    : closingDifference,
                 },
+              ]} />
+            </section>
+
+            <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+              <h3 className="mb-2 font-extrabold text-slate-900">Bank Balance Details</h3>
+              <DetailGrid fields={[
+                { label: 'Bank Balance Before Opening', value: getValue(day, 'bank_balance_before_opening') },
+                { label: 'Bank Balance After Opening', value: getValue(day, 'bank_balance_after_opening') },
+                { label: 'Bank Balance After Closing', value: getValue(day, 'bank_balance_after_closing') },
+                { label: 'Bank Balance After Day', value: getValue(day, 'bank_balance_after_day') },
               ]} />
             </section>
 
@@ -574,6 +737,47 @@ function CashDayDetailModal({ selected, onClose }) {
               </div>
             </section>
 
+            <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+              <h3 className="font-extrabold text-slate-900">Cash Day Workflow</h3>
+              <ol className="grid gap-3 md:grid-cols-2">
+                {workflowSteps.map((step) => (
+                  <li key={step.label} className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-sm font-bold text-slate-800">{step.label}</p>
+                      <StatusBadge value={step.status} />
+                    </div>
+                    {(step.by || step.at) && (
+                      <p className="mt-2 text-xs text-slate-500">
+                        {step.by ? `By ${step.by}` : ''}
+                        {step.by && step.at ? ' · ' : ''}
+                        {step.at ? formatDate(step.at, true) : ''}
+                      </p>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            </section>
+
+            <details className="group rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 font-extrabold text-slate-900">
+                Opening Allocation History ({openingAllocations.length})
+                <ChevronDown aria-hidden="true" className="h-5 w-5 shrink-0 text-slate-500 transition-transform group-open:rotate-180" />
+              </summary>
+              <div className="mt-3 space-y-3">
+                <p className="text-sm text-slate-600">Total accepted opening cash: <strong className="text-slate-900">{formatCurrency(getValue(day, 'total_accepted_opening_cash'))}</strong></p>
+                <p className="text-xs text-slate-500">{formatCount(openingAllocations.filter(isAcceptedAllocation).length)} accepted allocation(s)</p>
+                <OpeningAllocationTable rows={openingAllocations.map((record) => ({ day, record }))} />
+              </div>
+            </details>
+
+            <details className="group rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 font-extrabold text-slate-900">
+                Bank Transaction History ({bankTransactions.length})
+                <ChevronDown aria-hidden="true" className="h-5 w-5 shrink-0 text-slate-500 transition-transform group-open:rotate-180" />
+              </summary>
+              <div className="mt-3"><BankTransactionTable rows={bankTransactions.map((record) => ({ day, record }))} /></div>
+            </details>
+
           </div>
         )}
       </section>
@@ -587,43 +791,104 @@ function TransactionTable({ rows, onViewDetail }) {
   }
   return (
     <div className="overflow-x-auto rounded-xl border border-slate-200">
-      <table className="w-full min-w-[54rem] table-fixed border-collapse text-left text-xs sm:text-sm">
+      <table className="w-full min-w-[76rem] border-collapse text-left text-xs sm:text-sm">
         <thead>
           <tr className="bg-slate-50 text-[10px] font-bold uppercase tracking-wide text-slate-500 sm:text-xs">
-            <th className="w-[13%] border-b border-r border-slate-200 px-2 py-3">Business Date</th>
-            <th className="w-[15%] border-b border-r border-slate-200 px-2 py-3">Transaction Type</th>
-            <th className="w-[22%] border-b border-r border-slate-200 px-2 py-3">Transaction Code</th>
-            <th className="w-[17%] border-b border-r border-slate-200 px-2 py-3">Member Name</th>
-            <th className="w-[12%] border-b border-r border-slate-200 px-2 py-3">Amount</th>
-            <th className="w-[10%] border-b border-r border-slate-200 px-2 py-3">Status</th>
-            <th className="w-[11%] border-b border-slate-200 px-2 py-3 text-center">Action</th>
+            <th className="border-b border-r border-slate-200 px-2 py-3">Business Date</th>
+            <th className="border-b border-r border-slate-200 px-2 py-3">Transaction Type</th>
+            <th className="border-b border-r border-slate-200 px-2 py-3">Transaction Code</th>
+            <th className="border-b border-r border-slate-200 px-2 py-3">Member Name</th>
+            <th className="border-b border-r border-slate-200 px-2 py-3">Member Code</th>
+            <th className="border-b border-r border-slate-200 px-2 py-3">Scheme Name</th>
+            <th className="border-b border-r border-slate-200 px-2 py-3">Savings Account Number</th>
+            <th className="border-b border-r border-slate-200 px-2 py-3">Amount</th>
+            <th className="border-b border-r border-slate-200 px-2 py-3">Status</th>
+            <th className="border-b border-slate-200 px-2 py-3 text-center">Action</th>
           </tr>
         </thead>
         <tbody>
-          {rows.map(({ day, transaction }, index) => {
-            const transactionCode = getValue(transaction, 'transaction_code');
+          {rows.map(({ day, transaction, sourceKind = 'cash' }, index) => {
+            const transactionCode = getValue(transaction, 'transaction_code', 'transaction_id', 'id');
+            const isCash = sourceKind === 'cash';
+            const rawCashType = String(getValue(transaction, 'transaction_type') || '').toLowerCase();
+            const isCashDebit = /withdrawal|debit/.test(rawCashType);
+            const transactionTypeDisplay = isCash
+              ? (isCashDebit ? 'Debit' : 'Credit')
+              : sourceKind === 'allocation'
+                ? 'Credit'
+                : formatDirection(getValue(transaction, 'direction', 'transaction_direction'));
+            const schemeOrParticulars = isCash
+              ? (getValue(transaction, 'scheme_name') || 'Not Available')
+              : sourceKind === 'allocation'
+                ? getAllocationTypeLabel(transaction)
+                : getTransactionTypeLabel(getValue(transaction, 'transaction_type'));
+            const partyName = isCash
+              ? getValue(transaction, 'member_name')
+              : sourceKind === 'allocation'
+                ? getValue(transaction, 'submitted_by_name') || getValue(transaction, 'accepted_by_name')
+                : getValue(transaction, 'actor_name', 'performed_by_name');
+            const statusVal = isCash
+              ? getPresentValue(transaction, 'status', 'transaction_status')
+              : sourceKind === 'allocation'
+                ? (getValue(transaction, 'status', 'approval_status') || (isAcceptedAllocation(transaction) ? 'Accepted' : 'Pending'))
+                : formatDirection(getValue(transaction, 'direction', 'transaction_direction'));
+            const directionProp = sourceKind === 'bank'
+              ? getValue(transaction, 'direction', 'transaction_direction')
+              : sourceKind === 'allocation'
+                ? 'credit'
+                : undefined;
             return (
-              <tr key={getValue(transaction, 'id', 'transaction_id') ?? transactionCode ?? index} className="border-b border-slate-100 last:border-b-0 hover:bg-teal-50/30">
+              <tr key={`${sourceKind}-${getValue(transaction, 'id', 'transaction_id', 'allocation_id') ?? transactionCode ?? index}`} className="border-b border-slate-100 last:border-b-0 hover:bg-teal-50/30">
                 <td className="truncate border-r border-slate-100 px-2 py-3" title={formatDate(getValue(transaction, 'business_date') ?? getValue(day, 'business_date'))}>
                   {formatDate(getValue(transaction, 'business_date') ?? getValue(day, 'business_date'))}
                 </td>
-                <td className="truncate border-r border-slate-100 px-2 py-3" title={getTransactionTypeLabel(getValue(transaction, 'transaction_type'))}>
-                  {getTransactionTypeLabel(getValue(transaction, 'transaction_type'))}
-                </td>
-                <td className="truncate border-r border-slate-100 px-2 py-3" title={transactionCode || 'Not Available'}>{transactionCode || 'Not Available'}</td>
-                <td className="truncate border-r border-slate-100 px-2 py-3" title={getValue(transaction, 'member_name') || 'Not Available'}>
-                  {getValue(transaction, 'member_name') || 'Not Available'}
-                </td>
-                <td className="truncate border-r border-slate-100 px-2 py-3">{formatCurrency(getValue(transaction, 'amount'))}</td>
-                <td className="border-r border-slate-100 px-2 py-3"><StatusBadge value={getPresentValue(transaction, 'status', 'transaction_status')} /></td>
-                <td className="px-2 py-2 text-center">
-                  <button
-                    type="button"
-                    onClick={() => onViewDetail({ day, transaction })}
-                    className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-teal-200 bg-white px-2 py-1.5 text-[11px] font-bold text-teal-800 hover:bg-teal-50"
+                <td className="truncate border-r border-slate-100 px-2 py-3" title={transactionTypeDisplay}>
+                  <span
+                    className={`inline-flex rounded-full px-2.5 py-1 text-xs font-bold ${
+                      transactionTypeDisplay === 'Credit'
+                        ? 'bg-emerald-50 text-emerald-700'
+                        : transactionTypeDisplay === 'Debit'
+                          ? 'bg-rose-50 text-rose-700'
+                          : 'bg-slate-100 text-slate-600'
+                    }`}
                   >
-                    <Eye className="h-3 w-3" /> View Details
-                  </button>
+                    {transactionTypeDisplay}
+                  </span>
+                </td>
+                <td
+                  className="truncate border-r border-slate-100 px-2 py-3"
+                  title={isCash ? (getValue(transaction, 'transaction_code') || 'Not Available') : '—'}
+                >
+                  {isCash ? (getValue(transaction, 'transaction_code') || 'Not Available') : '—'}
+                </td>
+                <td className="truncate border-r border-slate-100 px-2 py-3" title={partyName || 'Not Available'}>
+                  {partyName || 'Not Available'}
+                </td>
+                <td className="truncate border-r border-slate-100 px-2 py-3">{getValue(transaction, 'member_code') || '—'}</td>
+                <td className="truncate border-r border-slate-100 px-2 py-3" title={schemeOrParticulars}>
+                  {schemeOrParticulars}
+                </td>
+                <td className="truncate border-r border-slate-100 px-2 py-3">{getValue(transaction, 'savings_account_number', 'account_number') || '—'}</td>
+                <td className="whitespace-nowrap border-r border-slate-100 px-2 py-3">
+                  <SignedAmount
+                    amount={getValue(transaction, 'amount', 'allocation_amount')}
+                    transactionType={isCash ? getValue(transaction, 'transaction_type') : undefined}
+                    direction={directionProp}
+                  />
+                </td>
+                <td className="border-r border-slate-100 px-2 py-3"><StatusBadge value={statusVal} /></td>
+                <td className="px-2 py-2 text-center">
+                  {isCash ? (
+                    <button
+                      type="button"
+                      onClick={() => onViewDetail({ day, transaction })}
+                      className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-teal-200 bg-white px-2 py-1.5 text-[11px] font-bold text-teal-800 hover:bg-teal-50"
+                    >
+                      <Eye className="h-3 w-3" /> View Details
+                    </button>
+                  ) : (
+                    <span className="text-xs text-slate-400">—</span>
+                  )}
                 </td>
               </tr>
             );
@@ -648,12 +913,20 @@ export default function CashDayReports({ audience: requestedAudience, portalRole
     to_date: getTodayISO(),
     limit: REPORT_PAGE_SIZE,
     offset: 0,
+    bank_transaction_limit: 10,
+    bank_transaction_offset: 0,
   });
   const [report, setReport] = useState(null);
   const [selectedTransaction, setSelectedTransaction] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [branchBankBalance, setBranchBankBalance] = useState({ status: 'idle', data: null, error: '' });
+
+  // Section-level search/type filters
+  const [allocSearch, setAllocSearch] = useState('');
+  const [bankSearch, setBankSearch] = useState('');
+  const [txSearch, setTxSearch] = useState('');
+  const [txTypeFilter, setTxTypeFilter] = useState('all');
 
   const loadReport = useCallback(async (nextQuery) => {
     setLoading(true);
@@ -701,7 +974,7 @@ export default function CashDayReports({ audience: requestedAudience, portalRole
   useEffect(() => {
     const today = getTodayISO();
     const timerId = window.setTimeout(() => {
-      void loadReport({ from_date: today, to_date: today, limit: REPORT_PAGE_SIZE, offset: 0 });
+      void loadReport({ from_date: today, to_date: today, limit: REPORT_PAGE_SIZE, offset: 0, bank_transaction_limit: 10, bank_transaction_offset: 0 });
     }, 0);
     return () => window.clearTimeout(timerId);
   }, [loadReport]);
@@ -719,14 +992,16 @@ export default function CashDayReports({ audience: requestedAudience, portalRole
     lastAutoLoadedToday.current = todayDate;
     if (fromDate || toDate) return;
     const timerId = window.setTimeout(() => {
-      void loadReport({ from_date: todayDate, to_date: todayDate, limit: REPORT_PAGE_SIZE, offset: 0 });
+      void loadReport({ from_date: todayDate, to_date: todayDate, limit: REPORT_PAGE_SIZE, offset: 0, bank_transaction_limit: 10, bank_transaction_offset: 0 });
     }, 0);
     return () => window.clearTimeout(timerId);
   }, [fromDate, loadReport, todayDate, toDate]);
 
   const items = useMemo(() => (Array.isArray(report?.items) ? report.items : []), [report]);
   const transactionsByType = useMemo(
-    () => (Array.isArray(report?.transactions_by_type) ? report.transactions_by_type : []),
+    () => (Array.isArray(report?.transactions_by_type)
+      ? report.transactions_by_type
+      : Array.isArray(report?.summary?.transactions_by_type) ? report.summary.transactions_by_type : []),
     [report],
   );
   const transactionRows = useMemo(
@@ -734,10 +1009,156 @@ export default function CashDayReports({ audience: requestedAudience, portalRole
       Array.isArray(day?.transactions)
         ? day.transactions.map((transaction) => ({ day, transaction }))
         : []
-    )),
-    [items],
+    )).concat(
+      !items.some((day) => Array.isArray(day?.transactions)) && Array.isArray(report?.transactions)
+        ? report.transactions.map((transaction) => ({
+          day: items.find((day) => String(getValue(day, 'id', 'cash_day_id')) === String(getValue(transaction, 'cash_day_id'))) || null,
+          transaction,
+        }))
+        : [],
+    ),
+    [items, report],
   );
+  const openingAllocationRows = useMemo(() => getReportRows(report, items, 'opening_allocations'), [items, report]);
+  const bankTransactionRows = useMemo(() => getReportRows(report, items, 'bank_transactions'), [items, report]);
+  const totalAcceptedOpeningCash = getReportTotal(report, items, 'total_accepted_opening_cash');
+  const totalInitialOpening = getReportTotal(report, items, 'opening_amount');
+  const additionalOpeningTotal = totalAcceptedOpeningCash === null || totalInitialOpening === null
+    ? null
+    : Number(totalAcceptedOpeningCash) - Number(totalInitialOpening);
+  const superAdminCreditedAmount = useMemo(() => {
+    const scalarCandidates = [
+      getSummaryValue(report, 'total_super_admin_credit_amount'),
+      getSummaryValue(report, 'total_super_admin_credits'),
+      getSummaryValue(report, 'super_admin_credit_amount'),
+      getSummaryValue(report, 'total_super_admin_credit'),
+    ];
+    for (const candidate of scalarCandidates) {
+      if (candidate !== null && candidate !== undefined && candidate !== '' && typeof candidate !== 'object') {
+        const parsed = Number(String(candidate).replace(/[₹,\s]/g, ''));
+        if (Number.isFinite(parsed)) return parsed;
+      }
+    }
+    const creditList = getSummaryValue(report, 'super_admin_credits');
+    if (Array.isArray(creditList) && creditList.length) {
+      return creditList.reduce((sum, item) => {
+        const parsed = Number(String(getValue(item, 'amount', 'credit_amount') ?? 0).replace(/[₹,\s]/g, ''));
+        return sum + (Number.isFinite(parsed) ? Math.abs(parsed) : 0);
+      }, 0);
+    }
+    if (!bankTransactionRows.length) return 0;
+    return bankTransactionRows.reduce((sum, { record }) => {
+      const type = String(getValue(record, 'transaction_type') || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+      if (type === 'super_admin_credit' || type === 'admin_credit') {
+        const parsed = Number(String(getValue(record, 'amount') ?? 0).replace(/[₹,\s]/g, ''));
+        return sum + (Number.isFinite(parsed) ? Math.abs(parsed) : 0);
+      }
+      return sum;
+    }, 0);
+  }, [bankTransactionRows, report]);
+
   const totalCount = getTotalCount(report);
+  const bankTransactionLimit = Math.max(1, Number(getSummaryValue(report, 'bank_transaction_limit')) || 10);
+  const bankTransactionOffset = Number(getSummaryValue(report, 'bank_transaction_offset') ?? query.bank_transaction_offset ?? 0);
+  const bankTransactionTotal = Number(getSummaryValue(report, 'total_bank_transactions'));
+  const visibleBankTransactionRows = useMemo(() => {
+    const q = bankSearch.trim().toLowerCase();
+    if (!q) return bankTransactionRows;
+    return bankTransactionRows.filter(({ day, record }) => {
+      const hay = [
+        getValue(record, 'transaction_id', 'id'),
+        getValue(record, 'transaction_type'),
+        getTransactionTypeLabel(getValue(record, 'transaction_type')),
+        formatDirection(getValue(record, 'direction', 'transaction_direction')),
+        getValue(record, 'actor_name', 'performed_by_name'),
+        getValue(record, 'note'),
+        getValue(record, 'business_date') ?? getValue(day, 'business_date'),
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      return hay.includes(q);
+    });
+  }, [bankSearch, bankTransactionRows]);
+
+  const displayedBankLimit = bankTransactionLimit;
+  const displayedBankOffset = bankTransactionOffset;
+  const displayedBankTotal = bankTransactionTotal;
+
+  const displayedAllocRows = useMemo(() => {
+    const q = allocSearch.trim().toLowerCase();
+    if (!q) return openingAllocationRows;
+    return openingAllocationRows.filter(({ day, record }) => {
+      const hay = [
+        getAllocationTypeLabel(record),
+        getValue(record, 'submitted_by_name'),
+        getValue(record, 'accepted_by_name', 'approved_by_name'),
+        getValue(record, 'status', 'approval_status'),
+        getValue(record, 'note'),
+        getValue(record, 'review_note'),
+        getValue(day, 'business_date', 'date') ?? getValue(record, 'business_date'),
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      return hay.includes(q);
+    });
+  }, [allocSearch, openingAllocationRows]);
+
+  const displayedAllocTotalAccepted = totalAcceptedOpeningCash;
+
+  const activeTxItems = items;
+  const combinedTxRows = useMemo(() => ([
+    ...transactionRows.map((entry) => ({ ...entry, sourceKind: 'cash' })),
+    ...openingAllocationRows.map(({ day, record }) => ({ day, transaction: record, sourceKind: 'allocation' })),
+    ...bankTransactionRows.map(({ day, record }) => ({ day, transaction: record, sourceKind: 'bank' })),
+  ]), [bankTransactionRows, openingAllocationRows, transactionRows]);
+
+  const filteredTxRows = useMemo(() => {
+    const q = txSearch.trim().toLowerCase();
+    return combinedTxRows.filter(({ day, transaction, sourceKind }) => {
+      if (txTypeFilter !== 'all') {
+        if (txTypeFilter === 'opening_allocation') {
+          if (sourceKind !== 'allocation') return false;
+        } else if (txTypeFilter === 'bank_transaction') {
+          if (sourceKind !== 'bank') return false;
+        } else {
+          if (sourceKind !== 'cash') return false;
+          const typeNorm = String(getValue(transaction, 'transaction_type') || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+          const matches =
+            txTypeFilter === 'deposit'
+              ? typeNorm === 'deposit' || typeNorm === 'savings_deposit'
+              : txTypeFilter === 'withdrawal'
+                ? typeNorm === 'withdrawal' || typeNorm === 'savings_withdrawal'
+                : typeNorm === txTypeFilter;
+          if (!matches) return false;
+        }
+      }
+      if (!q) return true;
+      const hay = [
+        getValue(transaction, 'transaction_code', 'transaction_id', 'id'),
+        getValue(transaction, 'transaction_type'),
+        sourceKind === 'allocation' ? getAllocationTypeLabel(transaction) : getTransactionTypeLabel(getValue(transaction, 'transaction_type')),
+        getValue(transaction, 'member_name'),
+        getValue(transaction, 'member_code'),
+        getValue(transaction, 'submitted_by_name'),
+        getValue(transaction, 'accepted_by_name', 'approved_by_name'),
+        getValue(transaction, 'actor_name', 'performed_by_name'),
+        getValue(transaction, 'scheme_name'),
+        getValue(transaction, 'savings_account_number', 'account_number'),
+        getValue(transaction, 'status', 'transaction_status', 'approval_status'),
+        getValue(transaction, 'note'),
+        getValue(transaction, 'business_date') ?? getValue(day, 'business_date'),
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      return hay.includes(q);
+    });
+  }, [combinedTxRows, txSearch, txTypeFilter]);
+
+  const displayedTxTotalCount = totalCount;
+  const displayedTxOffset = query.offset;
 
   const handleApplyFilters = (event) => {
     event.preventDefault();
@@ -747,7 +1168,13 @@ export default function CashDayReports({ audience: requestedAudience, portalRole
       setError('The start date must be on or before the end date.');
       return;
     }
-    void loadReport({ from_date: effectiveFromDate, to_date: effectiveToDate, limit: REPORT_PAGE_SIZE, offset: 0 });
+    void loadReport({ from_date: effectiveFromDate, to_date: effectiveToDate, limit: REPORT_PAGE_SIZE, offset: 0, bank_transaction_limit: 10, bank_transaction_offset: 0 });
+  };
+
+  const handleClearFilters = () => {
+    setFromDate('');
+    setToDate('');
+    void loadReport({ limit: REPORT_PAGE_SIZE, offset: 0, bank_transaction_limit: 10, bank_transaction_offset: 0 });
   };
 
   const roleDescription = audience === 'accountant'
@@ -764,7 +1191,7 @@ export default function CashDayReports({ audience: requestedAudience, portalRole
       title="Cash Day Reports"
       description={roleDescription}
       chips={[
-        { icon: CalendarDays, label: 'Date Range', value: `${query.from_date} – ${query.to_date}` },
+        { icon: CalendarDays, label: 'Date Range', value: query.from_date || query.to_date ? `${query.from_date || 'Earliest'} – ${query.to_date || 'Latest'}` : 'All available dates' },
         { icon: FileText, label: 'Role', value: roleLabel },
       ]}
       actions={(
@@ -810,7 +1237,7 @@ export default function CashDayReports({ audience: requestedAudience, portalRole
               <p className="text-xs text-slate-500">Choose business dates to retrieve cash day records.</p>
             </div>
           </header>
-          <form onSubmit={handleApplyFilters} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_auto]">
+          <form onSubmit={handleApplyFilters} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_auto_auto]">
             <label className="grid gap-1 text-xs font-bold text-slate-600">
               From Date
               <input type="date" value={fromDate} onChange={(event) => setFromDate(event.target.value)} className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-normal text-slate-800 outline-none focus:border-teal-500" />
@@ -822,6 +1249,9 @@ export default function CashDayReports({ audience: requestedAudience, portalRole
             <button type="submit" disabled={loading} className="inline-flex items-center justify-center gap-2 self-end rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-teal-800 disabled:opacity-50">
               {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
               Apply Filter
+            </button>
+            <button type="button" onClick={handleClearFilters} disabled={loading} className="inline-flex items-center justify-center self-end rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50">
+              Clear Filter
             </button>
           </form>
         </section>
@@ -863,6 +1293,230 @@ export default function CashDayReports({ audience: requestedAudience, portalRole
 
         <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
           <header>
+            <h2 className="text-lg font-black text-slate-900">Opening &amp; Closing Summary</h2>
+            <p className="mt-1 text-sm text-slate-500">Opening position, cash movement and closing reconciliation for the selected range.</p>
+          </header>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              {
+                label: 'Initial Opening Cash',
+                value: totalInitialOpening === null ? 'Not Available' : formatCurrency(totalInitialOpening),
+                cardClass: 'border-slate-200 bg-white',
+                valueClass: 'text-slate-900',
+              },
+              {
+                label: 'Additional Opening Cash',
+                value: additionalOpeningTotal === null ? 'Not Available' : formatCurrency(additionalOpeningTotal),
+                cardClass: 'border-slate-200 bg-white',
+                valueClass: 'text-slate-900',
+              },
+              {
+                label: 'Total Accepted Opening Cash',
+                value: totalAcceptedOpeningCash === null ? 'Not Available' : formatCurrency(totalAcceptedOpeningCash),
+                cardClass: 'border-teal-200/80 bg-teal-50/40',
+                valueClass: 'text-teal-900',
+              },
+              {
+                label: 'Total Cash Received',
+                value: formatCurrency(getReportTotal(report, items, 'total_cash_received_amount')),
+                cardClass: 'border-emerald-200 bg-emerald-50/50',
+                valueClass: 'text-emerald-700',
+              },
+              {
+                label: 'Total Cash Withdrawn',
+                value: formatCurrency(getReportTotal(report, items, 'total_cash_withdrawal_amount')),
+                cardClass: 'border-rose-200 bg-rose-50/50',
+                valueClass: 'text-rose-700',
+              },
+              {
+                label: 'Expected Closing Amount',
+                value: formatCurrency(getReportTotal(report, items, 'expected_closing_amount')),
+                cardClass: 'border-sky-200/80 bg-sky-50/40',
+                valueClass: 'text-sky-900',
+              },
+              {
+                label: 'Actual Closing Amount',
+                value: getReportTotal(report, items, 'closing_amount') === null ? 'Not Submitted' : formatCurrency(getReportTotal(report, items, 'closing_amount')),
+                cardClass: 'border-slate-200 bg-white',
+                valueClass: 'text-slate-900',
+              },
+              {
+                label: 'Closing Difference',
+                value: getReportTotal(report, items, 'closing_difference') === null ? 'Not Available' : formatCurrency(getReportTotal(report, items, 'closing_difference')),
+                cardClass: 'border-slate-200 bg-white',
+                valueClass: Number(getReportTotal(report, items, 'closing_difference') || 0) < 0 ? 'text-rose-700' : 'text-slate-900',
+              },
+            ].map(({ label, value, cardClass, valueClass }) => (
+              <article key={label} className={`rounded-xl border p-3.5 shadow-sm ${cardClass}`}>
+                <p className="text-xs font-bold text-slate-600">{label}</p>
+                <p className={`mt-2 break-words text-base font-black tabular-nums ${valueClass}`}>{value}</p>
+              </article>
+            ))}
+          </div>
+        </section>
+
+        <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+          <header>
+            <h2 className="text-lg font-black text-slate-900">Bank Balance Summary</h2>
+            <p className="mt-1 text-sm text-slate-500">Bank balances and bank movements are shown separately from physical cash.</p>
+          </header>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              {
+                label: 'Opening Bank Balance',
+                value: getSummaryValue(report, 'bank_balance_before_opening') ?? getSummaryValue(report, 'bank_balance_at_start') ?? getLatestDayValue(items, 'bank_balance_before_opening'),
+                cardClass: 'border-slate-200 bg-white',
+                valueClass: 'text-slate-900',
+              },
+              {
+                label: 'Balance After Cash Opening',
+                value: getSummaryValue(report, 'bank_balance_after_opening') ?? getLatestDayValue(items, 'bank_balance_after_opening'),
+                cardClass: 'border-slate-200 bg-white',
+                valueClass: 'text-slate-900',
+              },
+              {
+                label: 'Balance After Day Closing',
+                value: getSummaryValue(report, 'bank_balance_after_closing') ?? getLatestDayValue(items, 'bank_balance_after_closing'),
+                cardClass: 'border-slate-200 bg-white',
+                valueClass: 'text-slate-900',
+              },
+              {
+                label: 'Closing Bank Balance',
+                value: getSummaryValue(report, 'bank_balance_after_day') ?? getSummaryValue(report, 'bank_balance_at_end') ?? getLatestDayValue(items, 'bank_balance_after_day'),
+                cardClass: 'border-teal-200/80 bg-teal-50/40',
+                valueClass: 'text-teal-900',
+              },
+              {
+                label: 'Expected Closing Amount',
+                value: getReportTotal(report, items, 'expected_closing_amount'),
+                cardClass: 'border-sky-200/80 bg-sky-50/40',
+                valueClass: 'text-sky-900',
+              },
+              {
+                label: 'Super Admin Credited Amount',
+                value: superAdminCreditedAmount,
+                cardClass: 'border-emerald-200 bg-emerald-50/50',
+                valueClass: 'text-emerald-700',
+              },
+              {
+                label: 'Total Bank Credits',
+                value: getSummaryValue(report, 'total_bank_credits'),
+                cardClass: 'border-emerald-200 bg-emerald-50/50',
+                valueClass: 'text-emerald-700',
+              },
+              {
+                label: 'Total Bank Debits',
+                value: getSummaryValue(report, 'total_bank_debits'),
+                cardClass: 'border-rose-200 bg-rose-50/50',
+                valueClass: 'text-rose-700',
+              },
+              {
+                label: 'Total Bank Outflow Amount',
+                value: getSummaryValue(report, 'total_bank_outflow_amount'),
+                cardClass: 'border-rose-200 bg-rose-50/50',
+                valueClass: 'text-rose-700',
+              },
+              {
+                label: 'Bank Outflow Count',
+                value: getSummaryValue(report, 'total_bank_outflow_count'),
+                isCount: true,
+                cardClass: 'border-slate-200 bg-white',
+                valueClass: 'text-slate-900',
+              },
+              {
+                label: 'Total Bank Transactions',
+                value: getSummaryValue(report, 'total_bank_transactions'),
+                isCount: true,
+                cardClass: 'border-slate-200 bg-white',
+                valueClass: 'text-slate-900',
+              },
+            ].map(({ label, value, isCount, cardClass, valueClass }) => (
+              <article key={label} className={`rounded-xl border p-3.5 shadow-sm ${cardClass}`}>
+                <p className="text-xs font-bold text-slate-600">{label}</p>
+                <p className={`mt-2 break-words text-base font-black tabular-nums ${valueClass}`}>
+                  {value === null || value === undefined || value === ''
+                    ? 'Not Available'
+                    : isCount ? formatCount(value) : formatCurrency(value)}
+                </p>
+              </article>
+            ))}
+          </div>
+        </section>
+
+        <details className="group rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-lg font-black text-slate-900">
+            Opening Allocation History ({formatCount(displayedAllocRows.length)})
+            <ChevronDown aria-hidden="true" className="h-5 w-5 shrink-0 text-slate-500 transition-transform group-open:rotate-180" />
+          </summary>
+          <div className="mt-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="relative w-full sm:w-80">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input type="search" value={allocSearch} onChange={(e) => setAllocSearch(e.target.value)} placeholder="Search type, staff, status, note..." className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm font-normal text-slate-800 outline-none focus:border-teal-500" />
+              </div>
+              <div className="rounded-xl border border-teal-200/80 bg-teal-50/40 px-4 py-2.5 shadow-sm">
+                <p className="text-xs font-bold text-slate-600">Total Accepted Opening Cash</p>
+                <p className="mt-1 text-base font-black tabular-nums text-teal-900">
+                  {displayedAllocTotalAccepted === null ? 'Not Available' : formatCurrency(displayedAllocTotalAccepted)}
+                </p>
+              </div>
+            </div>
+            {loading ? <p className="flex items-center gap-2 py-4 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin text-teal-700" />Loading opening allocations...</p> : <OpeningAllocationTable rows={displayedAllocRows} />}
+          </div>
+        </details>
+
+        <details className="group rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-lg font-black text-slate-900">
+            Bank Transaction History ({formatCount(displayedBankTotal || visibleBankTransactionRows.length)})
+            <ChevronDown aria-hidden="true" className="h-5 w-5 shrink-0 text-slate-500 transition-transform group-open:rotate-180" />
+          </summary>
+          <div className="mt-4 space-y-3">
+            <div className="relative w-full sm:w-80">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input type="search" value={bankSearch} onChange={(e) => setBankSearch(e.target.value)} placeholder="Search ID, type, direction, staff..." className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm font-normal text-slate-800 outline-none focus:border-teal-500" />
+            </div>
+            {loading ? <p className="flex items-center gap-2 py-4 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin text-teal-700" />Loading bank transactions...</p> : (
+              <>
+                <BankTransactionTable rows={visibleBankTransactionRows} />
+                {(displayedBankOffset > 0 || visibleBankTransactionRows.length >= displayedBankLimit || (Number.isFinite(displayedBankTotal) && displayedBankTotal > displayedBankLimit)) && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
+                    <span>
+                      Showing {formatCount(displayedBankOffset + 1)}–{formatCount(displayedBankOffset + visibleBankTransactionRows.length)}
+                      {Number.isFinite(displayedBankTotal) && displayedBankTotal > 0 ? ` of ${formatCount(displayedBankTotal)}` : ''}
+                    </span>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = Math.max(0, displayedBankOffset - displayedBankLimit);
+                          void loadReport({ ...query, bank_transaction_offset: next });
+                        }}
+                        disabled={loading || displayedBankOffset === 0}
+                        className="rounded-lg border border-slate-200 px-3 py-2 font-bold text-slate-700 disabled:opacity-50"
+                      >
+                        Previous
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = displayedBankOffset + displayedBankLimit;
+                          void loadReport({ ...query, bank_transaction_offset: next });
+                        }}
+                        disabled={loading || (Number.isFinite(displayedBankTotal) && displayedBankOffset + visibleBankTransactionRows.length >= displayedBankTotal) || (!Number.isFinite(displayedBankTotal) && visibleBankTransactionRows.length < displayedBankLimit)}
+                        className="rounded-lg border border-slate-200 px-3 py-2 font-bold text-slate-700 disabled:opacity-50"
+                      >
+                        Next
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </details>
+
+        <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+          <header>
             <h2 className="text-lg font-black text-slate-900">Transaction Breakdown</h2>
             <p className="mt-1 text-sm text-slate-500">Aggregated amounts and counts by transaction category.</p>
           </header>
@@ -885,32 +1539,67 @@ export default function CashDayReports({ audience: requestedAudience, portalRole
               <h2 className="text-lg font-black text-slate-900">Individual Transactions</h2>
               <p className="mt-1 text-sm text-slate-500">Transactions recorded within each cash day in the selected report page.</p>
             </div>
-            {!loading && <p className="text-xs font-semibold text-slate-500">{formatCount(transactionRows.length)} transactions</p>}
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={txTypeFilter}
+                onChange={(e) => setTxTypeFilter(e.target.value)}
+                aria-label="Filter by transaction type"
+                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 outline-none focus:border-teal-500"
+              >
+                <option value="all">All Transaction Types</option>
+                <option value="opening_allocation">Opening Allocations</option>
+                <option value="bank_transaction">Bank Transactions</option>
+                <option value="member_registration_payment">Member Registration Payment</option>
+                <option value="share_purchase_payment">Share Purchase Payment</option>
+                <option value="savings_opening_payment">Savings Opening Payment</option>
+                <option value="investment_enrollment_payment">Investment Enrollment Payment</option>
+                <option value="investment_payment">Investment Payment</option>
+                <option value="deposit">Deposit</option>
+                <option value="withdrawal">Withdrawal</option>
+              </select>
+              <div className="relative w-full sm:w-64">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="search"
+                  value={txSearch}
+                  onChange={(e) => setTxSearch(e.target.value)}
+                  placeholder="Search code, member, account..."
+                  className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-3 text-xs text-slate-800 outline-none focus:border-teal-500"
+                />
+              </div>
+              {!loading && <p className="text-xs font-semibold text-slate-500">{formatCount(filteredTxRows.length)} transactions</p>}
+            </div>
           </header>
           {loading ? (
             <p className="flex items-center justify-center gap-2 py-8 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin text-teal-700" />Loading transactions...</p>
           ) : !error ? (
             <>
-              <TransactionTable rows={transactionRows} onViewDetail={setSelectedTransaction} />
-              {items.length > 0 && (
+              <TransactionTable rows={filteredTxRows} onViewDetail={setSelectedTransaction} />
+              {activeTxItems.length > 0 && (
                 <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
                   <span>
-                    {formatCount(transactionRows.length)} transactions · cash days {formatCount(query.offset + 1)}–{formatCount(query.offset + items.length)}
-                    {totalCount !== null ? ` of ${formatCount(totalCount)}` : ''}
+                    {formatCount(filteredTxRows.length)} transactions · cash days {formatCount(displayedTxOffset + 1)}–{formatCount(displayedTxOffset + activeTxItems.length)}
+                    {displayedTxTotalCount !== null ? ` of ${formatCount(displayedTxTotalCount)}` : ''}
                   </span>
                   <div className="flex gap-2">
                     <button
                       type="button"
-                      onClick={() => void loadReport({ ...query, offset: Math.max(0, query.offset - query.limit) })}
-                      disabled={loading || query.offset === 0}
+                      onClick={() => {
+                        const next = Math.max(0, displayedTxOffset - query.limit);
+                        void loadReport({ ...query, offset: next });
+                      }}
+                      disabled={loading || displayedTxOffset === 0}
                       className="rounded-lg border border-slate-200 px-3 py-2 font-bold text-slate-700 disabled:opacity-50"
                     >
                       Previous
                     </button>
                     <button
                       type="button"
-                      onClick={() => void loadReport({ ...query, offset: query.offset + query.limit })}
-                      disabled={loading || (totalCount !== null ? query.offset + items.length >= totalCount : items.length < query.limit)}
+                      onClick={() => {
+                        const next = displayedTxOffset + query.limit;
+                        void loadReport({ ...query, offset: next });
+                      }}
+                      disabled={loading || (displayedTxTotalCount !== null ? displayedTxOffset + activeTxItems.length >= displayedTxTotalCount : activeTxItems.length < query.limit)}
                       className="rounded-lg border border-slate-200 px-3 py-2 font-bold text-slate-700 disabled:opacity-50"
                     >
                       Next

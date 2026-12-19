@@ -32,6 +32,8 @@ import {
   Receipt,
   UserPlus,
   CalendarDays,
+  BarChart3,
+  ArrowUpRight,
 } from 'lucide-react';
 import {
   getMemberUnreadCount,
@@ -227,6 +229,7 @@ export default function DashboardSidebar({
       { id: 'withdrawal_limit', label: 'Withdrawal Limit', icon: Scale, path: '/branch-manager/withdrawal-limit' },
       { id: 'branch_holiday', label: 'Branch Holidays', icon: CalendarDays, path: '/branch-manager/branch-holidays' },
       { id: 'cash_day_reports', label: 'Cash Day Reports', icon: FileText, path: '/branch-manager/cash-day-reports' },
+      { id: 'cash_day_summary', label: 'Cash Day Summary', icon: BarChart3, path: '/branch-manager/cash-day-summary' },
       { id: 'online_transaction_reports', label: 'Online Transaction Reports', icon: FileText, path: '/branch-manager/online-transaction-reports' },
       { id: 'member_registration_review', label: t("sidebar.memberRegistrationReview", "Registration Payment Review"), icon: Receipt, path: '/branch-manager/member-registration-review' },
       { id: 'member_registration_applications', label: t("sidebar.memberRegistrationApplications", "Member Registration"), icon: UserPlus, path: '/branch-manager/member-registration' },
@@ -380,6 +383,24 @@ export default function DashboardSidebar({
         ...cashDayReportsItem,
         path: '/staff/branch-manager/cash-day-reports',
       };
+      const accountantCashDaySummaryItem = {
+        id: 'cash_day_summary',
+        label: 'Cash Day Summary',
+        icon: BarChart3,
+        path: '/staff/cash-day-summary',
+      };
+      const accountantBankOutflowsItem = {
+        id: 'bank_outflows',
+        label: 'Bank Outflows',
+        icon: ArrowUpRight,
+        path: '/staff/bank-outflows',
+      };
+      const branchManagerCashDaySummaryItem = {
+        id: 'cash_day_summary',
+        label: 'Cash Day Summary',
+        icon: BarChart3,
+        path: '/staff/branch-manager/cash-day-summary',
+      };
       const onlineTransactionReportsItem = {
         id: 'online_transaction_reports',
         label: 'Online Transaction Reports',
@@ -474,6 +495,7 @@ export default function DashboardSidebar({
           branchManagerWithdrawalLimitItem,
           branchManagerHolidayItem,
           branchManagerCashDayReportsItem,
+          branchManagerCashDaySummaryItem,
           branchManagerOnlineTransactionReportsItem,
           memberRegistrationItem,
           registrationReviewItem,
@@ -525,7 +547,7 @@ export default function DashboardSidebar({
       if (isAccountant) {
         return [
           { id: 'overview', label: i18n.t("sidebar.staffDashboard", "Staff Dashboard"), icon: LayoutDashboard, path: '/staff/dashboard' },
-          ...(isBranchAccountant ? [branchCashDayItem, branchHolidayItem, cashDayReportsItem, onlineTransactionReportsItem] : []),
+          ...(isBranchAccountant ? [branchCashDayItem, branchHolidayItem, cashDayReportsItem, accountantCashDaySummaryItem, accountantBankOutflowsItem, onlineTransactionReportsItem] : []),
           memberRegistrationItem,
           registrationReviewItem,
           ...(isBranchAccountant ? [branchAccountantAllMembersItem] : []),

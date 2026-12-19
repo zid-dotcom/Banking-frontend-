@@ -9,6 +9,7 @@ import {
   Check,
   Clock3,
   FileCheck2,
+  Eye,
   Loader2,
   PlusCircle,
   RefreshCw,
@@ -29,6 +30,7 @@ import {
   getAccountantBranchHolidays,
   getAccountantPendingBranchClosings,
   getAccountantTodayBranchCashDays,
+  getCashierBranchCashDayReport,
   getCashierCurrentBranchCashDay,
   getCashierPendingAdditionalOpenings,
   getCashierPendingBranchCollections,
@@ -181,22 +183,70 @@ function formatCount(value) {
 
 function formatDate(value, includeTime = false) {
   if (!value) return '—';
-  const date = new Date(value);
+  const rawValue = String(value);
+  const hasTimezone = /(?:z|[+-]\d{2}:?\d{2})$/i.test(rawValue);
+  const isDateOnly = /^\d{4}-\d{2}-\d{2}$/.test(rawValue);
+  const date = new Date(
+    isDateOnly || hasTimezone ? rawValue : `${rawValue}Z`,
+  );
   if (Number.isNaN(date.getTime())) return String(value);
   return date.toLocaleString('en-IN', includeTime
-    ? { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }
-    : { day: '2-digit', month: 'short', year: 'numeric' });
+    ? {
+      timeZone: 'Asia/Kolkata',
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    }
+    : {
+      timeZone: 'Asia/Kolkata',
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    });
 }
 
 function normalizeTransactionType(value) {
   return String(value || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
 }
 
+function formatTransactionType(value) {
+  const normalized = normalizeTransactionType(value);
+  if (!normalized) return '—';
+  const labels = {
+    member_registration_payment: 'Member Registration Payment',
+    share_purchase_payment: 'Share Purchase Payment',
+    savings_opening_payment: 'Savings Opening Payment',
+    investment_enrollment_payment: 'Investment Enrollment Payment',
+    investment_payment: 'Investment Payment',
+    savings_deposit: 'Savings Deposit',
+    savings_withdrawal: 'Savings Withdrawal',
+    cash_day_opening: 'Opening Cash',
+    cash_day_additional_opening: 'Additional Opening Cash',
+    cash_day_closing: 'Closing Cash',
+    collection_agent: 'Collection Agent',
+  };
+  return labels[normalized] || normalized
+    .split('_')
+    .filter(Boolean)
+    .map((word) => `${word.charAt(0).toUpperCase()}${word.slice(1)}`)
+    .join(' ');
+}
+
+function getAllocationType(allocation) {
+  return formatTransactionType(allocation?.allocation_type || allocation?.type || 'opening_cash');
+}
+
+function isAcceptedAllocation(allocation) {
+  return /accepted|approved/i.test(String(allocation?.status || allocation?.approval_status || ''));
+}
+
 function StatusBadge({ value }) {
   const normalized = String(value || '').toLowerCase();
   const tone = /approved|accepted|verified|open/.test(normalized)
     ? 'bg-emerald-50 text-emerald-700 ring-emerald-200'
-    : /rejected|correction/.test(normalized)
+    : /rejected|correction|failed/.test(normalized)
       ? 'bg-rose-50 text-rose-700 ring-rose-200'
       : /holiday|closed/.test(normalized)
         ? 'bg-slate-100 text-slate-700 ring-slate-200'
@@ -210,10 +260,27 @@ function StatusBadge({ value }) {
 
 function Field({ label, value }) {
   return (
-    <div className="min-w-0 rounded-xl border border-slate-100 bg-slate-50/80 p-3">
+    <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
       <dt className="text-[10px] font-bold uppercase tracking-wide text-slate-400">{label}</dt>
       <dd className="mt-1 break-words text-sm font-semibold text-slate-800">{value ?? '—'}</dd>
     </div>
+  );
+}
+
+function AmountValue({ amount, direction, transactionType }) {
+  const indicator = normalizeTransactionType(direction || transactionType);
+  const isDebit = /debit|withdrawal|outflow/.test(indicator);
+  const isCredit = /credit|deposit|inflow|received/.test(indicator);
+  const numericAmount = Number(String(amount ?? '').replace(/[₹,\s]/g, ''));
+
+  if ((!isDebit && !isCredit) || amount === null || amount === undefined || amount === '' || !Number.isFinite(numericAmount)) {
+    return <span className="text-slate-800">{formatCurrency(amount)}</span>;
+  }
+
+  return (
+    <span className={isDebit ? 'text-rose-700' : 'text-emerald-700'}>
+      {isDebit ? '-' : '+'}{formatCurrency(Math.abs(numericAmount))}
+    </span>
   );
 }
 
@@ -248,6 +315,16 @@ function SectionCard({ title, icon: Icon, children, action }) {
 function todayISO() {
   const date = new Date();
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+function toISTDateKey(value) {
+  if (!value) return '';
+  const raw = String(value).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+  const hasTimezone = /(?:z|[+-]\d{2}:?\d{2})$/i.test(raw);
+  const d = new Date(hasTimezone ? raw : `${raw}Z`);
+  if (Number.isNaN(d.getTime())) return raw.slice(0, 10);
+  return d.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 }
 
 export function AccountantBranchCashDayPanel() {
@@ -1486,6 +1563,7 @@ export function AccountantBranchHolidayPanel() {
 export function CashierBranchCashDayPanel({ onCurrentDayChange }) {
   const [activeTab, setActiveTab] = useState('overview');
   const [recentTransactionSearch, setRecentTransactionSearch] = useState('');
+  const [transactionDetails, setTransactionDetails] = useState(null);
   const [currentDay, setCurrentDay] = useState(null);
   const [currentLoading, setCurrentLoading] = useState(true);
   const [currentError, setCurrentError] = useState('');
@@ -1506,8 +1584,16 @@ export function CashierBranchCashDayPanel({ onCurrentDayChange }) {
   const [transactions, setTransactions] = useState([]);
   const [transactionsLoading, setTransactionsLoading] = useState(false);
   const [transactionsError, setTransactionsError] = useState('');
+  const [filterFromDate, setFilterFromDate] = useState('');
+  const [filterToDate, setFilterToDate] = useState('');
+  const [appliedRange, setAppliedRange] = useState(null);
+  const [dateFilterError, setDateFilterError] = useState('');
+  const [rangeReport, setRangeReport] = useState(null);
+  const [rangeReportLoading, setRangeReportLoading] = useState(false);
   const [savingsAccountNumber, setSavingsAccountNumber] = useState('');
   const [savingsTransactionSearch, setSavingsTransactionSearch] = useState('');
+  const [allocSearch, setAllocSearch] = useState('');
+  const [bankSearch, setBankSearch] = useState('');
   const [savingsAccount, setSavingsAccount] = useState(null);
   const [savingsLookupLoading, setSavingsLookupLoading] = useState(false);
   const [savingsLookupError, setSavingsLookupError] = useState('');
@@ -1537,6 +1623,15 @@ export function CashierBranchCashDayPanel({ onCurrentDayChange }) {
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [savingsImagePreview]);
+
+  useEffect(() => {
+    if (!transactionDetails) return undefined;
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') setTransactionDetails(null);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [transactionDetails]);
 
   const loadCurrentDay = useCallback(async () => {
     setCurrentLoading(true);
@@ -1902,6 +1997,181 @@ export function CashierBranchCashDayPanel({ onCurrentDayChange }) {
 
   const canSubmitClosing = currentDay?.status === 'open';
   const closingSubmitted = Boolean(currentDay?.closing_submitted_at || currentDay?.closing_approved_at);
+  const openingAllocations = Array.isArray(currentDay?.opening_allocations) ? currentDay.opening_allocations : [];
+  const acceptedOpeningAllocations = openingAllocations.filter(isAcceptedAllocation);
+  const initialAllocations = acceptedOpeningAllocations.filter((allocation) => (
+    !normalizeTransactionType(allocation?.allocation_type || allocation?.type).includes('additional')
+  ));
+  const additionalAllocations = acceptedOpeningAllocations.filter((allocation) => (
+    normalizeTransactionType(allocation?.allocation_type || allocation?.type).includes('additional')
+  ));
+  const additionalOpeningCash = additionalAllocations.reduce((total, allocation) => {
+    const amount = Number(allocation?.amount ?? allocation?.allocation_amount);
+    return total + (Number.isFinite(amount) ? amount : 0);
+  }, 0);
+  const closingDifference = Number(currentDay?.closing_difference);
+  const hasClosingDifference = currentDay?.closing_difference !== null
+    && currentDay?.closing_difference !== undefined
+    && currentDay?.closing_difference !== ''
+    && Number.isFinite(closingDifference);
+  const latestAcceptedAllocation = [...acceptedOpeningAllocations].sort((left, right) => (
+    new Date(left?.accepted_at || left?.submitted_at || 0).getTime()
+    - new Date(right?.accepted_at || right?.submitted_at || 0).getTime()
+  )).pop();
+  const extractReportRows = (reportData, key) => {
+    if (!reportData) return [];
+    if (Array.isArray(reportData[key])) return reportData[key];
+    if (Array.isArray(reportData?.summary?.[key])) return reportData.summary[key];
+    const rItems = Array.isArray(reportData?.items) ? reportData.items : [];
+    return rItems.flatMap((d) => (Array.isArray(d?.[key]) ? d[key] : []));
+  };
+
+  const fetchCashierRangeReport = async (range) => {
+    setRangeReportLoading(true);
+    setDateFilterError('');
+    try {
+      const res = await getCashierBranchCashDayReport({
+        from_date: range.from,
+        to_date: range.to,
+        limit: 50,
+        offset: 0,
+        bank_transaction_limit: 50,
+        bank_transaction_offset: 0,
+      });
+      setRangeReport(unwrapObject(res));
+    } catch (err) {
+      setDateFilterError(err.message || 'Unable to load filtered records.');
+    } finally {
+      setRangeReportLoading(false);
+    }
+  };
+
+  const handleApplyTopDateFilter = (e) => {
+    e.preventDefault();
+    if (!filterFromDate && !filterToDate) {
+      setDateFilterError('');
+      setAppliedRange(null);
+      setRangeReport(null);
+      return;
+    }
+    const from = filterFromDate || filterToDate;
+    const to = filterToDate || filterFromDate;
+    if (from > to) {
+      setDateFilterError('From Date must be on or before To Date.');
+      return;
+    }
+    const range = { from, to };
+    setDateFilterError('');
+    setAppliedRange(range);
+    void fetchCashierRangeReport(range);
+  };
+
+  const handleClearTopDateFilter = () => {
+    setFilterFromDate('');
+    setFilterToDate('');
+    setDateFilterError('');
+    setAppliedRange(null);
+    setRangeReport(null);
+  };
+
+  const rangeItems = Array.isArray(rangeReport?.items) ? rangeReport.items : [];
+  const getRangeMetric = (key) => {
+    if (rangeReport?.summary && rangeReport.summary[key] !== undefined && rangeReport.summary[key] !== null) {
+      return rangeReport.summary[key];
+    }
+    if (rangeReport && rangeReport[key] !== undefined && rangeReport[key] !== null) {
+      return rangeReport[key];
+    }
+    if (!rangeItems.length) return null;
+    if (rangeItems.length === 1) return rangeItems[0]?.[key] ?? null;
+    return rangeItems.reduce((sum, item) => sum + Number(item?.[key] ?? 0), 0);
+  };
+
+  const overviewDay = appliedRange && rangeReport
+    ? {
+        opening_amount: getRangeMetric('opening_amount'),
+        total_accepted_opening_cash: getRangeMetric('total_accepted_opening_cash'),
+        cash_available_amount: rangeItems.length === 1
+          ? rangeItems[0]?.cash_available_amount
+          : (rangeReport?.summary?.cash_available_amount ?? rangeItems[rangeItems.length - 1]?.cash_available_amount ?? null),
+        expected_closing_amount: getRangeMetric('expected_closing_amount'),
+        net_cash_movement: getRangeMetric('net_cash_movement'),
+        total_verified_transactions: getRangeMetric('total_verified_transactions'),
+        status: rangeItems.length === 1 ? rangeItems[0]?.status : currentDay?.status,
+        total_investment_collections: getRangeMetric('total_investment_collections'),
+        total_savings_deposits: getRangeMetric('total_savings_deposits'),
+        total_savings_withdrawals: getRangeMetric('total_savings_withdrawals'),
+        total_member_registration_payments: getRangeMetric('total_member_registration_payments'),
+        total_share_purchase_payments: getRangeMetric('total_share_purchase_payments'),
+        total_cash_received_amount: getRangeMetric('total_cash_received_amount'),
+        total_cash_received_count: getRangeMetric('total_cash_received_count'),
+        total_cash_withdrawal_amount: getRangeMetric('total_cash_withdrawal_amount'),
+        total_cash_withdrawal_count: getRangeMetric('total_cash_withdrawal_count'),
+      }
+    : currentDay;
+
+  const bankTransactions = Array.isArray(currentDay?.bank_transactions) ? currentDay.bank_transactions : [];
+  const activeAllocSource = appliedRange && rangeReport
+    ? extractReportRows(rangeReport, 'opening_allocations').filter(isAcceptedAllocation)
+    : acceptedOpeningAllocations;
+  const activeInitialAllocations = activeAllocSource.filter((allocation) => (
+    !normalizeTransactionType(allocation?.allocation_type || allocation?.type).includes('additional')
+  ));
+  const activeAdditionalAllocations = activeAllocSource.filter((allocation) => (
+    normalizeTransactionType(allocation?.allocation_type || allocation?.type).includes('additional')
+  ));
+
+  const normalizedAllocSearch = allocSearch.trim().toLowerCase();
+  const matchesAllocationFilters = (allocation) => {
+    if (normalizedAllocSearch) {
+      const hay = [
+        getAllocationType(allocation),
+        allocation?.submitted_by_name,
+        allocation?.submitted_by,
+        allocation?.accepted_by_name,
+        allocation?.accepted_by,
+        allocation?.status,
+        allocation?.approval_status,
+      ].filter(Boolean).join(' ').toLowerCase();
+      if (!hay.includes(normalizedAllocSearch)) return false;
+    }
+    const allocDate = toISTDateKey(allocation?.accepted_at || allocation?.submitted_at || allocation?.business_date);
+    if (appliedRange?.from && allocDate && allocDate < appliedRange.from) return false;
+    if (appliedRange?.to && allocDate && allocDate > appliedRange.to) return false;
+    return true;
+  };
+  const visibleInitialAllocations = activeInitialAllocations.filter(matchesAllocationFilters);
+  const visibleAdditionalAllocations = activeAdditionalAllocations.filter(matchesAllocationFilters);
+
+  const activeBankSource = appliedRange && rangeReport
+    ? extractReportRows(rangeReport, 'bank_transactions')
+    : bankTransactions;
+  const normalizedBankSearch = bankSearch.trim().toLowerCase();
+  const visibleBankTransactions = activeBankSource.filter((transaction) => {
+    if (normalizedBankSearch) {
+      const hay = [
+        transaction?.transaction_id,
+        transaction?.id,
+        formatTransactionType(transaction?.transaction_type),
+        transaction?.direction,
+        transaction?.actor_name,
+        transaction?.actor_user_id,
+        transaction?.note,
+      ].filter(Boolean).join(' ').toLowerCase();
+      if (!hay.includes(normalizedBankSearch)) return false;
+    }
+    const txDate = toISTDateKey(transaction?.occurred_at || transaction?.transaction_date || transaction?.business_date);
+    if (appliedRange?.from && txDate && txDate < appliedRange.from) return false;
+    if (appliedRange?.to && txDate && txDate > appliedRange.to) return false;
+    return true;
+  });
+  const transactionsByType = appliedRange && rangeReport
+    ? (Array.isArray(rangeReport.transactions_by_type)
+      ? rangeReport.transactions_by_type
+      : Array.isArray(rangeReport.summary?.transactions_by_type)
+        ? rangeReport.summary.transactions_by_type
+        : (Array.isArray(rangeItems[0]?.transactions_by_type) ? rangeItems[0].transactions_by_type : []))
+    : (Array.isArray(currentDay?.transactions_by_type) ? currentDay.transactions_by_type : []);
   const reviewConfirmationBusy = reviewConfirmation
     ? reviewConfirmation.type === 'opening'
       ? openingBusyId === reviewConfirmation.record.id
@@ -1931,9 +2201,11 @@ export function CashierBranchCashDayPanel({ onCurrentDayChange }) {
     && currentDay.status === 'open'
     && savingsAccount,
   );
-  const registerTransactions = Array.isArray(currentDay?.transactions)
-    ? currentDay.transactions
-    : transactions;
+  const registerTransactions = appliedRange && rangeReport
+    ? extractReportRows(rangeReport, 'transactions')
+    : (Array.isArray(currentDay?.transactions)
+      ? currentDay.transactions
+      : transactions);
   const normalizedTransactionSearch = recentTransactionSearch.trim().toLowerCase();
   const visibleRecentTransactions = normalizedTransactionSearch
     ? registerTransactions.filter((transaction) => [
@@ -1953,14 +2225,41 @@ export function CashierBranchCashDayPanel({ onCurrentDayChange }) {
     return ['deposit', 'withdrawal', 'savings_deposit', 'savings_withdrawal'].includes(type);
   });
   const normalizedSavingsTransactionSearch = savingsTransactionSearch.trim().toLowerCase();
-  const visibleSavingsTransactions = normalizedSavingsTransactionSearch
-    ? savingsTransactions.filter((transaction) => [
-      transaction?.savings_account_number,
-      transaction?.account_number,
-      transaction?.member_name,
-      transaction?.member_code,
-    ].some((value) => String(value ?? '').toLowerCase().includes(normalizedSavingsTransactionSearch)))
-    : savingsTransactions;
+  const visibleSavingsTransactions = savingsTransactions.filter((transaction) => {
+    if (normalizedSavingsTransactionSearch) {
+      const matchesSearch = [
+        transaction?.savings_account_number,
+        transaction?.account_number,
+        transaction?.member_name,
+        transaction?.member_code,
+      ].some((value) => String(value ?? '').toLowerCase().includes(normalizedSavingsTransactionSearch));
+      if (!matchesSearch) return false;
+    }
+    const txDate = toISTDateKey(transaction?.transaction_date || transaction?.submitted_at || transaction?.created_at);
+    if (appliedRange?.from && txDate && txDate < appliedRange.from) return false;
+    if (appliedRange?.to && txDate && txDate > appliedRange.to) return false;
+    return true;
+  });
+  const transactionDetailRecord = transactionDetails?.transaction;
+  const transactionDetailFields = transactionDetailRecord ? [
+    ['Transaction Code', transactionDetailRecord.transaction_code],
+    ['Savings Account Number', transactionDetailRecord.savings_account_number || transactionDetailRecord.account_number],
+    ['Member Name', transactionDetailRecord.member_name],
+    ['Member Code', transactionDetailRecord.member_code],
+    ['Scheme Code', transactionDetailRecord.scheme_code],
+    ['Scheme Name', transactionDetailRecord.scheme_name],
+    ['Transaction Type', formatTransactionType(transactionDetailRecord.transaction_type)],
+    ['Amount', <AmountValue key="amount" amount={transactionDetailRecord.amount} transactionType={transactionDetailRecord.transaction_type} />],
+    ['Reference', transactionDetailRecord.reference],
+    ['Note', transactionDetailRecord.note],
+    ['Submitted By', transactionDetailRecord.submitted_by_name || transactionDetailRecord.submitted_by],
+    ['Submitted At', formatDate(transactionDetailRecord.submitted_at || transactionDetailRecord.transaction_date || transactionDetailRecord.created_at, true)],
+    ['Reviewed By', transactionDetailRecord.reviewed_by_name || transactionDetailRecord.reviewed_by],
+    ['Reviewed At', formatDate(transactionDetailRecord.reviewed_at, true)],
+    ['Transaction Status', <StatusBadge key="status" value={transactionDetailRecord.status} />],
+    ['Balance After', formatCurrency(transactionDetailRecord.balance_after)],
+    ['Source Type', formatTransactionType(transactionDetailRecord.source_type)],
+  ] : [];
   const tabs = [
     { id: 'overview', label: 'Overview', icon: Building2 },
     { id: 'opening', label: 'Opening Cash', icon: Wallet },
@@ -1970,8 +2269,43 @@ export function CashierBranchCashDayPanel({ onCurrentDayChange }) {
   ];
   const renderOpeningCashPanel = () => (
     <SectionCard title="Opening Cash" icon={Clock3}>
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {[
+          {
+            label: 'Initial Opening Amount',
+            value: currentDay ? formatCurrency(currentDay.opening_amount) : '—',
+            cardClass: 'border-slate-200 bg-white',
+            valueClass: 'text-slate-900',
+          },
+          {
+            label: 'Additional Opening Cash',
+            value: currentDay ? formatCurrency(additionalOpeningCash) : '—',
+            cardClass: 'border-sky-200/80 bg-sky-50/40',
+            valueClass: 'text-sky-900',
+          },
+          {
+            label: 'Total Accepted Opening Cash',
+            value: currentDay ? formatCurrency(currentDay.total_accepted_opening_cash) : '—',
+            cardClass: 'border-teal-200/80 bg-teal-50/40',
+            valueClass: 'text-teal-900',
+          },
+          {
+            label: 'Bank Balance Before Opening',
+            value: currentDay ? formatCurrency(currentDay.bank_balance_before_opening) : '—',
+            cardClass: 'border-slate-200 bg-white',
+            valueClass: 'text-slate-900',
+          },
+        ].map(({ label, value, cardClass, valueClass }) => (
+          <div key={label} className={`rounded-xl border p-3 shadow-sm ${cardClass}`}>
+            <p className="text-xs font-bold text-slate-600">{label}</p>
+            <p className={`mt-2 text-base font-extrabold tabular-nums ${valueClass}`}>
+              {currentLoading ? <Loader2 className="h-4 w-4 animate-spin text-teal-700" /> : value}
+            </p>
+          </div>
+        ))}
+      </div>
       {currentDay && (
-        <div className="space-y-3 rounded-xl border border-slate-100 bg-slate-50/80 p-4">
+        <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm font-bold text-slate-900">Current opening submission</p>
             <StatusBadge value={currentDay.opening_accepted_at ? 'accepted' : currentDay.accountant_approval_status || currentDay.status} />
@@ -2097,6 +2431,117 @@ export function CashierBranchCashDayPanel({ onCurrentDayChange }) {
           </p>
         )}
       </div>
+
+      <SectionCard title="Accepted Cash Allocations" icon={FileCheck2}>
+        {(currentLoading || rangeReportLoading) ? (
+          <p className="flex items-center gap-2 py-4 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin text-teal-700" />Loading accepted allocations...</p>
+        ) : (acceptedOpeningAllocations.length || appliedRange) ? (
+          <div className="space-y-5">
+            <label className="grid gap-1 text-xs font-bold text-slate-600 sm:max-w-sm">
+              Search
+              <input
+                type="search"
+                value={allocSearch}
+                onChange={(e) => setAllocSearch(e.target.value)}
+                placeholder="Search type, staff, status..."
+                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-slate-800 outline-none focus:border-teal-500"
+              />
+            </label>
+            {[
+              { title: 'Initial Allocations', allocations: visibleInitialAllocations },
+              { title: 'Additional Allocations', allocations: visibleAdditionalAllocations },
+            ].map(({ title, allocations }) => (
+              <section key={title} className="space-y-2">
+                <h3 className="text-sm font-bold text-slate-800">{title}</h3>
+                {allocations.length ? (
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[68rem] text-left text-sm">
+                      <thead className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
+                        <tr>
+                          {['Allocation Type', 'Allocation Amount', 'Submitted By', 'Submitted At', 'Accepted By', 'Accepted At', 'Approval Status', 'Bank Balance After Allocation'].map((heading) => <th key={heading} className="px-3 py-3 font-bold">{heading}</th>)}
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {allocations.map((allocation, index) => (
+                          <tr key={allocation.id || `${title}-${allocation.accepted_at || allocation.submitted_at || index}`}>
+                            <td className="px-3 py-3 capitalize text-slate-700">{getAllocationType(allocation)}</td>
+                            <td className="px-3 py-3 font-semibold tabular-nums text-slate-800">{formatCurrency(allocation.amount ?? allocation.allocation_amount)}</td>
+                            <td className="px-3 py-3 text-slate-600">{allocation.submitted_by_name || allocation.submitted_by || allocation.submitted_by_user_id || '—'}</td>
+                            <td className="whitespace-nowrap px-3 py-3 text-slate-600">{formatDate(allocation.submitted_at, true)}</td>
+                            <td className="px-3 py-3 text-slate-600">{allocation.accepted_by_name || allocation.accepted_by || allocation.accepted_by_user_id || '—'}</td>
+                            <td className="whitespace-nowrap px-3 py-3 text-slate-600">{formatDate(allocation.accepted_at, true)}</td>
+                            <td className="px-3 py-3"><StatusBadge value={allocation.status || allocation.approval_status || 'accepted'} /></td>
+                            <td className="px-3 py-3 font-semibold tabular-nums text-slate-700">{formatCurrency(allocation.bank_balance_after)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : <p className="rounded-xl border border-dashed border-slate-200 p-4 text-center text-sm text-slate-500">No accepted {title.toLowerCase()}.</p>}
+              </section>
+            ))}
+          </div>
+        ) : <p className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500">No accepted cash allocations are available.</p>}
+      </SectionCard>
+
+      <SectionCard title="Bank Balance Summary" icon={Building2}>
+        <dl className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          <Field label="Bank Balance Before Opening" value={formatCurrency(currentDay?.bank_balance_before_opening)} />
+          <Field label="Bank Balance After Initial Opening" value={formatCurrency(currentDay?.bank_balance_after_opening)} />
+          <Field label="Bank Balance After All Allocations" value={formatCurrency(latestAcceptedAllocation?.bank_balance_after ?? (acceptedOpeningAllocations.length ? null : currentDay?.bank_balance_after_opening))} />
+          <Field label="Bank Balance After Closing" value={formatCurrency(currentDay?.bank_balance_after_closing)} />
+          <Field label="Bank Balance After Day" value={formatCurrency(currentDay?.bank_balance_after_day)} />
+        </dl>
+      </SectionCard>
+
+      <SectionCard title="Bank Transaction History" icon={Building2}>
+        {(currentLoading || rangeReportLoading) ? (
+          <p className="flex items-center gap-2 py-4 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin text-teal-700" />Loading bank transactions...</p>
+        ) : (bankTransactions.length || appliedRange) ? (
+          <div className="space-y-4">
+            <label className="grid gap-1 text-xs font-bold text-slate-600 sm:max-w-sm">
+              Search
+              <input
+                type="search"
+                value={bankSearch}
+                onChange={(e) => setBankSearch(e.target.value)}
+                placeholder="Search ID, type, direction, actor, note..."
+                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-slate-800 outline-none focus:border-teal-500"
+              />
+            </label>
+            {visibleBankTransactions.length ? (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[62rem] text-left text-sm">
+              <thead className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
+                <tr>
+                  {['Transaction ID', 'Transaction Type', 'Direction', 'Amount', 'Balance After', 'Actor Name', 'Transaction Date', 'Note'].map((heading) => <th key={heading} className="px-3 py-3 font-bold">{heading}</th>)}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {visibleBankTransactions.map((transaction, index) => {
+                  const direction = String(transaction.direction || '').toLowerCase();
+                  const isCredit = /credit|inflow|received|inbound|^in$/.test(direction);
+                  const isDebit = /debit|outflow|withdrawal|outbound|^out$/.test(direction);
+                  return (
+                    <tr key={transaction.id || transaction.transaction_id || index}>
+                      <td className="px-3 py-3 font-mono text-xs text-slate-600">{transaction.transaction_id || transaction.id || '—'}</td>
+                      <td className="px-3 py-3 text-slate-700">{formatTransactionType(transaction.transaction_type)}</td>
+                      <td className="px-3 py-3"><span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-bold capitalize ${isCredit ? 'bg-emerald-50 text-emerald-700' : isDebit ? 'bg-rose-50 text-rose-700' : 'bg-slate-100 text-slate-600'}`}>{direction || '—'}</span></td>
+                      <td className="px-3 py-3 font-semibold tabular-nums"><AmountValue amount={transaction.amount} direction={transaction.direction} /></td>
+                      <td className="px-3 py-3 tabular-nums text-slate-700">{formatCurrency(transaction.balance_after)}</td>
+                      <td className="px-3 py-3 text-slate-600">{transaction.actor_name || transaction.actor_user_id || '—'}</td>
+                      <td className="whitespace-nowrap px-3 py-3 text-slate-600">{formatDate(transaction.occurred_at || transaction.transaction_date, true)}</td>
+                      <td className="px-3 py-3 text-slate-600">{transaction.note || '—'}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+            ) : <p className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500">No bank transactions match your filters.</p>}
+          </div>
+        ) : <p className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500">No bank transactions are available for this cash register.</p>}
+      </SectionCard>
     </SectionCard>
   );
 
@@ -2109,44 +2554,76 @@ export function CashierBranchCashDayPanel({ onCurrentDayChange }) {
             <h2 className="mt-1 text-xl font-black text-slate-900 sm:text-2xl">Branch Cash Register</h2>
             <p className="mt-1 text-sm text-slate-500">Manage daily cash operations, transactions and day closing.</p>
           </div>
-          <button type="button" onClick={() => { setCurrentLoading(true); setOpeningsLoading(true); void refresh(); }} disabled={currentLoading || openingsLoading} className="mt-3 inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50 sm:mt-0">
-            <RefreshCw className={`h-4 w-4 text-teal-700 ${currentLoading || openingsLoading ? 'animate-spin' : ''}`} /> Refresh
+          <button type="button" onClick={() => { setCurrentLoading(true); setOpeningsLoading(true); void refresh(); if (appliedRange) void fetchCashierRangeReport(appliedRange); }} disabled={currentLoading || openingsLoading || rangeReportLoading} className="mt-3 inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50 sm:mt-0">
+            <RefreshCw className={`h-4 w-4 text-teal-700 ${currentLoading || openingsLoading || rangeReportLoading ? 'animate-spin' : ''}`} /> Refresh
           </button>
         </div>
       </header>
 
       <div className="space-y-4">
+        <section aria-label="Date range filter" className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+          <form onSubmit={handleApplyTopDateFilter} className="flex flex-col gap-3 sm:flex-row sm:items-end">
+            <label className="grid flex-1 gap-1 text-xs font-bold text-slate-600">
+              From Date
+              <input
+                type="date"
+                value={filterFromDate}
+                onChange={(e) => setFilterFromDate(e.target.value)}
+                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-slate-800 outline-none focus:border-teal-500"
+              />
+            </label>
+            <label className="grid flex-1 gap-1 text-xs font-bold text-slate-600">
+              To Date
+              <input
+                type="date"
+                value={filterToDate}
+                onChange={(e) => setFilterToDate(e.target.value)}
+                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-slate-800 outline-none focus:border-teal-500"
+              />
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="submit"
+                disabled={rangeReportLoading}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-teal-800 disabled:opacity-50"
+              >
+                {rangeReportLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
+                Apply Filter
+              </button>
+              {(filterFromDate || filterToDate || appliedRange) && (
+                <button
+                  type="button"
+                  onClick={handleClearTopDateFilter}
+                  disabled={rangeReportLoading}
+                  className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+          </form>
+          {dateFilterError && <p role="alert" className="mt-2 text-xs font-semibold text-rose-700">{dateFilterError}</p>}
+          {appliedRange && (
+            <p className="mt-2 text-xs font-semibold text-slate-500">
+              Showing data for:{' '}
+              <span className="text-slate-800">
+                {appliedRange.from === appliedRange.to
+                  ? formatDate(appliedRange.from)
+                  : `${formatDate(appliedRange.from)} – ${formatDate(appliedRange.to)}`}
+              </span>
+            </p>
+          )}
+        </section>
+
         <section aria-label="Current cash register summary" className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-sm font-extrabold text-slate-900">Current Cash Register</h3>
               {currentDay && <p className="mt-1 text-xs text-slate-500">{currentDay.branch_name || currentDay.branch_code || 'Branch'} · {formatDate(currentDay.business_date)}</p>}
             </div>
+            {currentLoading ? <Loader2 className="h-4 w-4 animate-spin text-teal-700" /> : currentDay ? <StatusBadge value={currentDay.status} /> : null}
           </div>
-          {currentError ? (
-            <ErrorMessage onRetry={() => void refresh()}>{currentError}</ErrorMessage>
-          ) : (
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-              {[
-                { label: 'Opening Amount', value: currentDay ? formatCurrency(currentDay.opening_amount) : '—', icon: Wallet },
-                { label: 'Investment Collections', value: currentDay ? formatCurrency(currentDay.total_investment_collections) : '—', icon: Coins },
-                { label: 'Savings Deposits', value: currentDay ? formatCurrency(currentDay.total_savings_deposits) : '—', icon: Wallet },
-                { label: 'Savings Withdrawals', value: currentDay ? formatCurrency(currentDay.total_savings_withdrawals) : '—', icon: Wallet },
-                { label: 'Net Cash Movement', value: currentDay ? formatCurrency(currentDay.net_cash_movement) : '—', icon: Building2 },
-                { label: 'Expected Closing', value: currentDay ? formatCurrency(currentDay.expected_closing_amount) : '—', icon: Building2 },
-                { label: 'Verified Transactions', value: currentDay ? formatCount(currentDay.total_verified_transactions) : '—', icon: FileCheck2 },
-              ].map(({ label, value, icon: Icon }) => (
-                <div key={label} className="min-w-0 rounded-xl border border-slate-100 bg-slate-50/80 p-3">
-                  <div className="flex items-center gap-2 text-slate-400"><Icon className="h-4 w-4 text-teal-700" /><span className="text-[10px] font-bold uppercase tracking-wide">{label}</span></div>
-                  <p className="mt-2 truncate text-base font-extrabold text-slate-900 sm:text-lg">{currentLoading ? <Loader2 className="h-4 w-4 animate-spin text-teal-700" /> : value}</p>
-                </div>
-              ))}
-              <div className="min-w-0 rounded-xl border border-slate-100 bg-slate-50/80 p-3">
-                <div className="flex items-center gap-2 text-slate-400"><Clock3 className="h-4 w-4 text-teal-700" /><span className="text-[10px] font-bold uppercase tracking-wide">Register Status</span></div>
-                <div className="mt-2">{currentLoading ? <Loader2 className="h-4 w-4 animate-spin text-teal-700" /> : currentDay ? <StatusBadge value={currentDay.status} /> : <span className="text-sm text-slate-500">—</span>}</div>
-              </div>
-            </div>
-          )}
+          {currentError && <ErrorMessage onRetry={() => void refresh()}>{currentError}</ErrorMessage>}
           {!currentLoading && !currentError && !currentDay && <p className="text-xs text-slate-500">No current cash register is available.</p>}
         </section>
 
@@ -2162,19 +2639,184 @@ export function CashierBranchCashDayPanel({ onCurrentDayChange }) {
       <div id={`cash-register-panel-${activeTab}`} role="tabpanel" aria-labelledby={`cash-register-tab-${activeTab}`} className="min-w-0 space-y-5">
         {activeTab === 'overview' && (
           <>
+            <SectionCard title="Cash Register Summary" icon={Wallet}>
+              {(currentLoading || rangeReportLoading) ? (
+                <p className="flex items-center gap-2 py-4 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin text-teal-700" />Loading register summary...</p>
+              ) : currentError && !appliedRange ? (
+                <ErrorMessage onRetry={() => void refresh()}>{currentError}</ErrorMessage>
+              ) : overviewDay ? (
+                <div className="space-y-5">
+                  <section className="space-y-3">
+                    <h3 className="text-sm font-bold text-slate-800">Register Position</h3>
+                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                      {[
+                        {
+                          label: 'Opening Amount',
+                          value: formatCurrency(overviewDay.opening_amount),
+                          cardClass: 'border-slate-200 bg-white',
+                          valueClass: 'text-slate-900',
+                        },
+                        {
+                          label: 'Total Accepted Opening Cash',
+                          value: formatCurrency(overviewDay.total_accepted_opening_cash),
+                          cardClass: 'border-teal-200/80 bg-teal-50/40',
+                          valueClass: 'text-teal-900',
+                        },
+                        {
+                          label: 'Cash Available',
+                          value: formatCurrency(overviewDay.cash_available_amount),
+                          cardClass: 'border-slate-200 bg-white',
+                          valueClass: 'text-slate-900',
+                        },
+                        {
+                          label: 'Expected Closing',
+                          value: formatCurrency(overviewDay.expected_closing_amount),
+                          cardClass: 'border-sky-200/80 bg-sky-50/40',
+                          valueClass: 'text-sky-900',
+                        },
+                        {
+                          label: 'Net Cash Movement',
+                          value: formatCurrency(overviewDay.net_cash_movement),
+                          cardClass: Number(overviewDay.net_cash_movement || 0) > 0
+                            ? 'border-emerald-200 bg-emerald-50/50'
+                            : Number(overviewDay.net_cash_movement || 0) < 0
+                              ? 'border-rose-200 bg-rose-50/50'
+                              : 'border-slate-200 bg-white',
+                          valueClass: Number(overviewDay.net_cash_movement || 0) > 0
+                            ? 'text-emerald-700'
+                            : Number(overviewDay.net_cash_movement || 0) < 0
+                              ? 'text-rose-700'
+                              : 'text-slate-900',
+                        },
+                        {
+                          label: 'Verified Transactions',
+                          value: formatCount(overviewDay.total_verified_transactions),
+                          cardClass: 'border-slate-200 bg-white',
+                          valueClass: 'text-slate-900',
+                        },
+                      ].map(({ label, value, cardClass, valueClass }) => (
+                        <div key={label} className={`rounded-xl border p-3 shadow-sm ${cardClass}`}>
+                          <p className="text-xs font-bold text-slate-600">{label}</p>
+                          <p className={`mt-2 text-base font-extrabold tabular-nums ${valueClass}`}>{value}</p>
+                        </div>
+                      ))}
+                      <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
+                        <p className="text-xs font-bold text-slate-600">Register Status</p>
+                        <div className="mt-2"><StatusBadge value={overviewDay.status} /></div>
+                      </div>
+                    </div>
+                  </section>
+                  <section className="space-y-3 border-t border-slate-100 pt-4">
+                    <h3 className="text-sm font-bold text-slate-800">Collections &amp; Savings</h3>
+                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                      {[
+                        {
+                          label: 'Investment Collections',
+                          amount: overviewDay.total_investment_collections,
+                          cardClass: 'border-emerald-200 bg-emerald-50/50',
+                          valueClass: 'text-emerald-700',
+                        },
+                        {
+                          label: 'Savings Deposits',
+                          amount: overviewDay.total_savings_deposits,
+                          cardClass: 'border-emerald-200 bg-emerald-50/50',
+                          valueClass: 'text-emerald-700',
+                        },
+                        {
+                          label: 'Savings Withdrawals',
+                          amount: overviewDay.total_savings_withdrawals,
+                          cardClass: 'border-rose-200 bg-rose-50/50',
+                          valueClass: 'text-rose-700',
+                        },
+                        {
+                          label: 'Registration Collections',
+                          amount: overviewDay.total_member_registration_payments,
+                          cardClass: 'border-emerald-200 bg-emerald-50/50',
+                          valueClass: 'text-emerald-700',
+                        },
+                        {
+                          label: 'Share Purchase Collections',
+                          amount: overviewDay.total_share_purchase_payments,
+                          cardClass: 'border-emerald-200 bg-emerald-50/50',
+                          valueClass: 'text-emerald-700',
+                        },
+                      ].map(({ label, amount, cardClass, valueClass }) => (
+                        <div key={label} className={`rounded-xl border p-3 shadow-sm ${cardClass}`}>
+                          <p className="text-xs font-bold text-slate-600">{label}</p>
+                          <p className={`mt-2 text-base font-extrabold tabular-nums ${valueClass}`}>{formatCurrency(amount)}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                </div>
+              ) : <p className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500">No current cash register data is available.</p>}
+            </SectionCard>
+
             <SectionCard title="Cash Movement" icon={Building2}>
-              {currentLoading ? (
+              {(currentLoading || rangeReportLoading) ? (
                 <p className="flex items-center gap-2 py-4 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin text-teal-700" />Loading cash movement...</p>
+              ) : currentError && !appliedRange ? (
+                <ErrorMessage onRetry={() => void refresh()}>{currentError}</ErrorMessage>
+              ) : overviewDay ? (
+                <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                  {[
+                    {
+                      label: 'Total Cash Received',
+                      value: formatCurrency(overviewDay.total_cash_received_amount),
+                      cardClass: 'border-emerald-200 bg-emerald-50/50',
+                      valueClass: 'text-emerald-700',
+                    },
+                    {
+                      label: 'Cash Received Count',
+                      value: formatCount(overviewDay.total_cash_received_count),
+                      cardClass: 'border-emerald-200 bg-emerald-50/50',
+                      valueClass: 'text-emerald-700',
+                    },
+                    {
+                      label: 'Total Cash Withdrawals',
+                      value: formatCurrency(overviewDay.total_cash_withdrawal_amount),
+                      cardClass: 'border-rose-200 bg-rose-50/50',
+                      valueClass: 'text-rose-700',
+                    },
+                    {
+                      label: 'Cash Withdrawal Count',
+                      value: formatCount(overviewDay.total_cash_withdrawal_count),
+                      cardClass: 'border-rose-200 bg-rose-50/50',
+                      valueClass: 'text-rose-700',
+                    },
+                  ].map(({ label, value, cardClass, valueClass }) => (
+                    <div key={label} className={`rounded-xl border p-3 shadow-sm ${cardClass}`}>
+                      <p className="text-xs font-bold text-slate-600">{label}</p>
+                      <p className={`mt-2 text-base font-extrabold tabular-nums ${valueClass}`}>{value}</p>
+                    </div>
+                  ))}
+                </div>
+              ) : <p className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500">No current cash register data is available.</p>}
+            </SectionCard>
+
+            <SectionCard title="Transaction Type Breakdown" icon={Coins}>
+              {currentLoading ? (
+                <p className="flex items-center gap-2 py-4 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin text-teal-700" />Loading transaction breakdown...</p>
               ) : currentError ? (
                 <ErrorMessage onRetry={() => void refresh()}>{currentError}</ErrorMessage>
-              ) : currentDay ? (
-                <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                  <Field label="Total Cash Received" value={formatCurrency(currentDay.total_cash_received_amount)} />
-                  <Field label="Cash Received Count" value={formatCount(currentDay.total_cash_received_count)} />
-                  <Field label="Total Cash Withdrawals" value={formatCurrency(currentDay.total_cash_withdrawal_amount)} />
-                  <Field label="Cash Withdrawal Count" value={formatCount(currentDay.total_cash_withdrawal_count)} />
-                </dl>
-              ) : <p className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500">No current cash register data is available.</p>}
+              ) : transactionsByType.length ? (
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[36rem] text-left text-sm">
+                    <thead className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
+                      <tr><th className="px-3 py-3 font-bold">Transaction Type</th><th className="px-3 py-3 text-right font-bold">Transaction Count</th><th className="px-3 py-3 text-right font-bold">Total Amount</th></tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {transactionsByType.map((item, index) => (
+                        <tr key={item.transaction_type || item.type || index}>
+                          <td className="px-3 py-3 font-semibold text-slate-800">{formatTransactionType(item.transaction_type || item.type)}</td>
+                          <td className="px-3 py-3 text-right tabular-nums text-slate-600">{formatCount(item.transaction_count ?? item.count)}</td>
+                          <td className="px-3 py-3 text-right font-semibold tabular-nums text-slate-800">{formatCurrency(item.total_amount ?? item.amount)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : <p className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500">No transaction type breakdown is available for this register.</p>}
             </SectionCard>
 
             <SectionCard title="Recent Transactions" icon={Clock3}>
@@ -2227,18 +2869,23 @@ export function CashierBranchCashDayPanel({ onCurrentDayChange }) {
                             <td className="px-3 py-3 font-semibold text-slate-800">{transaction.member_name || '—'}</td>
                             <td className="px-3 py-3 text-slate-600">{transaction.member_code || '—'}</td>
                             <td className="px-3 py-3 font-mono text-xs text-slate-600">{transaction.transaction_code || '—'}</td>
-                            <td className="px-3 py-3 text-slate-600">{transaction.transaction_type || '—'}</td>
+                            <td className="px-3 py-3 text-slate-600">{formatTransactionType(transaction.transaction_type)}</td>
                             <td className="px-3 py-3 text-slate-600">{transaction.scheme_name || '—'}</td>
-                            <td className="px-3 py-3 text-right font-semibold tabular-nums text-slate-800">{formatCurrency(transaction.amount)}</td>
-                            <td className="px-3 py-3 text-slate-600">{transaction.source_type || '—'}</td>
+                            <td className="px-3 py-3 text-right font-semibold tabular-nums"><AmountValue amount={transaction.amount} transactionType={transaction.transaction_type} /></td>
+                            <td className="px-3 py-3 text-slate-600">{formatTransactionType(transaction.source_type)}</td>
                             <td className="whitespace-nowrap px-3 py-3 text-slate-600">{formatDate(transaction.submitted_at || transaction.transaction_date || transaction.created_at, true)}</td>
                             <td className="px-3 py-3"><StatusBadge value={transaction.status} /></td>
                             <td className="px-3 py-3">
-                              {status.includes('pending') && (
-                                <button type="button" onClick={() => setActiveTab(reviewTab)} className="whitespace-nowrap rounded-lg border border-teal-200 px-2.5 py-1.5 text-xs font-bold text-teal-800 hover:bg-teal-50">
-                                  Review
+                              <div className="flex items-center gap-2">
+                                <button type="button" onClick={() => setTransactionDetails({ transaction, kind: 'overview' })} className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50">
+                                  <Eye className="h-3.5 w-3.5" /> View Details
                                 </button>
-                              )}
+                                {status.includes('pending') && (
+                                  <button type="button" onClick={() => setActiveTab(reviewTab)} className="whitespace-nowrap rounded-lg border border-teal-200 px-2.5 py-1.5 text-xs font-bold text-teal-800 hover:bg-teal-50">
+                                    Review
+                                  </button>
+                                )}
+                              </div>
                             </td>
                           </tr>
                         );
@@ -2418,24 +3065,26 @@ export function CashierBranchCashDayPanel({ onCurrentDayChange }) {
               <ErrorMessage>{savingsTransactionError}</ErrorMessage>
               <div className="space-y-3 border-t border-slate-100 pt-4">
                 <h3 className="text-sm font-extrabold text-slate-900">Savings Account Transactions</h3>
-                <label className="relative block max-w-xl">
-                  <span className="sr-only">Search by account number, member name, or member code</span>
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                  <input
-                    type="search"
-                    value={savingsTransactionSearch}
-                    onChange={(event) => setSavingsTransactionSearch(event.target.value)}
-                    className="w-full rounded-xl border border-slate-200 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-teal-500"
-                    placeholder="Search account number, member name, or member code"
-                  />
+                <label className="relative block sm:max-w-md">
+                  <span className="mb-1 block text-xs font-bold text-slate-600">Search</span>
+                  <div className="relative">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                    <input
+                      type="search"
+                      value={savingsTransactionSearch}
+                      onChange={(event) => setSavingsTransactionSearch(event.target.value)}
+                      className="w-full rounded-xl border border-slate-200 py-2 pl-9 pr-3 text-sm outline-none focus:border-teal-500"
+                      placeholder="Search account number, member name, or member code"
+                    />
+                  </div>
                 </label>
-                {currentLoading ? (
+                {(currentLoading || rangeReportLoading) ? (
                   <p className="flex items-center gap-2 py-3 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin text-teal-700" />Loading savings transactions...</p>
                 ) : currentError ? (
                   <ErrorMessage onRetry={() => void refresh()}>{currentError}</ErrorMessage>
                 ) : visibleSavingsTransactions.length ? (
                   <div className="overflow-x-auto">
-                    <table className="w-full min-w-[58rem] text-left text-sm">
+                    <table className="w-full min-w-[62rem] text-left text-sm">
                       <thead className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
                         <tr>
                           <th className="px-3 py-3 font-bold">Account Number</th>
@@ -2446,6 +3095,7 @@ export function CashierBranchCashDayPanel({ onCurrentDayChange }) {
                           <th className="px-3 py-3 text-right font-bold">Balance After</th>
                           <th className="px-3 py-3 font-bold">Transaction Date</th>
                           <th className="px-3 py-3 font-bold">Status</th>
+                          <th className="px-3 py-3 font-bold">Action</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
@@ -2454,11 +3104,16 @@ export function CashierBranchCashDayPanel({ onCurrentDayChange }) {
                             <td className="px-3 py-3 font-mono text-xs text-slate-600">{transaction.savings_account_number || transaction.account_number || '—'}</td>
                             <td className="px-3 py-3 font-semibold text-slate-800">{transaction.member_name || '—'}</td>
                             <td className="px-3 py-3 text-slate-600">{transaction.member_code || '—'}</td>
-                            <td className="px-3 py-3 text-slate-600">{transaction.transaction_type || '—'}</td>
-                            <td className="px-3 py-3 text-right font-semibold tabular-nums text-slate-800">{formatCurrency(transaction.amount)}</td>
+                            <td className="px-3 py-3 text-slate-600">{formatTransactionType(transaction.transaction_type)}</td>
+                            <td className="px-3 py-3 text-right font-semibold tabular-nums"><AmountValue amount={transaction.amount} transactionType={transaction.transaction_type} /></td>
                             <td className="px-3 py-3 text-right tabular-nums text-slate-600">{formatCurrency(transaction.balance_after)}</td>
                             <td className="whitespace-nowrap px-3 py-3 text-slate-600">{formatDate(transaction.transaction_date || transaction.submitted_at || transaction.created_at, true)}</td>
                             <td className="px-3 py-3"><StatusBadge value={transaction.status} /></td>
+                            <td className="px-3 py-3">
+                              <button type="button" onClick={() => setTransactionDetails({ transaction, kind: 'savings' })} className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50">
+                                <Eye className="h-3.5 w-3.5" /> View Details
+                              </button>
+                            </td>
                           </tr>
                         ))}
                       </tbody>
@@ -2527,24 +3182,83 @@ export function CashierBranchCashDayPanel({ onCurrentDayChange }) {
         </SectionCard>
       )}
       {activeTab === 'closing' && <SectionCard title="Day Closing" icon={FileCheck2}>
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50 p-4">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-wide text-slate-500">Expected Closing Amount</p>
-            <p className="mt-1 text-xl font-black text-slate-900">{currentDay ? formatCurrency(currentDay.expected_closing_amount) : '—'}</p>
+        {currentError && <ErrorMessage onRetry={() => void refresh()}>{currentError}</ErrorMessage>}
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {[
+            {
+              label: 'Expected Closing Amount',
+              value: currentDay ? formatCurrency(currentDay.expected_closing_amount) : '—',
+              cardClass: 'border-sky-200/80 bg-sky-50/40',
+              valueClass: 'text-sky-900',
+            },
+            {
+              label: 'Actual Closing Amount',
+              value: closingSubmitted ? formatCurrency(currentDay?.closing_amount) : 'Not Submitted',
+              cardClass: closingSubmitted ? 'border-emerald-200 bg-emerald-50/50' : 'border-slate-200 bg-white',
+              valueClass: closingSubmitted ? 'text-emerald-700' : 'text-slate-900',
+            },
+            {
+              label: 'Closing Difference',
+              value: closingSubmitted ? formatCurrency(currentDay?.closing_difference) : '—',
+              cardClass: closingSubmitted && hasClosingDifference
+                ? closingDifference < 0
+                  ? 'border-rose-200 bg-rose-50/50'
+                  : closingDifference > 0
+                    ? 'border-emerald-200 bg-emerald-50/50'
+                    : 'border-slate-200 bg-white'
+                : 'border-slate-200 bg-white',
+              valueClass: closingSubmitted && hasClosingDifference
+                ? closingDifference < 0
+                  ? 'text-rose-700'
+                  : closingDifference > 0
+                    ? 'text-emerald-700'
+                    : 'text-slate-900'
+                : 'text-slate-900',
+            },
+          ].map(({ label, value, cardClass, valueClass }) => (
+            <div key={label} className={`rounded-xl border p-3 shadow-sm ${cardClass}`}>
+              <p className="text-xs font-bold text-slate-600">{label}</p>
+              <p className={`mt-2 text-base font-extrabold tabular-nums ${valueClass}`}>
+                {currentLoading ? <Loader2 className="h-4 w-4 animate-spin text-teal-700" /> : value}
+              </p>
+            </div>
+          ))}
+          <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
+            <p className="text-xs font-bold text-slate-600">Accountant Approval Status</p>
+            <div className="mt-2">
+              {currentLoading ? <Loader2 className="h-4 w-4 animate-spin text-teal-700" /> : (
+                <StatusBadge value={closingSubmitted
+                  ? currentDay?.accountant_approval_status || (currentDay?.closing_approved_at ? 'approved' : 'pending approval')
+                  : 'Not Submitted'} />
+              )}
+            </div>
           </div>
-          {currentLoading ? <Loader2 className="h-5 w-5 animate-spin text-teal-700" /> : <StatusBadge value={currentDay?.status || 'unavailable'} />}
         </div>
         {closingSubmitted ? (
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm font-bold text-slate-900">Closing submission details</p>
-              <StatusBadge value={currentDay?.closing_approved_at ? 'approved' : 'pending approval'} />
+              <div>
+                <p className="text-sm font-bold text-slate-900">Closing Information</p>
+                <p className="mt-1 text-xs text-slate-500">
+                  {!hasClosingDifference
+                    ? 'Closing difference is not available.'
+                    : closingDifference > 0
+                    ? 'Physical closing is above the expected amount.'
+                    : closingDifference < 0
+                      ? 'Physical closing is below the expected amount.'
+                      : 'Physical closing matches the expected amount.'}
+                </p>
+              </div>
+              <StatusBadge value={currentDay?.accountant_approval_status || (currentDay?.closing_approved_at ? 'approved' : 'pending approval')} />
             </div>
             <dl className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
               <Field label="Physical Closing Amount" value={formatCurrency(currentDay?.closing_amount)} />
               <Field label="Closing Difference" value={formatCurrency(currentDay?.closing_difference)} />
-              <Field label="Submitted At" value={formatDate(currentDay?.closing_submitted_at, true)} />
-              <Field label="Approved At" value={formatDate(currentDay?.closing_approved_at, true)} />
+              <Field label="Closing Submitted By" value={currentDay?.closing_submitted_by_user_id} />
+              <Field label="Closing Submitted At" value={formatDate(currentDay?.closing_submitted_at, true)} />
+              <Field label="Closing Approved By" value={currentDay?.closing_approved_by_user_id} />
+              <Field label="Closing Approved At" value={formatDate(currentDay?.closing_approved_at, true)} />
+              <Field label="Bank Balance After Closing" value={formatCurrency(currentDay?.bank_balance_after_closing)} />
             </dl>
           </div>
         ) : (
@@ -2576,6 +3290,37 @@ export function CashierBranchCashDayPanel({ onCurrentDayChange }) {
         )}
       </SectionCard>}
       </div>
+      {transactionDetailRecord && (
+        <div
+          className="fixed inset-0 z-[110] flex items-center justify-center overflow-y-auto bg-slate-900/60 p-4 backdrop-blur-xs"
+          onClick={() => setTransactionDetails(null)}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="cash-register-transaction-details-title"
+            className="w-full max-w-3xl rounded-2xl bg-white p-5 shadow-2xl sm:p-6"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <header className="flex items-start justify-between gap-3">
+              <div>
+                <h2 id="cash-register-transaction-details-title" className="text-lg font-black text-slate-900">
+                  {transactionDetails.kind === 'savings' ? 'Savings Transaction Details' : 'Transaction Details'}
+                </h2>
+                <p className="mt-1 text-sm text-slate-500">Additional details from this transaction record.</p>
+              </div>
+              <button type="button" onClick={() => setTransactionDetails(null)} aria-label="Close transaction details" className="rounded-lg p-1 text-slate-500 hover:bg-slate-100">
+                <X className="h-5 w-5" />
+              </button>
+            </header>
+            <dl className="mt-5 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {transactionDetailFields.map(([label, value]) => (
+                <Field key={label} label={label} value={value === null || value === undefined || value === '' ? '—' : value} />
+              ))}
+            </dl>
+          </section>
+        </div>
+      )}
       {(pendingSavingsTransactionType || savingsTransactionSuccess) && (
         <div
           className="fixed inset-0 z-[90] flex items-center justify-center overflow-y-auto bg-slate-900/60 p-4 backdrop-blur-xs"

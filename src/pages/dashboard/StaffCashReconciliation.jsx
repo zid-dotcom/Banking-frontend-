@@ -37,8 +37,8 @@ import {
   openStaffCashDay,
   closeStaffCashDay
 } from '../../services/cashReconciliationService';
+import AccountantDailyCashDashboard from '../../components/dashboard/AccountantDailyCashDashboard';
 import {
-  AccountantBranchCashDayPanel,
   CashierBranchCashDayPanel,
 } from '../../components/dashboard/BranchCashDayWorkflowSections';
 import ReconciliationReceiptsModal from '../../components/dashboard/ReconciliationReceiptsModal';
@@ -314,6 +314,17 @@ export default function StaffCashReconciliation() {
     return (
       <DashboardLayout role="staff" user={staffData} activeTab="cash_day">
         <CashierBranchCashDayPanel />
+      </DashboardLayout>
+    );
+  }
+
+  if (isAccountant) {
+    return (
+      <DashboardLayout role="staff" user={staffData} activeTab="cash_day">
+        <AccountantDailyCashDashboard
+          staffData={staffData}
+          onRefreshProfile={() => fetchStaffProfile(true)}
+        />
       </DashboardLayout>
     );
   }
