@@ -230,6 +230,7 @@ export default function DashboardSidebar({
       { id: 'branch_holiday', label: 'Branch Holidays', icon: CalendarDays, path: '/branch-manager/branch-holidays' },
       { id: 'cash_day_reports', label: 'Cash Day Reports', icon: FileText, path: '/branch-manager/cash-day-reports' },
       { id: 'cash_day_summary', label: 'Cash Day Summary', icon: BarChart3, path: '/branch-manager/cash-day-summary' },
+      { id: 'bank_outflows', label: 'Bank Outflows', icon: ArrowUpRight, path: '/branch-manager/bank-outflows' },
       { id: 'online_transaction_reports', label: 'Online Transaction Reports', icon: FileText, path: '/branch-manager/online-transaction-reports' },
       { id: 'member_registration_review', label: t("sidebar.memberRegistrationReview", "Registration Payment Review"), icon: Receipt, path: '/branch-manager/member-registration-review' },
       { id: 'member_registration_applications', label: t("sidebar.memberRegistrationApplications", "Member Registration"), icon: UserPlus, path: '/branch-manager/member-registration' },
@@ -401,6 +402,12 @@ export default function DashboardSidebar({
         icon: BarChart3,
         path: '/staff/branch-manager/cash-day-summary',
       };
+      const branchManagerBankOutflowsItem = {
+        id: 'bank_outflows',
+        label: 'Bank Outflows',
+        icon: ArrowUpRight,
+        path: '/staff/branch-manager/bank-outflows',
+      };
       const onlineTransactionReportsItem = {
         id: 'online_transaction_reports',
         label: 'Online Transaction Reports',
@@ -496,6 +503,7 @@ export default function DashboardSidebar({
           branchManagerHolidayItem,
           branchManagerCashDayReportsItem,
           branchManagerCashDaySummaryItem,
+          branchManagerBankOutflowsItem,
           branchManagerOnlineTransactionReportsItem,
           memberRegistrationItem,
           registrationReviewItem,

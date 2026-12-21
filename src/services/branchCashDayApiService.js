@@ -3,13 +3,14 @@ import { getAuthHeaders, parseApiError } from './superadminApiService';
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'https://bankingbackend-production-58c88825.up.railway.app';
 
 async function request(path, { method = 'GET', body } = {}) {
+  const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
   const response = await fetch(`${API_BASE_URL}${path}`, {
     method,
     headers: {
       ...getAuthHeaders(),
-      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+      ...(body === undefined || isFormData ? {} : { 'Content-Type': 'application/json' }),
     },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    ...(body === undefined ? {} : { body: isFormData ? body : JSON.stringify(body) }),
   });
   const data = response.status === 204 ? null : await response.json().catch(() => null);
 
@@ -62,6 +63,21 @@ export function getAccountantBranchBankBalance({ limit, offset, from_date, to_da
 
 export function submitAccountantBranchBankOutflow(payload) {
   return request('/accountant/branch-bank-balance/outflows', { method: 'POST', body: payload });
+}
+
+export function getAccountantMemberRegistrationBankDetails() {
+  return request('/accountant/member-registration/bank-details');
+}
+
+export function getBranchBankOutflowPaymentProof(endpointOrId) {
+  const raw = String(endpointOrId ?? '').trim();
+  if (!raw) {
+    throw new Error('A valid outflow ID or payment proof endpoint is required.');
+  }
+  const path = raw.startsWith('/')
+    ? raw
+    : `/branch-bank-balance/outflows/${encodeURIComponent(raw)}/payment-proof`;
+  return request(path);
 }
 
 export function getAccountantBranchHolidays({ from_date, to_date, limit, offset } = {}) {
@@ -154,6 +170,26 @@ export function getBranchManagerBranchCashDaySummary(params) {
 
 export function getBranchManagerBranchBankBalance() {
   return request('/branch-manager/branch-bank-balance');
+}
+
+export function getBranchManagerBranchBankOutflows({ status, limit, offset } = {}) {
+  const query = new URLSearchParams();
+  if (status) query.set('status', status);
+  if (limit !== undefined && limit !== null && limit !== '') query.set('limit', String(limit));
+  if (offset !== undefined && offset !== null && offset !== '') query.set('offset', String(offset));
+  const queryString = query.toString();
+  return request(`/branch-manager/branch-bank-balance/outflows${queryString ? `?${queryString}` : ''}`);
+}
+
+export function decideBranchManagerBranchBankOutflow(outflowId, payload) {
+  const normalizedId = String(outflowId ?? '').trim();
+  if (!/^\d+$/.test(normalizedId) || Number(normalizedId) <= 0) {
+    throw new Error('A valid outflow ID is required.');
+  }
+  return request(`/branch-manager/branch-bank-balance/outflows/${encodeURIComponent(normalizedId)}/decision`, {
+    method: 'PATCH',
+    body: payload,
+  });
 }
 
 export function getAccountantPendingBranchClosings() {

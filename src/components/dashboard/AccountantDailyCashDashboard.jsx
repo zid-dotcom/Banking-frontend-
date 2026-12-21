@@ -70,6 +70,57 @@ function toISTDateISO(value) {
   return d.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 }
 
+function parseTimestampMs(raw) {
+  if (!raw) return NaN;
+  const str = String(raw).trim();
+  if (!str) return NaN;
+  const hasTz = /(?:z|[+-]\d{2}:?\d{2})$/i.test(str);
+  const isDateOnly = /^\d{4}-\d{2}-\d{2}$/.test(str);
+  const ms = Date.parse(hasTz || isDateOnly ? str : `${str}Z`);
+  return Number.isFinite(ms) ? ms : NaN;
+}
+
+function getRecordTimestampMs(record, day) {
+  const candidates = [
+    record?.occurred_at,
+    record?.transaction_date,
+    record?.submitted_at,
+    record?.accepted_at,
+    record?.approved_at,
+    record?.reviewed_at,
+    record?.closed_at,
+    record?.opened_at,
+    record?.created_at,
+    record?.updated_at,
+    record?.business_date,
+    record?._business_date,
+    record?.date,
+    day?.business_date,
+    day?.date,
+  ];
+  for (const c of candidates) {
+    const ms = parseTimestampMs(c);
+    if (Number.isFinite(ms)) return ms;
+  }
+  return 0;
+}
+
+function sortRowsLatestFirst(rows, getRecord = (item) => item, getDay = () => null) {
+  if (!Array.isArray(rows) || rows.length <= 1) return Array.isArray(rows) ? rows : [];
+  return [...rows].sort((a, b) => {
+    const recA = getRecord(a);
+    const recB = getRecord(b);
+    const dayA = getDay(a);
+    const dayB = getDay(b);
+    const timeDiff = getRecordTimestampMs(recB, dayB) - getRecordTimestampMs(recA, dayA);
+    if (timeDiff !== 0) return timeDiff;
+    const idA = Number(recA?.id ?? recA?.transaction_id ?? recA?.cash_day_id ?? 0);
+    const idB = Number(recB?.id ?? recB?.transaction_id ?? recB?.cash_day_id ?? 0);
+    if (Number.isFinite(idB) && Number.isFinite(idA) && idB !== idA) return idB - idA;
+    return 0;
+  });
+}
+
 function unwrapObject(response) {
   let value = response;
   while (value && !Array.isArray(value) && typeof value === 'object' && value.data !== undefined) {
@@ -468,7 +519,10 @@ export default function AccountantDailyCashDashboard({ staffData = {}, onRefresh
   // Derived data from API responses
   const bankData = bankState.data;
   const report = reportState.data;
-  const reportItems = useMemo(() => (Array.isArray(report?.items) ? report.items : []), [report]);
+  const reportItems = useMemo(
+    () => sortRowsLatestFirst(Array.isArray(report?.items) ? report.items : []),
+    [report],
+  );
   const primaryReportDay = useMemo(
     () =>
       reportItems.find((d) => String(d.business_date || '').slice(0, 10) === todayDate) ||
@@ -534,17 +588,20 @@ export default function AccountantDailyCashDashboard({ staffData = {}, onRefresh
       /closed|pending_accountant|approved|needs_correction/i.test(String(activeDay?.status || '')),
   );
 
-  // Bank Transactions from accountant/branch-bank-balance
-  const bankTransactions = useMemo(() => {
+  const rawBankList = useMemo(() => {
     const raw =
       bankData?.transactions ||
       bankData?.bank_transactions ||
       bankData?.items ||
       bankData?.history ||
       [];
-    if (!Array.isArray(raw)) return [];
+    return Array.isArray(raw) ? raw : [];
+  }, [bankData]);
+
+  // Bank Transactions from accountant/branch-bank-balance
+  const bankTransactions = useMemo(() => {
     const seen = new Set();
-    return raw.filter((tx) => {
+    const filtered = rawBankList.filter((tx) => {
       if (!tx || typeof tx !== 'object') return false;
       const key = tx.id ?? tx.transaction_id;
       if (key !== undefined && key !== null) {
@@ -557,7 +614,8 @@ export default function AccountantDailyCashDashboard({ staffData = {}, onRefresh
       }
       return true;
     });
-  }, [activeFromDate, activeToDate, bankData]);
+    return sortRowsLatestFirst(filtered);
+  }, [activeFromDate, activeToDate, rawBankList]);
 
   const handleApplyDateFilter = (e) => {
     e.preventDefault();
@@ -589,13 +647,34 @@ export default function AccountantDailyCashDashboard({ staffData = {}, onRefresh
     setReportOffset(0);
   };
 
-  const bankTotalTransactions =
-    getFirstPresent(bankData, 'total_bank_transactions', 'total_transactions', 'total_count', 'total') ??
-    getSummaryValue(report, 'total_bank_transactions');
-  const bankTotalCredits =
-    getFirstPresent(bankData, 'total_credits', 'total_bank_credits') ??
-    getSummaryValue(report, 'total_bank_credits');
   const bankLimit = Number(getFirstPresent(bankData, 'limit') ?? BANK_PAGE_SIZE) || BANK_PAGE_SIZE;
+  const rawBankTotalCount = Number(
+    getFirstPresent(bankData, 'total_bank_transactions', 'total_transactions', 'total_count', 'total') ??
+      getSummaryValue(report, 'total_bank_transactions'),
+  );
+  const bankHasNextPage =
+    bankTransactions.length >= bankLimit &&
+    rawBankList.length >= bankLimit &&
+    (!Number.isFinite(rawBankTotalCount) || bankOffset + rawBankList.length < rawBankTotalCount);
+  const bankTotalTransactions =
+    bankOffset === 0 && !bankHasNextPage
+      ? bankTransactions.length
+      : (Number.isFinite(rawBankTotalCount) ? rawBankTotalCount : bankTransactions.length);
+  const bankTotalCredits =
+    getSummaryValue(report, 'total_bank_credits') ??
+    getFirstPresent(bankData, 'total_bank_credits', 'total_credit_amount');
+  const superAdminCreditedAmount = useMemo(() => {
+    const fromTxs = bankTransactions.reduce((sum, tx) => {
+      const norm = normalizeType(tx.transaction_type);
+      if (norm === 'super_admin_credit' || norm === 'admin_credit') {
+        const val = Number(String(tx.amount ?? 0).replace(/[₹,\s]/g, ''));
+        return sum + (Number.isFinite(val) ? Math.abs(val) : 0);
+      }
+      return sum;
+    }, 0);
+    if (fromTxs > 0 || bankTransactions.length > 0) return fromTxs;
+    return Number(String(bankTotalCredits ?? 0).replace(/[₹,\s]/g, '')) || 0;
+  }, [bankTotalCredits, bankTransactions]);
 
   // Opening Allocations (uses top-level date range report)
   const openingAllocations = useMemo(() => {
@@ -604,9 +683,9 @@ export default function AccountantDailyCashDashboard({ staffData = {}, onRefresh
         ? d.opening_allocations.map((a) => ({ ...a, _business_date: a.business_date || d.business_date }))
         : [],
     );
-    if (fromItems.length) return fromItems;
+    if (fromItems.length) return sortRowsLatestFirst(fromItems);
     const list = activeDay?.opening_allocations || report?.opening_allocations || [];
-    return Array.isArray(list) ? list : [];
+    return sortRowsLatestFirst(Array.isArray(list) ? list : []);
   }, [activeDay, report, reportItems]);
 
   const displayedTotalAcceptedOpeningCash = useMemo(() => {
@@ -665,44 +744,84 @@ export default function AccountantDailyCashDashboard({ staffData = {}, onRefresh
     return required;
   }, [activeDay, report]);
 
-  // Individual Cash Transactions (uses top-level date range report)
+  // Individual Cash & Bank Transactions (uses top-level date range report + branch bank balance)
   const activeTxItems = reportItems;
 
   const allCashTransactions = useMemo(() => {
-    const fromItems = activeTxItems.flatMap((day) =>
-      Array.isArray(day?.transactions) ? day.transactions.map((tx) => ({ day, tx })) : [],
+    const cashRows = activeTxItems.flatMap((day) =>
+      Array.isArray(day?.transactions) ? day.transactions.map((tx) => ({ day, tx, kind: 'cash' })) : [],
     );
-    if (fromItems.length) return fromItems;
-    if (Array.isArray(report?.transactions)) {
-      return report.transactions.map((tx) => ({
-        day: activeTxItems.find((d) => String(d.id) === String(tx.cash_day_id)) || activeDay,
-        tx,
-      }));
-    }
-    return [];
-  }, [activeDay, activeTxItems, report]);
+    const fallbackCashRows = !cashRows.length && Array.isArray(report?.transactions)
+      ? report.transactions.map((tx) => ({
+          day: activeTxItems.find((d) => String(d.id) === String(tx.cash_day_id)) || activeDay,
+          tx,
+          kind: 'cash',
+        }))
+      : cashRows;
+
+    const reportBankRows = activeTxItems.flatMap((day) =>
+      Array.isArray(day?.bank_transactions) ? day.bank_transactions.map((tx) => ({ day, tx })) : [],
+    );
+    const topBankRows = Array.isArray(report?.bank_transactions)
+      ? report.bank_transactions.map((tx) => ({ day: activeDay, tx }))
+      : [];
+    const balanceBankRows = bankTransactions.map((tx) => ({ day: activeDay, tx }));
+
+    const seenBankKeys = new Set();
+    const combinedBankRows = [...balanceBankRows, ...reportBankRows, ...topBankRows].filter(({ day, tx }) => {
+      if (!tx || typeof tx !== 'object') return false;
+      const txDate = toISTDateISO(tx.business_date || tx.occurred_at || tx.transaction_date || tx.created_at || day?.business_date);
+      if (txDate && (txDate < activeFromDate || txDate > activeToDate)) return false;
+      const key = tx.id ?? tx.transaction_id;
+      if (key !== undefined && key !== null) {
+        if (seenBankKeys.has(String(key))) return false;
+        seenBankKeys.add(String(key));
+      }
+      return true;
+    }).sort((a, b) => {
+      const timeA = new Date(a.tx.occurred_at || a.tx.transaction_date || a.tx.created_at || 0).getTime();
+      const timeB = new Date(b.tx.occurred_at || b.tx.transaction_date || b.tx.created_at || 0).getTime();
+      if (Number.isFinite(timeB) && Number.isFinite(timeA) && timeB !== timeA) return timeB - timeA;
+      return Number(b.tx.id ?? b.tx.transaction_id ?? 0) - Number(a.tx.id ?? a.tx.transaction_id ?? 0);
+    }).map(({ day, tx }) => ({ day, tx, kind: 'bank' }));
+
+    return sortRowsLatestFirst(
+      [...fallbackCashRows, ...combinedBankRows],
+      (entry) => entry.tx,
+      (entry) => entry.day,
+    );
+  }, [activeDay, activeFromDate, activeToDate, activeTxItems, bankTransactions, report]);
 
   const filteredCashTransactions = useMemo(() => {
     const q = txSearch.trim().toLowerCase();
-    return allCashTransactions.filter(({ day, tx }) => {
+    return allCashTransactions.filter(({ day, tx, kind }) => {
       if (txTypeFilter !== 'all') {
-        const txNorm = normalizeType(tx.transaction_type);
-        const cat = REQUIRED_TRANSACTION_CATEGORIES.find((c) => c.key === txTypeFilter);
-        const matchesType = cat ? cat.aliases.includes(txNorm) : txNorm === txTypeFilter;
-        if (!matchesType) return false;
+        if (txTypeFilter === 'bank_transaction') {
+          if (kind !== 'bank') return false;
+        } else {
+          if (kind !== 'cash') return false;
+          const txNorm = normalizeType(tx.transaction_type);
+          const cat = REQUIRED_TRANSACTION_CATEGORIES.find((c) => c.key === txTypeFilter);
+          const matchesType = cat ? cat.aliases.includes(txNorm) : txNorm === txTypeFilter;
+          if (!matchesType) return false;
+        }
       }
       if (!q) return true;
       const hay = [
         tx.transaction_code,
+        tx.transaction_id,
         tx.transaction_type,
-        formatCashTransactionType(tx.transaction_type),
+        kind === 'bank' ? formatBankTransactionType(tx.transaction_type) : formatCashTransactionType(tx.transaction_type),
         tx.member_name,
         tx.member_code,
+        tx.actor_name,
+        tx.performed_by_name,
         tx.savings_account_number,
         tx.scheme_name,
         tx.scheme_code,
         tx.source_type,
         tx.status,
+        tx.note,
         tx.submitted_by_name,
         tx.reviewed_by_name,
         tx.business_date || day?.business_date,
@@ -1020,7 +1139,7 @@ export default function AccountantDailyCashDashboard({ staffData = {}, onRefresh
       </section>
 
       {/* 2. Overall Summary Cards */}
-      <section aria-label="Overall summary cards" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <section aria-label="Overall summary cards" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
         <article className="rounded-2xl border border-teal-200/80 bg-white p-5 shadow-xs">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-bold uppercase tracking-wide text-slate-500">Current Bank Balance</span>
@@ -1075,6 +1194,19 @@ export default function AccountantDailyCashDashboard({ staffData = {}, onRefresh
           <p className="mt-1 text-xs text-slate-500">
             {totalCashWithdrawalCount !== null ? `${formatCount(totalCashWithdrawalCount)} verified cash outflows` : 'Counter & savings cash withdrawals'}
           </p>
+        </article>
+
+        <article className="rounded-2xl border border-emerald-200/80 bg-emerald-50/30 p-5 shadow-xs">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-bold uppercase tracking-wide text-emerald-800">Super Admin Credited Amount</span>
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
+              <Landmark className="h-4 w-4" />
+            </span>
+          </div>
+          <p className="mt-3 text-2xl font-black tabular-nums text-emerald-700">
+            {bankState.status === 'loading' && !bankData ? 'Loading...' : formatCurrency(superAdminCreditedAmount)}
+          </p>
+          <p className="mt-1 text-xs text-slate-500">Branch bank credits from Super Admin</p>
         </article>
       </section>
 
@@ -1273,7 +1405,7 @@ export default function AccountantDailyCashDashboard({ staffData = {}, onRefresh
             { label: 'Current Bank Balance', value: formatCurrency(bankData?.current_balance), accent: true },
             { label: 'Branch Name', value: bankData?.branch_name || branchName },
             { label: 'Branch Code', value: bankData?.branch_code || branchCode, mono: true },
-            { label: 'Total Credits', value: formatCurrency(bankTotalCredits), green: true },
+            { label: 'Super Admin Credited Amount', value: formatCurrency(superAdminCreditedAmount), green: true },
             { label: 'Total Bank Transactions', value: formatCount(bankTotalTransactions, String(bankTransactions.length)) },
           ].map((m) => (
             <div
@@ -1384,9 +1516,7 @@ export default function AccountantDailyCashDashboard({ staffData = {}, onRefresh
               </table>
             </div>
 
-            {(bankOffset > 0 ||
-              bankTransactions.length >= bankLimit ||
-              (Number.isFinite(Number(bankTotalTransactions)) && Number(bankTotalTransactions) > bankLimit)) && (
+            {bankTransactions.length > 0 && (
               <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
                 <span>
                   Showing {formatCount(bankOffset + 1)}–{formatCount(bankOffset + bankTransactions.length)}
@@ -1399,7 +1529,7 @@ export default function AccountantDailyCashDashboard({ staffData = {}, onRefresh
                     type="button"
                     onClick={() => setBankOffset((prev) => Math.max(0, prev - bankLimit))}
                     disabled={bankState.status === 'loading' || bankOffset === 0}
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 font-bold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <ChevronLeft className="h-3.5 w-3.5" />
                     Previous
@@ -1407,13 +1537,8 @@ export default function AccountantDailyCashDashboard({ staffData = {}, onRefresh
                   <button
                     type="button"
                     onClick={() => setBankOffset((prev) => prev + bankLimit)}
-                    disabled={
-                      bankState.status === 'loading' ||
-                      (Number.isFinite(Number(bankTotalTransactions))
-                        ? bankOffset + bankTransactions.length >= Number(bankTotalTransactions)
-                        : bankTransactions.length < bankLimit)
-                    }
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                    disabled={bankState.status === 'loading' || !bankHasNextPage}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 font-bold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     Next
                     <ChevronRight className="h-3.5 w-3.5" />
@@ -1589,6 +1714,7 @@ export default function AccountantDailyCashDashboard({ staffData = {}, onRefresh
               className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 outline-none focus:border-teal-500"
             >
               <option value="all">All Transaction Types</option>
+              <option value="bank_transaction">Bank Transactions</option>
               {REQUIRED_TRANSACTION_CATEGORIES.map((cat) => (
                 <option key={cat.key} value={cat.key}>
                   {cat.label}
@@ -1631,75 +1757,69 @@ export default function AccountantDailyCashDashboard({ staffData = {}, onRefresh
         ) : (
           <>
             <div className="overflow-x-auto rounded-xl border border-slate-200">
-              <table className="w-full min-w-[96rem] text-left text-xs">
-                <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+              <table className="w-full min-w-[44rem] border-collapse text-left text-xs sm:text-sm">
+                <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wide text-slate-500 sm:text-xs">
                   <tr>
-                    <th className="border-b border-slate-200 px-3 py-3">Business Date</th>
-                    <th className="border-b border-slate-200 px-3 py-3">Transaction Code</th>
-                    <th className="border-b border-slate-200 px-3 py-3">Transaction Type</th>
-                    <th className="border-b border-slate-200 px-3 py-3">Member Name</th>
-                    <th className="border-b border-slate-200 px-3 py-3">Member Code</th>
-                    <th className="border-b border-slate-200 px-3 py-3">Savings Account</th>
-                    <th className="border-b border-slate-200 px-3 py-3">Scheme Name</th>
-                    <th className="border-b border-slate-200 px-3 py-3">Scheme Code</th>
-                    <th className="border-b border-slate-200 px-3 py-3">Amount</th>
-                    <th className="border-b border-slate-200 px-3 py-3">Source Type</th>
-                    <th className="border-b border-slate-200 px-3 py-3">Status</th>
-                    <th className="border-b border-slate-200 px-3 py-3">Submitted By</th>
-                    <th className="border-b border-slate-200 px-3 py-3">Submitted At</th>
-                    <th className="border-b border-slate-200 px-3 py-3">Reviewed By</th>
-                    <th className="border-b border-slate-200 px-3 py-3">Reviewed At</th>
-                    <th className="border-b border-slate-200 px-3 py-3">Balance After</th>
+                    <th className="border-b border-r border-slate-200 px-3 py-3">Business Date</th>
+                    <th className="border-b border-r border-slate-200 px-3 py-3">Transaction Type</th>
+                    <th className="border-b border-r border-slate-200 px-3 py-3">Amount</th>
+                    <th className="border-b border-r border-slate-200 px-3 py-3">Status</th>
                     <th className="border-b border-slate-200 px-3 py-3 text-center">Action</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {filteredCashTransactions.map(({ day, tx }, idx) => {
+                <tbody>
+                  {filteredCashTransactions.map(({ day, tx, kind = 'cash' }, idx) => {
+                    const isBank = kind === 'bank';
                     const typeNorm = normalizeType(tx.transaction_type);
-                    const isWithdrawal = /withdrawal/.test(typeNorm);
+                    const typeLabel = isBank
+                      ? formatBankTransactionType(tx.transaction_type)
+                      : formatCashTransactionType(tx.transaction_type);
+                    const creditDebit = isBank
+                      ? formatDirection(tx.direction || tx.transaction_direction, tx.transaction_type)
+                      : (/withdrawal|debit/.test(typeNorm) ? 'Debit' : 'Credit');
+                    const isCredit = creditDebit === 'Credit';
+                    const isDebit = creditDebit === 'Debit';
+                    const statusLabel =
+                      typeNorm === 'super_admin_credit' || typeNorm === 'admin_credit'
+                        ? 'Credit (Credited to Branch Account)'
+                        : creditDebit;
                     return (
-                      <tr key={tx.id ?? tx.transaction_id ?? tx.transaction_code ?? `tx-${idx}`} className="hover:bg-teal-50/30">
-                        <td className="whitespace-nowrap px-3 py-3 text-slate-600">
+                      <tr key={`${kind}-${tx.id ?? tx.transaction_id ?? tx.transaction_code ?? `tx-${idx}`}`} className="border-b border-slate-100 last:border-b-0 hover:bg-teal-50/30">
+                        <td className="whitespace-nowrap border-r border-slate-100 px-3 py-3 text-slate-600">
                           {formatDate(tx.business_date || day?.business_date)}
                         </td>
-                        <td className="whitespace-nowrap px-3 py-3 font-mono text-slate-700">
-                          {tx.transaction_code || '—'}
-                        </td>
-                        <td className="whitespace-nowrap px-3 py-3 font-semibold text-slate-800">
-                          {formatCashTransactionType(tx.transaction_type)}
-                        </td>
-                        <td className="whitespace-nowrap px-3 py-3 text-slate-700">{tx.member_name || '—'}</td>
-                        <td className="whitespace-nowrap px-3 py-3 font-mono text-slate-600">{tx.member_code || '—'}</td>
-                        <td className="whitespace-nowrap px-3 py-3 font-mono text-slate-600">
-                          {tx.savings_account_number || tx.account_number || '—'}
-                        </td>
-                        <td className="whitespace-nowrap px-3 py-3 text-slate-600">{tx.scheme_name || '—'}</td>
-                        <td className="whitespace-nowrap px-3 py-3 font-mono text-slate-600">{tx.scheme_code || '—'}</td>
                         <td
-                          className={`whitespace-nowrap px-3 py-3 font-bold tabular-nums ${
-                            isWithdrawal ? 'text-rose-700' : 'text-emerald-700'
+                          className={`whitespace-nowrap border-r border-slate-100 px-3 py-3 font-semibold ${
+                            isCredit ? 'text-emerald-700' : isDebit ? 'text-rose-700' : 'text-slate-800'
                           }`}
                         >
-                          {isWithdrawal ? '-' : '+'}
+                          {typeLabel}
+                        </td>
+                        <td
+                          className={`whitespace-nowrap border-r border-slate-100 px-3 py-3 font-bold tabular-nums ${
+                            isCredit ? 'text-emerald-700' : isDebit ? 'text-rose-700' : 'text-slate-800'
+                          }`}
+                        >
+                          {isCredit ? '+' : isDebit ? '-' : ''}
                           {formatCurrency(Math.abs(Number(tx.amount || 0)))}
                         </td>
-                        <td className="whitespace-nowrap px-3 py-3 capitalize text-slate-600">
-                          {tx.source_type ? String(tx.source_type).replace(/[_-]+/g, ' ') : '—'}
-                        </td>
-                        <td className="whitespace-nowrap px-3 py-3">
-                          <StatusBadge value={tx.status || tx.transaction_status} />
-                        </td>
-                        <td className="whitespace-nowrap px-3 py-3 text-slate-600">{tx.submitted_by_name || '—'}</td>
-                        <td className="whitespace-nowrap px-3 py-3 text-slate-600">{formatDate(tx.submitted_at, true)}</td>
-                        <td className="whitespace-nowrap px-3 py-3 text-slate-600">{tx.reviewed_by_name || '—'}</td>
-                        <td className="whitespace-nowrap px-3 py-3 text-slate-600">{formatDate(tx.reviewed_at, true)}</td>
-                        <td className="whitespace-nowrap px-3 py-3 font-semibold tabular-nums text-slate-800">
-                          {formatCurrency(tx.balance_after)}
+                        <td className="whitespace-nowrap border-r border-slate-100 px-3 py-3">
+                          <span
+                            className={`inline-flex rounded-full px-2.5 py-1 text-xs font-bold ${
+                              isCredit
+                                ? 'bg-emerald-50 text-emerald-700'
+                                : isDebit
+                                  ? 'bg-rose-50 text-rose-700'
+                                  : 'bg-slate-100 text-slate-600'
+                            }`}
+                          >
+                            {statusLabel}
+                          </span>
                         </td>
                         <td className="whitespace-nowrap px-3 py-2 text-center">
                           <button
                             type="button"
-                            onClick={() => setSelectedTxModal({ day, tx })}
+                            onClick={() => setSelectedTxModal({ day, tx, kind })}
                             className="inline-flex items-center gap-1 rounded-lg border border-teal-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-teal-800 hover:bg-teal-50"
                           >
                             <Eye className="h-3.5 w-3.5" />
@@ -1894,7 +2014,7 @@ export default function AccountantDailyCashDashboard({ staffData = {}, onRefresh
                       <dd className="mt-1 text-sm font-black tabular-nums text-slate-900">{formatCurrency(diff)}</dd>
                     </div>
                     <div className="rounded-xl border border-slate-200 bg-white p-3">
-                      <dt className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Opening Cash</dt>
+                      <dt className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Total Accepted Opening Cash</dt>
                       <dd className="mt-1 text-sm font-black tabular-nums text-slate-900">
                         {formatCurrency(day.total_accepted_opening_cash ?? day.opening_amount)}
                       </dd>
@@ -1943,47 +2063,218 @@ export default function AccountantDailyCashDashboard({ staffData = {}, onRefresh
                     </div>
                   </div>
 
-                  {selectedDetails?.id === day.id && (
-                    <div className="space-y-3 rounded-xl border border-teal-100 bg-teal-50/40 p-3">
-                      <h4 className="text-sm font-bold text-slate-800">
-                        Transactions ({selectedDetails.transactions?.length || 0})
-                      </h4>
-                      {selectedDetails.transactions?.length ? (
-                        <div className="overflow-x-auto">
-                          <table className="w-full min-w-[560px] text-left text-xs">
-                            <thead>
-                              <tr className="border-b border-teal-100 text-slate-500">
-                                <th className="px-2 py-2">Transaction</th>
-                                <th className="px-2 py-2">Type</th>
-                                <th className="px-2 py-2">Member</th>
-                                <th className="px-2 py-2">Amount</th>
-                                <th className="px-2 py-2">Status</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {selectedDetails.transactions.map((t) => (
-                                <tr key={t.id} className="border-b border-teal-100/70">
-                                  <td className="px-2 py-2 font-mono">{t.transaction_code || t.id}</td>
-                                  <td className="px-2 py-2">{formatCashTransactionType(t.transaction_type)}</td>
-                                  <td className="px-2 py-2">{t.member_name || '—'}</td>
-                                  <td className="px-2 py-2 font-semibold">{formatCurrency(t.amount)}</td>
-                                  <td className="px-2 py-2"><StatusBadge value={t.status} /></td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-                      ) : (
-                        <p className="text-sm text-slate-500">No transactions recorded for this cash day.</p>
-                      )}
-                    </div>
-                  )}
                 </article>
               );
             })}
           </div>
         )}
       </SectionShell>
+
+      {/* Day Details Modal */}
+      {selectedDetails && (() => {
+        const dayBusinessDate = toISTDateISO(selectedDetails.business_date);
+        const dayCashTxs = Array.isArray(selectedDetails.transactions) ? selectedDetails.transactions : [];
+        const dayBankRaw = Array.isArray(selectedDetails.bank_transactions) ? selectedDetails.bank_transactions : [];
+        const globalBankRaw = Array.isArray(bankData?.transactions || bankData?.bank_transactions || bankData?.items || bankData?.history)
+          ? (bankData?.transactions || bankData?.bank_transactions || bankData?.items || bankData?.history)
+          : [];
+        const seenBankIds = new Set();
+        const combinedBankTxs = [...globalBankRaw, ...dayBankRaw].filter((tx) => {
+          if (!tx || typeof tx !== 'object') return false;
+          const txDate = toISTDateISO(tx.business_date || tx.occurred_at || tx.transaction_date || tx.created_at);
+          if (dayBusinessDate && txDate && txDate !== dayBusinessDate) return false;
+          const key = tx.id ?? tx.transaction_id;
+          if (key !== undefined && key !== null) {
+            if (seenBankIds.has(String(key))) return false;
+            seenBankIds.add(String(key));
+          }
+          return true;
+        }).sort((a, b) => {
+          const timeA = new Date(a.occurred_at || a.transaction_date || a.created_at || 0).getTime();
+          const timeB = new Date(b.occurred_at || b.transaction_date || b.created_at || 0).getTime();
+          if (Number.isFinite(timeB) && Number.isFinite(timeA) && timeB !== timeA) return timeB - timeA;
+          return Number(b.id ?? b.transaction_id ?? 0) - Number(a.id ?? a.transaction_id ?? 0);
+        });
+        const superAdminCredited = combinedBankTxs.reduce((sum, tx) => {
+          const norm = normalizeType(tx.transaction_type);
+          if (norm === 'super_admin_credit' || norm === 'admin_credit') {
+            return sum + Math.abs(Number(tx.amount || 0));
+          }
+          return sum;
+        }, 0);
+        const combinedRows = sortRowsLatestFirst(
+          [
+            ...dayCashTxs.map((t) => ({ kind: 'cash', record: t })),
+            ...combinedBankTxs.map((t) => ({ kind: 'bank', record: t })),
+          ],
+          (entry) => entry.record,
+          () => selectedDetails,
+        );
+
+        return (
+          <div
+            className="fixed inset-0 z-[85] flex items-center justify-center overflow-y-auto bg-slate-950/55 p-4 backdrop-blur-xs"
+            onMouseDown={(e) => {
+              if (e.target === e.currentTarget) setSelectedDetails(null);
+            }}
+          >
+            <section
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="day-details-modal-title"
+              className="my-auto max-h-[90vh] w-full max-w-5xl space-y-5 overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl sm:p-6"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <header className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
+                <div>
+                  <h2 id="day-details-modal-title" className="text-lg font-black text-slate-900">
+                    Day Details · {selectedDetails.branch_name || selectedDetails.branch_code || branchName}
+                  </h2>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    Business Date: {formatDate(selectedDetails.business_date)}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedDetails(null)}
+                  aria-label="Close day details"
+                  className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </header>
+
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+                <div className="rounded-xl border border-sky-200/80 bg-sky-50/40 p-3">
+                  <p className="text-xs font-bold text-slate-600">Expected Closing</p>
+                  <p className="mt-1.5 text-sm font-black tabular-nums text-sky-900">
+                    {formatCurrency(selectedDetails.expected_closing_amount ?? selectedDetails.expected_closing_cash)}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3">
+                  <p className="text-xs font-bold text-slate-600">Submitted Closing</p>
+                  <p className="mt-1.5 text-sm font-black tabular-nums text-emerald-700">
+                    {formatCurrency(selectedDetails.closing_amount ?? selectedDetails.closing_cash)}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3">
+                  <p className="text-xs font-bold text-slate-600">Difference</p>
+                  <p
+                    className={`mt-1.5 text-sm font-black tabular-nums ${
+                      Number(selectedDetails.closing_difference || 0) < 0 ? 'text-rose-700' : 'text-slate-900'
+                    }`}
+                  >
+                    {formatCurrency(selectedDetails.closing_difference)}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-teal-200/80 bg-teal-50/40 p-3">
+                  <p className="text-xs font-bold text-slate-600">Total Accepted Opening Cash</p>
+                  <p className="mt-1.5 text-sm font-black tabular-nums text-teal-900">
+                    {formatCurrency(selectedDetails.total_accepted_opening_cash ?? selectedDetails.opening_amount)}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3">
+                  <p className="text-xs font-bold text-slate-600">Super Admin Credited</p>
+                  <p className="mt-1.5 text-sm font-black tabular-nums text-emerald-700">
+                    {formatCurrency(superAdminCredited)}
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-black text-slate-900">
+                    Transactions ({formatCount(combinedRows.length)})
+                  </h3>
+                  <StatusBadge value={selectedDetails.status} />
+                </div>
+                {combinedRows.length ? (
+                  <div className="overflow-x-auto rounded-xl border border-slate-200">
+                    <table className="w-full min-w-[40rem] border-collapse text-left text-xs sm:text-sm">
+                      <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wide text-slate-500 sm:text-xs">
+                        <tr>
+                          <th className="border-b border-r border-slate-200 px-3 py-2.5">Business Date</th>
+                          <th className="border-b border-r border-slate-200 px-3 py-2.5">Transaction Type</th>
+                          <th className="border-b border-r border-slate-200 px-3 py-2.5">Amount</th>
+                          <th className="border-b border-r border-slate-200 px-3 py-2.5">Status</th>
+                          <th className="border-b border-slate-200 px-3 py-2.5 text-center">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {combinedRows.map(({ kind, record }, idx) => {
+                          const isCash = kind === 'cash';
+                          const typeLabel = isCash
+                            ? formatCashTransactionType(record.transaction_type)
+                            : formatBankTransactionType(record.transaction_type);
+                          const typeNorm = normalizeType(record.transaction_type);
+                          const creditDebit = isCash
+                            ? (/withdrawal|debit/.test(typeNorm) ? 'Debit' : 'Credit')
+                            : formatDirection(record.direction || record.transaction_direction, record.transaction_type);
+                          const isCredit = creditDebit === 'Credit';
+                          const isDebit = creditDebit === 'Debit';
+                          const statusLabel =
+                            typeNorm === 'super_admin_credit' || typeNorm === 'admin_credit'
+                              ? 'Credit (Credited to Branch Account)'
+                              : creditDebit;
+                          return (
+                            <tr key={`${kind}-${record.id ?? record.transaction_id ?? idx}`} className="border-b border-slate-100 last:border-b-0 hover:bg-teal-50/30">
+                              <td className="whitespace-nowrap border-r border-slate-100 px-3 py-2.5 text-slate-600">
+                                {formatDate(record.business_date || selectedDetails.business_date)}
+                              </td>
+                              <td
+                                className={`whitespace-nowrap border-r border-slate-100 px-3 py-2.5 font-semibold ${
+                                  isCredit ? 'text-emerald-700' : isDebit ? 'text-rose-700' : 'text-slate-800'
+                                }`}
+                              >
+                                {typeLabel}
+                              </td>
+                              <td
+                                className={`whitespace-nowrap border-r border-slate-100 px-3 py-2.5 font-bold tabular-nums ${
+                                  isCredit ? 'text-emerald-700' : isDebit ? 'text-rose-700' : 'text-slate-800'
+                                }`}
+                              >
+                                {isCredit ? '+' : isDebit ? '-' : ''}
+                                {formatCurrency(Math.abs(Number(record.amount || 0)))}
+                              </td>
+                              <td className="whitespace-nowrap border-r border-slate-100 px-3 py-2.5">
+                                <span
+                                  className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                                    isCredit
+                                      ? 'bg-emerald-50 text-emerald-700'
+                                      : isDebit
+                                        ? 'bg-rose-50 text-rose-700'
+                                        : 'bg-slate-100 text-slate-600'
+                                  }`}
+                                >
+                                  {statusLabel}
+                                </span>
+                              </td>
+                              <td className="whitespace-nowrap px-3 py-2 text-center">
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedTxModal({ day: selectedDetails, tx: record, kind })}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-teal-200 bg-white px-2.5 py-1 text-[11px] font-bold text-teal-800 hover:bg-teal-50"
+                                >
+                                  <Eye className="h-3.5 w-3.5" />
+                                  View Details
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <p className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500">
+                    No transactions recorded for this cash day.
+                  </p>
+                )}
+              </div>
+            </section>
+          </div>
+        );
+      })()}
 
       {/* Transaction Details Modal */}
       {selectedTxModal && (
@@ -2273,31 +2564,43 @@ export default function AccountantDailyCashDashboard({ staffData = {}, onRefresh
 }
 
 function TransactionDetailModal({ selected, onClose }) {
-  const { day, tx } = selected;
+  const { day, tx, kind = 'cash' } = selected;
+  const isBank = kind === 'bank';
+  const bankDirection = isBank ? formatDirection(tx.direction || tx.transaction_direction, tx.transaction_type) : null;
 
   const availableFields = (fields) =>
     fields.filter((f) => f.value !== null && f.value !== undefined && f.value !== '');
 
-  const generalFields = availableFields([
-    { label: 'Business Date', value: formatDate(tx.business_date || day?.business_date) },
-    { label: 'Transaction Code', value: tx.transaction_code, mono: true },
-    { label: 'Transaction Type', value: formatCashTransactionType(tx.transaction_type) },
-    { label: 'Amount', value: formatCurrency(tx.amount) },
-    { label: 'Source Type', value: tx.source_type ? String(tx.source_type).replace(/[_-]+/g, ' ') : null },
-    { label: 'Balance After Transaction', value: tx.balance_after !== null && tx.balance_after !== undefined ? formatCurrency(tx.balance_after) : null },
-  ]);
+  const generalFields = isBank
+    ? availableFields([
+        { label: 'Business Date', value: formatDate(tx.business_date || day?.business_date) },
+        { label: 'Transaction Type', value: formatBankTransactionType(tx.transaction_type) },
+        { label: 'Direction', value: bankDirection },
+        { label: 'Amount', value: formatCurrency(Math.abs(Number(tx.amount || 0))) },
+        { label: 'Balance After', value: tx.balance_after !== null && tx.balance_after !== undefined ? formatCurrency(tx.balance_after) : null },
+      ])
+    : availableFields([
+        { label: 'Business Date', value: formatDate(tx.business_date || day?.business_date) },
+        { label: 'Transaction Code', value: tx.transaction_code, mono: true },
+        { label: 'Transaction Type', value: formatCashTransactionType(tx.transaction_type) },
+        { label: 'Amount', value: formatCurrency(tx.amount) },
+        { label: 'Source Type', value: tx.source_type ? String(tx.source_type).replace(/[_-]+/g, ' ') : null },
+        { label: 'Balance After Transaction', value: tx.balance_after !== null && tx.balance_after !== undefined ? formatCurrency(tx.balance_after) : null },
+      ]);
 
-  const memberAccountFields = availableFields([
-    { label: 'Member Name', value: tx.member_name },
-    { label: 'Member Code', value: tx.member_code, mono: true },
-    { label: 'Savings Account Number', value: tx.savings_account_number || tx.account_number, mono: true },
-    { label: 'Scheme Name', value: tx.scheme_name },
-    { label: 'Scheme Code', value: tx.scheme_code, mono: true },
-    { label: 'Investment Application Code', value: tx.investment_application_code, mono: true },
-    { label: 'Savings Application Code', value: tx.savings_application_code, mono: true },
-    { label: 'Member Registration Application Code', value: tx.member_registration_application_code, mono: true },
-    { label: 'Share Number', value: tx.share_number, mono: true },
-  ]);
+  const memberAccountFields = isBank
+    ? []
+    : availableFields([
+        { label: 'Member Name', value: tx.member_name },
+        { label: 'Member Code', value: tx.member_code, mono: true },
+        { label: 'Savings Account Number', value: tx.savings_account_number || tx.account_number, mono: true },
+        { label: 'Scheme Name', value: tx.scheme_name },
+        { label: 'Scheme Code', value: tx.scheme_code, mono: true },
+        { label: 'Investment Application Code', value: tx.investment_application_code, mono: true },
+        { label: 'Savings Application Code', value: tx.savings_application_code, mono: true },
+        { label: 'Member Registration Application Code', value: tx.member_registration_application_code, mono: true },
+        { label: 'Share Number', value: tx.share_number, mono: true },
+      ]);
 
   const noteFields = availableFields([
     { label: 'Reference', value: tx.reference },
@@ -2305,12 +2608,22 @@ function TransactionDetailModal({ selected, onClose }) {
     { label: 'Review Note', value: tx.review_note },
   ]);
 
-  const processingFields = availableFields([
-    { label: 'Submitted By', value: tx.submitted_by_name },
-    { label: 'Submitted Date & Time', value: tx.submitted_at ? formatDate(tx.submitted_at, true) : null },
-    { label: 'Reviewed By', value: tx.reviewed_by_name },
-    { label: 'Reviewed Date & Time', value: tx.reviewed_at ? formatDate(tx.reviewed_at, true) : null },
-  ]);
+  const processingFields = isBank
+    ? availableFields([
+        { label: 'Performed By', value: tx.actor_name || tx.performed_by_name },
+        {
+          label: 'Transaction Date & Time',
+          value: (tx.occurred_at || tx.transaction_date || tx.created_at)
+            ? formatDate(tx.occurred_at || tx.transaction_date || tx.created_at, true)
+            : null,
+        },
+      ])
+    : availableFields([
+        { label: 'Submitted By', value: tx.submitted_by_name },
+        { label: 'Submitted Date & Time', value: tx.submitted_at ? formatDate(tx.submitted_at, true) : null },
+        { label: 'Reviewed By', value: tx.reviewed_by_name },
+        { label: 'Reviewed Date & Time', value: tx.reviewed_at ? formatDate(tx.reviewed_at, true) : null },
+      ]);
 
   return (
     <div
@@ -2327,14 +2640,28 @@ function TransactionDetailModal({ selected, onClose }) {
           <div>
             <p className="text-xs font-bold uppercase tracking-wide text-teal-700">Transaction Details</p>
             <h2 className="mt-1 text-xl font-black text-slate-900">
-              {formatCashTransactionType(tx.transaction_type)}
+              {isBank ? formatBankTransactionType(tx.transaction_type) : formatCashTransactionType(tx.transaction_type)}
             </h2>
-            {tx.transaction_code && (
+            {!isBank && tx.transaction_code && (
               <p className="mt-1 font-mono text-xs text-slate-500">{tx.transaction_code}</p>
             )}
           </div>
           <div className="flex items-center gap-3">
-            <StatusBadge value={tx.status || tx.transaction_status} />
+            {isBank ? (
+              <span
+                className={`inline-flex rounded-full px-2.5 py-1 text-xs font-bold ${
+                  bankDirection === 'Credit'
+                    ? 'bg-emerald-50 text-emerald-700'
+                    : bankDirection === 'Debit'
+                      ? 'bg-rose-50 text-rose-700'
+                      : 'bg-slate-100 text-slate-600'
+                }`}
+              >
+                {bankDirection}
+              </span>
+            ) : (
+              <StatusBadge value={tx.status || tx.transaction_status} />
+            )}
             <button
               type="button"
               onClick={onClose}

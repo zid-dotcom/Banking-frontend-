@@ -217,7 +217,7 @@ export default function BranchCashDayHolidayCalendar({ audience = 'cashier' }) {
               'flex min-h-24 w-full flex-col items-start rounded-xl border p-2 text-left transition sm:min-h-28',
               cell.holiday
                 ? 'border-red-200 bg-red-50 text-red-900 hover:border-red-400'
-                : 'border-slate-200 bg-white text-slate-700',
+                : 'border-emerald-200 bg-emerald-50 text-emerald-900',
               cell.date === todayDate && 'ring-2 ring-teal-500 ring-offset-1',
               !cell.holiday && 'cursor-default',
             ].filter(Boolean).join(' ');
@@ -227,8 +227,8 @@ export default function BranchCashDayHolidayCalendar({ audience = 'cashier' }) {
                 type="button"
                 role="gridcell"
                 disabled={!cell.holiday || loading || Boolean(error)}
-                title={reason || (cell.holiday ? 'View holiday details' : 'No holiday marked')}
-                aria-label={`${formatHolidayDate(cell.date)}${cell.holiday ? `, holiday: ${reason || 'marked'}` : ''}`}
+                title={reason || (cell.holiday ? 'View holiday details' : 'Working day')}
+                aria-label={`${formatHolidayDate(cell.date)}${cell.holiday ? `, holiday: ${reason || 'marked'}` : ', working day'}`}
                 onClick={() => setSelectedHoliday(cell.holiday)}
                 className={classes}
               >
@@ -236,13 +236,17 @@ export default function BranchCashDayHolidayCalendar({ audience = 'cashier' }) {
                   <span className="text-sm font-bold">{cell.day}</span>
                   {cell.date === todayDate && <span className="rounded-full bg-teal-100 px-1.5 py-0.5 text-[9px] font-bold text-teal-800">Today</span>}
                 </span>
-                {cell.holiday && (
+                {cell.holiday ? (
                   <>
                     <span className="mt-2 inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide text-red-700">
                       <span className="h-1.5 w-1.5 rounded-full bg-red-600" /> Holiday
                     </span>
                     {reason && <span className="mt-0.5 line-clamp-2 text-[10px] text-red-800">{reason}</span>}
                   </>
+                ) : (
+                  <span className="mt-2 inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide text-emerald-700">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" /> Working Day
+                  </span>
                 )}
               </button>
             );

@@ -6,6 +6,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  FileImage,
   Landmark,
   Loader2,
   RefreshCw,
@@ -14,12 +15,19 @@ import {
 } from 'lucide-react';
 import DashboardLayout from '../../components/dashboard/DashboardLayout';
 import {
+  BankOutflowDetailsModal,
+  BankOutflowTable,
+} from '../../components/dashboard/BankOutflowDetailsModal';
+import {
   getAccountantBranchBankBalance,
   getAccountantBranchCashDaySummary,
+  getAccountantMemberRegistrationBankDetails,
   submitAccountantBranchBankOutflow,
 } from '../../services/branchCashDayApiService';
 
 const PAGE_LIMIT = 10;
+const MAX_PROOF_SIZE_BYTES = 5 * 1024 * 1024;
+const ALLOWED_PROOF_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp']);
 
 const OUTFLOW_TRANSACTION_TYPES = [
   { value: 'head_office_transfer', label: 'Head Office Transfer' },
@@ -114,16 +122,22 @@ export default function AccountantBankOutflows() {
   const [historyLoading, setHistoryLoading] = useState(true);
   const [historyError, setHistoryError] = useState('');
 
+  const [configuredBankDetails, setConfiguredBankDetails] = useState(null);
+  const [selectedAccountOption, setSelectedAccountOption] = useState('');
+
   const [transactionType, setTransactionType] = useState('head_office_transfer');
   const [amount, setAmount] = useState('');
   const [payeeName, setPayeeName] = useState('');
   const [destinationAccountNumber, setDestinationAccountNumber] = useState('');
   const [utrNumber, setUtrNumber] = useState('');
   const [description, setDescription] = useState('');
+  const [paymentProofFile, setPaymentProofFile] = useState(null);
+  const [proofInputKey, setProofInputKey] = useState(0);
   const [formError, setFormError] = useState('');
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [successMessage, setSuccessMessage] = useState('');
+  const [selectedOutflow, setSelectedOutflow] = useState(null);
 
   const loadBankBalance = useCallback(async () => {
     setBankLoading(true);
@@ -154,13 +168,57 @@ export default function AccountantBankOutflows() {
     }
   }, [outflowOffset]);
 
+  const loadConfiguredBankDetails = useCallback(async () => {
+    try {
+      const res = await getAccountantMemberRegistrationBankDetails();
+      const details = unwrapObject(res);
+      if (details?.account_number) {
+        setConfiguredBankDetails(details);
+      }
+    } catch {
+      // Keep manual state safe if configured bank details are unavailable
+    }
+  }, []);
+
   useEffect(() => {
     const t = window.setTimeout(() => {
       void loadBankBalance();
       void loadOutflowHistory(outflowOffset);
+      void loadConfiguredBankDetails();
     }, 0);
     return () => window.clearTimeout(t);
-  }, [loadBankBalance, loadOutflowHistory, outflowOffset]);
+  }, [loadBankBalance, loadConfiguredBankDetails, loadOutflowHistory, outflowOffset]);
+
+  const handleAccountSelectChange = (option) => {
+    setSelectedAccountOption(option);
+    if (option === 'head_office' && configuredBankDetails?.account_number) {
+      setDestinationAccountNumber(configuredBankDetails.account_number);
+    } else {
+      setDestinationAccountNumber('');
+    }
+  };
+
+  const handleProofFileChange = (e) => {
+    const file = e.target.files?.[0] || null;
+    if (!file) {
+      setPaymentProofFile(null);
+      return;
+    }
+    if (!ALLOWED_PROOF_TYPES.has(file.type)) {
+      setPaymentProofFile(null);
+      setProofInputKey((k) => k + 1);
+      setFormError('Payment proof must be a PNG, JPEG, or WebP image.');
+      return;
+    }
+    if (file.size > MAX_PROOF_SIZE_BYTES) {
+      setPaymentProofFile(null);
+      setProofInputKey((k) => k + 1);
+      setFormError('Payment proof image must be 5 MB or smaller.');
+      return;
+    }
+    setFormError('');
+    setPaymentProofFile(file);
+  };
 
   const validateOutflowForm = () => {
     if (!OUTFLOW_TYPE_LABELS[transactionType]) {
@@ -186,6 +244,15 @@ export default function AccountantBankOutflows() {
     if (!trimmedDescription) {
       return 'Enter a description for this bank outflow.';
     }
+    if (!paymentProofFile) {
+      return 'Upload a payment proof image (PNG, JPEG, or WebP; max 5 MB).';
+    }
+    if (!ALLOWED_PROOF_TYPES.has(paymentProofFile.type)) {
+      return 'Payment proof must be a PNG, JPEG, or WebP image.';
+    }
+    if (paymentProofFile.size > MAX_PROOF_SIZE_BYTES) {
+      return 'Payment proof image must be 5 MB or smaller.';
+    }
     return '';
   };
 
@@ -210,25 +277,26 @@ export default function AccountantBankOutflows() {
     setSubmitting(true);
     setFormError('');
     try {
-      const trimmedPayee = payeeName.trim();
-      const trimmedDestAccount = destinationAccountNumber.trim();
-      const trimmedUtr = utrNumber.trim();
-      const trimmedDescription = description.trim();
-      await submitAccountantBranchBankOutflow({
-        transaction_type: transactionType,
-        amount: numericAmount,
-        ...(trimmedPayee ? { payee_name: trimmedPayee } : {}),
-        ...(trimmedDestAccount ? { destination_account_number: trimmedDestAccount } : {}),
-        ...(trimmedUtr ? { utr_number: trimmedUtr } : {}),
-        ...(trimmedDescription ? { description: trimmedDescription } : {}),
-      });
+      const formData = new FormData();
+      formData.append('transaction_type', transactionType);
+      formData.append('amount', String(numericAmount));
+      formData.append('payee_name', payeeName.trim());
+      formData.append('destination_account_number', destinationAccountNumber.trim());
+      formData.append('utr_number', utrNumber.trim());
+      formData.append('description', description.trim());
+      formData.append('payment_proof', paymentProofFile);
+
+      await submitAccountantBranchBankOutflow(formData);
       setConfirmOpen(false);
       setAmount('');
       setPayeeName('');
+      setSelectedAccountOption('');
       setDestinationAccountNumber('');
       setUtrNumber('');
       setDescription('');
-      setSuccessMessage(`Bank outflow of ${formatCurrency(numericAmount)} recorded successfully.`);
+      setPaymentProofFile(null);
+      setProofInputKey((k) => k + 1);
+      setSuccessMessage(`Bank outflow of ${formatCurrency(numericAmount)} submitted for Branch Manager approval.`);
       setOutflowOffset(0);
       await Promise.all([loadBankBalance(), loadOutflowHistory(0)]);
     } catch (err) {
@@ -243,19 +311,6 @@ export default function AccountantBankOutflows() {
   const bankOutflows = Array.isArray(summaryData?.bank_outflows) ? summaryData.bank_outflows : [];
   const totalCount = Number(summaryData?.total_bank_outflow_count ?? 0);
   const totalAmount = summaryData?.total_bank_outflow_amount;
-
-  const columns = Array.from(
-    bankOutflows.reduce((set, row) => {
-      if (row && typeof row === 'object') {
-        Object.entries(row).forEach(([k, v]) => {
-          const lower = k.toLowerCase();
-          if (lower === 'id' || /_user_id$|_by_id$/.test(lower)) return;
-          if (v === null || typeof v !== 'object') set.add(k);
-        });
-      }
-      return set;
-    }, new Set()),
-  );
 
   return (
     <DashboardLayout role="staff" user={user} activeTab="bank_outflows">
@@ -389,15 +444,36 @@ export default function AccountantBankOutflows() {
               />
             </label>
             <label className="grid gap-1 text-xs font-bold text-slate-600">
+              Select Bank Account
+              <select
+                required
+                value={selectedAccountOption}
+                onChange={(e) => handleAccountSelectChange(e.target.value)}
+                className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-normal text-slate-800 outline-none focus:border-teal-500"
+              >
+                <option value="">Select Bank Account</option>
+                {configuredBankDetails?.account_number && (
+                  <option value="head_office">
+                    {configuredBankDetails.bank_name} — {configuredBankDetails.account_number}
+                  </option>
+                )}
+              </select>
+              {selectedAccountOption === 'head_office' && configuredBankDetails?.ifsc_code && (
+                <span className="text-[11px] font-medium text-teal-700">
+                  IFSC: {configuredBankDetails.ifsc_code}
+                </span>
+              )}
+            </label>
+            <label className="grid gap-1 text-xs font-bold text-slate-600">
               Destination Account Number
               <input
                 type="text"
                 required
+                readOnly
                 maxLength={80}
                 value={destinationAccountNumber}
-                onChange={(e) => setDestinationAccountNumber(e.target.value)}
-                placeholder="Destination bank account number"
-                className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-normal text-slate-800 outline-none focus:border-teal-500"
+                placeholder="Select a bank account to autofill"
+                className="cursor-not-allowed rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-normal text-slate-700 outline-none"
               />
             </label>
             <label className="grid gap-1 text-xs font-bold text-slate-600">
@@ -424,6 +500,23 @@ export default function AccountantBankOutflows() {
                 placeholder="Reason or details for this bank outflow"
                 className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-normal text-slate-800 outline-none focus:border-teal-500"
               />
+            </label>
+            <label className="grid gap-1 text-xs font-bold text-slate-600 sm:col-span-2 lg:col-span-3">
+              Payment Proof (PNG, JPEG, or WebP · Max 5 MB)
+              <input
+                key={proofInputKey}
+                type="file"
+                required
+                accept="image/png,image/jpeg,image/webp"
+                onChange={handleProofFileChange}
+                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-slate-800 file:mr-3 file:rounded-lg file:border-0 file:bg-teal-50 file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-teal-800 hover:file:bg-teal-100"
+              />
+              {paymentProofFile && (
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700">
+                  <FileImage className="h-3.5 w-3.5" />
+                  {paymentProofFile.name} ({(paymentProofFile.size / 1024).toFixed(1)} KB)
+                </span>
+              )}
             </label>
             <div className="flex justify-end sm:col-span-2 lg:col-span-3">
               <button
@@ -457,60 +550,13 @@ export default function AccountantBankOutflows() {
               <Loader2 className="h-4 w-4 animate-spin text-teal-700" />
               Loading bank outflows...
             </div>
-          ) : bankOutflows.length === 0 ? (
-            <p className="rounded-xl border border-dashed border-slate-200 p-8 text-center text-sm text-slate-500">
-              No bank outflows recorded yet.
-            </p>
           ) : (
             <>
-              <div className="overflow-x-auto rounded-xl border border-slate-200">
-                <table className="w-full min-w-[44rem] text-left text-xs sm:text-sm">
-                  <thead className="bg-slate-50 text-[11px] font-bold uppercase tracking-wide text-slate-500">
-                    <tr>
-                      {columns.map((col) => (
-                        <th
-                          key={col}
-                          className={`border-b border-slate-200 px-3 py-2.5 ${
-                            /amount|balance/.test(col.toLowerCase()) ? 'text-right' : ''
-                          }`}
-                        >
-                          {humanizeKey(col)}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {bankOutflows.map((row, idx) => (
-                      <tr key={row?.id ?? row?.transaction_id ?? idx} className="hover:bg-teal-50/30">
-                        {columns.map((col) => {
-                          const val = row?.[col];
-                          const k = col.toLowerCase();
-                          return (
-                            <td
-                              key={col}
-                              className={`whitespace-nowrap px-3 py-2.5 text-slate-700 ${
-                                /amount|balance/.test(k) ? 'text-right tabular-nums' : ''
-                              }`}
-                            >
-                              {val === null || val === undefined || val === ''
-                                ? '—'
-                                : /amount/.test(k)
-                                  ? <span className="font-bold text-rose-700">{formatCurrency(val)}</span>
-                                  : /balance/.test(k)
-                                    ? <span className="font-semibold text-slate-800">{formatCurrency(val)}</span>
-                                    : /date|_at$|\bat\b|time/.test(k)
-                                      ? formatDate(val, /_at$|\bat\b|time/.test(k) || String(val).includes('T'))
-                                      : /type|direction/.test(k)
-                                        ? <span className="font-semibold text-slate-800">{humanizeKey(val)}</span>
-                                        : String(val)}
-                            </td>
-                          );
-                        })}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <BankOutflowTable
+                rows={bankOutflows}
+                onViewDetails={setSelectedOutflow}
+                emptyMessage="No bank outflows recorded yet."
+              />
 
               {(outflowOffset > 0 || totalCount > PAGE_LIMIT) && (
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
@@ -605,6 +651,12 @@ export default function AccountantBankOutflows() {
                     <dd className="mt-1 text-slate-800">{description.trim()}</dd>
                   </div>
                 )}
+                {paymentProofFile && (
+                  <div className="flex items-center justify-between border-t border-slate-200 pt-2">
+                    <dt className="text-slate-500">Payment Proof</dt>
+                    <dd className="truncate pl-4 font-semibold text-emerald-700">{paymentProofFile.name}</dd>
+                  </div>
+                )}
               </dl>
               {formError && <p role="alert" className="text-xs font-semibold text-rose-700">{formError}</p>}
               <div className="flex justify-end gap-2">
@@ -649,6 +701,8 @@ export default function AccountantBankOutflows() {
             </section>
           </div>
         )}
+
+        <BankOutflowDetailsModal outflow={selectedOutflow} onClose={() => setSelectedOutflow(null)} />
       </div>
     </DashboardLayout>
   );

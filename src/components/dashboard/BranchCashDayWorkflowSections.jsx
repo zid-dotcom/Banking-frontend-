@@ -1376,18 +1376,18 @@ export function AccountantBranchHolidayPanel() {
               cell.isHoliday
                 ? 'border-red-200 bg-red-50 text-red-900 hover:border-red-400'
                 : cell.isPast
-                  ? 'cursor-not-allowed border-slate-100 bg-slate-50 text-slate-400'
-                  : 'border-slate-200 bg-white text-slate-700 hover:border-teal-300 hover:bg-teal-50/60',
+                  ? 'cursor-not-allowed border-emerald-200/70 bg-emerald-50/50 text-emerald-800/80'
+                  : 'border-emerald-200 bg-emerald-50 text-emerald-900 hover:border-emerald-400 hover:bg-emerald-100/70',
               cell.date === todayDate && 'ring-2 ring-teal-500 ring-offset-1',
             ].filter(Boolean).join(' ');
-            const label = `${formatDate(cell.date)}${cell.isHoliday ? `, holiday: ${reason || 'marked'}` : ''}${cell.isPast ? ', past date disabled' : ''}`;
+            const label = `${formatDate(cell.date)}${cell.isHoliday ? `, holiday: ${reason || 'marked'}` : ', working day'}${cell.isPast ? ', past date disabled' : ''}`;
             return (
               <button
                 key={cell.date}
                 type="button"
                 role="gridcell"
                 disabled={cell.isPast || calendarLoading || Boolean(calendarError)}
-                title={reason || (cell.isPast ? 'Past dates cannot be selected' : 'Select date')}
+                title={reason || (cell.isPast ? 'Working day (past date cannot be selected)' : 'Working day — select date')}
                 aria-label={label}
                 onClick={() => handleCalendarDateSelection(cell.date)}
                 className={classes}
@@ -1396,13 +1396,17 @@ export function AccountantBranchHolidayPanel() {
                   <span className="text-sm font-bold">{cell.day}</span>
                   {cell.date === todayDate && <span className="rounded-full bg-teal-100 px-1.5 py-0.5 text-[9px] font-bold text-teal-800">Today</span>}
                 </span>
-                {cell.isHoliday && (
+                {cell.isHoliday ? (
                   <>
                     <span className="mt-2 inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide text-red-700">
                       <span className="h-1.5 w-1.5 rounded-full bg-red-600" /> Holiday
                     </span>
                     {reason && <span className="mt-0.5 line-clamp-2 text-[10px] text-red-800">{reason}</span>}
                   </>
+                ) : (
+                  <span className="mt-2 inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide text-emerald-700">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" /> Working Day
+                  </span>
                 )}
               </button>
             );
@@ -2514,7 +2518,7 @@ export function CashierBranchCashDayPanel({ onCurrentDayChange }) {
             <table className="w-full min-w-[62rem] text-left text-sm">
               <thead className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
                 <tr>
-                  {['Transaction ID', 'Transaction Type', 'Direction', 'Amount', 'Balance After', 'Actor Name', 'Transaction Date', 'Note'].map((heading) => <th key={heading} className="px-3 py-3 font-bold">{heading}</th>)}
+                  {['Transaction Type', 'Direction', 'Amount', 'Balance After', 'Actor Name', 'Transaction Date', 'Note'].map((heading) => <th key={heading} className="px-3 py-3 font-bold">{heading}</th>)}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -2524,7 +2528,6 @@ export function CashierBranchCashDayPanel({ onCurrentDayChange }) {
                   const isDebit = /debit|outflow|withdrawal|outbound|^out$/.test(direction);
                   return (
                     <tr key={transaction.id || transaction.transaction_id || index}>
-                      <td className="px-3 py-3 font-mono text-xs text-slate-600">{transaction.transaction_id || transaction.id || '—'}</td>
                       <td className="px-3 py-3 text-slate-700">{formatTransactionType(transaction.transaction_type)}</td>
                       <td className="px-3 py-3"><span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-bold capitalize ${isCredit ? 'bg-emerald-50 text-emerald-700' : isDebit ? 'bg-rose-50 text-rose-700' : 'bg-slate-100 text-slate-600'}`}>{direction || '—'}</span></td>
                       <td className="px-3 py-3 font-semibold tabular-nums"><AmountValue amount={transaction.amount} direction={transaction.direction} /></td>

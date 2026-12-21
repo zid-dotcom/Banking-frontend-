@@ -112,6 +112,21 @@ function humanizeBankType(value) {
     .replace(/\b\w/g, (m) => m.toUpperCase());
 }
 
+function toISTDateKey(value) {
+  if (!hasOfficeDetailValue(value)) return '';
+  const raw = String(value).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+  const hasTz = /(?:z|[+-]\d{2}:?\d{2})$/i.test(raw);
+  const d = new Date(hasTz ? raw : `${raw}Z`);
+  if (Number.isNaN(d.getTime())) return raw.slice(0, 10);
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(d);
+}
+
 function formatCostCentreLockStatus(office, costCentre) {
   const value = costCentre?.is_locked
     ?? costCentre?.locked
@@ -144,6 +159,10 @@ export default function SuperAdminOffices() {
   const [statusFilter, setStatusFilter] = useState('all');
   const [toast, setToast] = useState(null);
   const [officeDetails, setOfficeDetails] = useState(null);
+  const [bankFilterFromDate, setBankFilterFromDate] = useState('');
+  const [bankFilterToDate, setBankFilterToDate] = useState('');
+  const [bankAppliedRange, setBankAppliedRange] = useState(null);
+  const [bankDateFilterError, setBankDateFilterError] = useState('');
   const [createdBranchForCredit, setCreatedBranchForCredit] = useState(null);
   const [bankCreditTarget, setBankCreditTarget] = useState(null);
   const [bankCreditAmount, setBankCreditAmount] = useState('');
@@ -211,7 +230,7 @@ export default function SuperAdminOffices() {
     setTimeout(() => setToast(null), 4000);
   };
 
-  const loadBranchBankBalance = async (branchCode) => {
+  const loadBranchBankBalance = async (branchCode, params = {}) => {
     const normalizedBranchCode = String(branchCode ?? '').trim();
     if (!normalizedBranchCode) return false;
 
@@ -220,7 +239,7 @@ export default function SuperAdminOffices() {
       [normalizedBranchCode]: { status: 'loading' },
     }));
     try {
-      const data = await superadminApi.getBranchBankBalance(normalizedBranchCode);
+      const data = await superadminApi.getBranchBankBalance(normalizedBranchCode, params);
       setBranchBankBalances((previous) => ({
         ...previous,
         [normalizedBranchCode]: { status: 'loaded', data },
@@ -981,7 +1000,13 @@ export default function SuperAdminOffices() {
                         <div className="inline-flex items-center gap-1 justify-end">
                           <button
                             type="button"
-                            onClick={() => setOfficeDetails(office)}
+                            onClick={() => {
+                              setBankFilterFromDate('');
+                              setBankFilterToDate('');
+                              setBankAppliedRange(null);
+                              setBankDateFilterError('');
+                              setOfficeDetails(office);
+                            }}
                             title="View Office Details"
                             aria-label={`View details for ${office.name || office.code}`}
                             className="p-1.5 rounded-lg text-teal-700 hover:text-teal-900 hover:bg-teal-50 transition-colors cursor-pointer"
@@ -1030,7 +1055,7 @@ export default function SuperAdminOffices() {
               role="dialog"
               aria-modal="true"
               aria-labelledby="office-details-title"
-              className={`max-h-[90vh] w-full ${officeDetailsSectionCount > 1 ? 'max-w-4xl' : 'max-w-md'} overflow-y-auto rounded-2xl border border-slate-100 bg-white p-4 shadow-2xl sm:p-5`}
+              className={`max-h-[90vh] w-full ${officeDetailsSectionCount > 1 ? 'max-w-6xl' : 'max-w-md'} overflow-y-auto rounded-2xl border border-slate-100 bg-white p-4 shadow-2xl sm:p-6`}
               onClick={(event) => event.stopPropagation()}
             >
               <div className="mb-4 flex items-center justify-between gap-3 border-b border-slate-100 pb-3">
@@ -1137,68 +1162,177 @@ export default function SuperAdminOffices() {
                 )}
 
                 {showBankBalanceSection && (
-                  <section className="rounded-xl border border-slate-200 p-3">
-                    <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-slate-800">
-                      <Landmark className="h-4 w-4 text-teal-700" />
-                      Bank Balance
-                    </h3>
-                    {officeDetailsBankBalance?.status === 'loading' ? (
-                      <p className="flex items-center gap-2 text-sm text-slate-500">
-                        <RefreshCw className="h-4 w-4 animate-spin text-teal-700" />
-                        Loading branch bank balance...
-                      </p>
-                    ) : officeDetailsBankBalance?.status === 'error' ? (
-                      <div>
-                        <p role="alert" className="text-sm text-rose-700">
-                          Unable to load balance: {officeDetailsBankBalance.message}
-                        </p>
+                  <section className="flex flex-col justify-between rounded-xl border border-slate-200 p-3.5">
+                    <div>
+                      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="flex items-center gap-2 text-sm font-bold text-slate-800">
+                          <Landmark className="h-4 w-4 text-teal-700" />
+                          Bank Balance
+                        </h3>
                         <button
                           type="button"
-                          onClick={() => void loadBranchBankBalance(officeDetails.code)}
-                          className="mt-2 text-xs font-bold text-teal-700 underline underline-offset-2"
+                          onClick={() => openBankCreditModal(officeDetails)}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-teal-800"
                         >
-                          Retry balance
+                          <PlusCircle className="h-3.5 w-3.5" />
+                          Add Bank Credit
                         </button>
                       </div>
-                    ) : officeDetailsBankBalance?.status === 'loaded' ? (
-                      <dl className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                        <OfficeDetailField
-                          label="Current Balance"
-                          value={formatBankBalance(officeDetailsBankBalance.data?.current_balance)}
-                        />
-                        <OfficeDetailField
-                          label="Total Credits"
-                          value={
-                            officeDetailsBankBalance.data?.total_credits !== undefined
-                              ? String(officeDetailsBankBalance.data.total_credits)
-                              : '0'
-                          }
-                        />
-                        <OfficeDetailField
-                          label="Total Transactions"
-                          value={
-                            officeDetailsBankBalance.data?.total_transactions !== undefined
-                              ? String(officeDetailsBankBalance.data.total_transactions)
-                              : '0'
-                          }
-                        />
-                      </dl>
-                    ) : (
-                      <p className="text-sm text-slate-500">Balance has not been loaded.</p>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => openBankCreditModal(officeDetails)}
-                      className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-3 py-2 text-xs font-bold text-white hover:bg-teal-800"
-                    >
-                      <PlusCircle className="h-3.5 w-3.5" />
-                      Add Bank Credit
-                    </button>
+                      {officeDetailsBankBalance?.status === 'loading' ? (
+                        <p className="flex items-center gap-2 text-sm text-slate-500">
+                          <RefreshCw className="h-4 w-4 animate-spin text-teal-700" />
+                          Loading branch bank balance...
+                        </p>
+                      ) : officeDetailsBankBalance?.status === 'error' ? (
+                        <div>
+                          <p role="alert" className="text-sm text-rose-700">
+                            Unable to load balance: {officeDetailsBankBalance.message}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => void loadBranchBankBalance(officeDetails.code)}
+                            className="mt-2 text-xs font-bold text-teal-700 underline underline-offset-2"
+                          >
+                            Retry balance
+                          </button>
+                        </div>
+                      ) : officeDetailsBankBalance?.status === 'loaded' ? (() => {
+                        const bankPayload = officeDetailsBankBalance.data || {};
+                        const txList = Array.isArray(bankPayload.transactions) ? bankPayload.transactions : [];
+                        const todayIST = toISTDateKey(new Date().toISOString());
+                        const effectiveRange = bankAppliedRange || { from_date: todayIST, to_date: todayIST };
+                        const filteredTxList = txList.filter((tx) => {
+                          const d = toISTDateKey(tx?.business_date || tx?.occurred_at);
+                          return d && d >= effectiveRange.from_date && d <= effectiveRange.to_date;
+                        });
+                        const totalCredits = filteredTxList.filter((tx) =>
+                          /credit|inflow|received|^in$/i.test(String(tx?.direction || '')),
+                        ).length;
+                        const totalDebits = filteredTxList.filter((tx) =>
+                          /debit|outflow|withdrawal|^out$/i.test(String(tx?.direction || '')),
+                        ).length;
+                        return (
+                        <dl className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                          <div className="min-w-0 rounded-xl border border-teal-200/80 bg-teal-50/40 p-3 sm:col-span-3">
+                            <dt className="text-[10px] font-bold uppercase tracking-wide text-teal-800">Current Balance</dt>
+                            <dd className="mt-1 whitespace-nowrap text-lg font-black tabular-nums text-teal-900">
+                              {formatBankBalance(bankPayload.current_balance)}
+                            </dd>
+                          </div>
+                          <div className="min-w-0 rounded-xl border border-emerald-200 bg-emerald-50/50 p-3">
+                            <dt className="text-[10px] font-bold uppercase tracking-wide text-emerald-700">Total Credits</dt>
+                            <dd className="mt-1 text-sm font-black tabular-nums text-emerald-700">
+                              {String(totalCredits)}
+                            </dd>
+                          </div>
+                          <div className="min-w-0 rounded-xl border border-rose-200 bg-rose-50/50 p-3">
+                            <dt className="text-[10px] font-bold uppercase tracking-wide text-rose-700">Total Debits</dt>
+                            <dd className="mt-1 text-sm font-black tabular-nums text-rose-700">
+                              {String(totalDebits)}
+                            </dd>
+                          </div>
+                          <div className="min-w-0 rounded-xl border border-sky-200/80 bg-sky-50/40 p-3">
+                            <dt className="text-[10px] font-bold uppercase tracking-wide text-sky-800">Total Transactions</dt>
+                            <dd className="mt-1 text-sm font-black tabular-nums text-sky-900">
+                              {String(filteredTxList.length)}
+                            </dd>
+                          </div>
+                        </dl>
+                        );
+                      })() : (
+                        <p className="text-sm text-slate-500">Balance has not been loaded.</p>
+                      )}
+                    </div>
                   </section>
                 )}
 
-                {showBankBalanceSection && officeDetailsBankBalance?.status === 'loaded' && (
+                {showBankBalanceSection && officeDetailsBankBalance?.status === 'loaded' && (() => {
+                  const rawCredits = Array.isArray(officeDetailsBankBalance.data?.credits) ? officeDetailsBankBalance.data.credits : [];
+                  const rawTransactions = Array.isArray(officeDetailsBankBalance.data?.transactions) ? officeDetailsBankBalance.data.transactions : [];
+                  const todayIST = toISTDateKey(new Date().toISOString());
+                  const effectiveRange = bankAppliedRange || { from_date: todayIST, to_date: todayIST };
+                  const filteredCredits = rawCredits.filter((credit) => {
+                    const d = toISTDateKey(credit.credited_at);
+                    return d && d >= effectiveRange.from_date && d <= effectiveRange.to_date;
+                  });
+                  const filteredTransactions = rawTransactions.filter((tx) => {
+                    const d = toISTDateKey(tx.business_date || tx.occurred_at);
+                    return d && d >= effectiveRange.from_date && d <= effectiveRange.to_date;
+                  });
+
+                  return (
                   <>
+                    <section className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 md:col-span-2">
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          if (!bankFilterFromDate && !bankFilterToDate) {
+                            setBankDateFilterError('');
+                            setBankAppliedRange(null);
+                            void loadBranchBankBalance(officeDetails.code);
+                            return;
+                          }
+                          const from = bankFilterFromDate || bankFilterToDate;
+                          const to = bankFilterToDate || bankFilterFromDate;
+                          if (from > to) {
+                            setBankDateFilterError('From Date must be on or before To Date.');
+                            return;
+                          }
+                          const range = { from_date: from, to_date: to };
+                          setBankDateFilterError('');
+                          setBankAppliedRange(range);
+                          void loadBranchBankBalance(officeDetails.code, range);
+                        }}
+                        className="flex flex-col gap-3 sm:flex-row sm:items-end"
+                      >
+                        <label className="grid flex-1 gap-1 text-xs font-bold text-slate-600">
+                          From Date
+                          <input
+                            type="date"
+                            value={bankFilterFromDate}
+                            onChange={(e) => setBankFilterFromDate(e.target.value)}
+                            className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-normal text-slate-800 outline-none focus:border-teal-500"
+                          />
+                        </label>
+                        <label className="grid flex-1 gap-1 text-xs font-bold text-slate-600">
+                          To Date
+                          <input
+                            type="date"
+                            value={bankFilterToDate}
+                            onChange={(e) => setBankFilterToDate(e.target.value)}
+                            className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-normal text-slate-800 outline-none focus:border-teal-500"
+                          />
+                        </label>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="submit"
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-teal-700 px-3.5 py-2 text-xs font-bold text-white hover:bg-teal-800"
+                          >
+                            <Search className="h-3.5 w-3.5" />
+                            Apply Filter
+                          </button>
+                          {(bankFilterFromDate || bankFilterToDate || bankAppliedRange) && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setBankFilterFromDate('');
+                                setBankFilterToDate('');
+                                setBankAppliedRange(null);
+                                setBankDateFilterError('');
+                                void loadBranchBankBalance(officeDetails.code);
+                              }}
+                              className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                            >
+                              Clear
+                            </button>
+                          )}
+                        </div>
+                      </form>
+                      {bankDateFilterError && (
+                        <p role="alert" className="mt-2 text-xs font-semibold text-rose-700">{bankDateFilterError}</p>
+                      )}
+                    </section>
+
                     <section className="rounded-xl border border-slate-200 p-3 md:col-span-2">
                       <h3 className="mb-3 flex items-center justify-between gap-2 text-sm font-bold text-slate-800">
                         <span className="flex items-center gap-2">
@@ -1206,10 +1340,10 @@ export default function SuperAdminOffices() {
                           Bank Credits History
                         </span>
                         <span className="text-xs font-semibold text-slate-500">
-                          {Array.isArray(officeDetailsBankBalance.data?.credits) ? officeDetailsBankBalance.data.credits.length : 0} record(s)
+                          {filteredCredits.length} {filteredCredits.length === 1 ? 'record' : 'records'}
                         </span>
                       </h3>
-                      {Array.isArray(officeDetailsBankBalance.data?.credits) && officeDetailsBankBalance.data.credits.length > 0 ? (
+                      {filteredCredits.length > 0 ? (
                         <div className="overflow-x-auto rounded-lg border border-slate-200">
                           <table className="w-full min-w-[38rem] text-left text-xs">
                             <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wide text-slate-500">
@@ -1222,7 +1356,7 @@ export default function SuperAdminOffices() {
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100">
-                              {officeDetailsBankBalance.data.credits.map((credit, idx) => (
+                              {filteredCredits.map((credit, idx) => (
                                 <tr key={credit.id ?? `credit-${idx}`} className="hover:bg-teal-50/30">
                                   <td className="whitespace-nowrap px-3 py-2.5 text-slate-600">
                                     {formatBankDateTime(credit.credited_at, true)}
@@ -1258,10 +1392,10 @@ export default function SuperAdminOffices() {
                           Bank Transaction History
                         </span>
                         <span className="text-xs font-semibold text-slate-500">
-                          {Array.isArray(officeDetailsBankBalance.data?.transactions) ? officeDetailsBankBalance.data.transactions.length : 0} transaction(s)
+                          {filteredTransactions.length} {filteredTransactions.length === 1 ? 'transaction' : 'transactions'}
                         </span>
                       </h3>
-                      {Array.isArray(officeDetailsBankBalance.data?.transactions) && officeDetailsBankBalance.data.transactions.length > 0 ? (
+                      {filteredTransactions.length > 0 ? (
                         <div className="overflow-x-auto rounded-lg border border-slate-200">
                           <table className="w-full min-w-[48rem] text-left text-xs">
                             <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wide text-slate-500">
@@ -1277,7 +1411,7 @@ export default function SuperAdminOffices() {
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100">
-                              {officeDetailsBankBalance.data.transactions.map((tx, idx) => {
+                              {filteredTransactions.map((tx, idx) => {
                                 const dir = String(tx.direction || '').toLowerCase();
                                 const isCredit = /credit|inflow|received|^in$/.test(dir);
                                 const isDebit = /debit|outflow|withdrawal|^out$/.test(dir);
@@ -1335,7 +1469,8 @@ export default function SuperAdminOffices() {
                       )}
                     </section>
                   </>
-                )}
+                  );
+                })()}
               </div>
             </section>
           </div>

@@ -21,6 +21,10 @@ import {
 } from 'lucide-react';
 import DashboardLayout from '../../components/dashboard/DashboardLayout';
 import {
+  BankOutflowDetailsModal,
+  BankOutflowTable,
+} from '../../components/dashboard/BankOutflowDetailsModal';
+import {
   getAccountantBranchCashDaySummary,
   getBranchManagerBranchCashDaySummary,
 } from '../../services/branchCashDayApiService';
@@ -284,6 +288,7 @@ export default function CashDaySummary({ audience = 'accountant', portalRole }) 
   const [filterError, setFilterError] = useState('');
   const [creditOffset, setCreditOffset] = useState(0);
   const [outflowOffset, setOutflowOffset] = useState(0);
+  const [selectedOutflow, setSelectedOutflow] = useState(null);
 
   const [summary, setSummary] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -717,7 +722,7 @@ export default function CashDaySummary({ audience = 'accountant', portalRole }) 
               subtitle="Head-office credits received into the branch bank account."
               icon={Wallet}
             >
-              <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="rounded-xl border border-slate-200 bg-slate-50/50 p-3">
                   <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Credit Count</p>
                   <p className="mt-1 text-base font-black tabular-nums text-slate-900">
@@ -728,18 +733,6 @@ export default function CashDaySummary({ audience = 'accountant', portalRole }) 
                   <p className="text-[10px] font-bold uppercase tracking-wide text-emerald-700">Total Credit Amount</p>
                   <p className="mt-1 text-base font-black tabular-nums text-emerald-800">
                     {formatCurrency(summary.total_super_admin_credit_amount)}
-                  </p>
-                </div>
-                <div className="rounded-xl border border-slate-200 bg-slate-50/50 p-3">
-                  <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Credit Limit</p>
-                  <p className="mt-1 text-base font-black tabular-nums text-slate-700">
-                    {formatCount(summary.super_admin_credit_limit)}
-                  </p>
-                </div>
-                <div className="rounded-xl border border-slate-200 bg-slate-50/50 p-3">
-                  <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Credit Offset</p>
-                  <p className="mt-1 text-base font-black tabular-nums text-slate-700">
-                    {formatCount(summary.super_admin_credit_offset)}
                   </p>
                 </div>
               </div>
@@ -782,7 +775,7 @@ export default function CashDaySummary({ audience = 'accountant', portalRole }) 
               subtitle="Bank-level debits and cash allocations issued from the branch bank account."
               icon={ArrowUpRight}
             >
-              <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="rounded-xl border border-slate-200 bg-slate-50/50 p-3">
                   <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Outflow Count</p>
                   <p className="mt-1 text-base font-black tabular-nums text-slate-900">
@@ -795,23 +788,11 @@ export default function CashDaySummary({ audience = 'accountant', portalRole }) 
                     {formatCurrency(summary.total_bank_outflow_amount)}
                   </p>
                 </div>
-                <div className="rounded-xl border border-slate-200 bg-slate-50/50 p-3">
-                  <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Outflow Limit</p>
-                  <p className="mt-1 text-base font-black tabular-nums text-slate-700">
-                    {formatCount(summary.bank_outflow_limit)}
-                  </p>
-                </div>
-                <div className="rounded-xl border border-slate-200 bg-slate-50/50 p-3">
-                  <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Outflow Offset</p>
-                  <p className="mt-1 text-base font-black tabular-nums text-slate-700">
-                    {formatCount(summary.bank_outflow_offset)}
-                  </p>
-                </div>
               </div>
-              <BankLedgerTable
+              <BankOutflowTable
                 rows={bankOutflows}
+                onViewDetails={setSelectedOutflow}
                 emptyMessage="No bank outflows recorded in this period."
-                amountTone="text-rose-700"
               />
               {(boOffset > 0 || boTotal > boLimit) && (
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
@@ -889,6 +870,7 @@ export default function CashDaySummary({ audience = 'accountant', portalRole }) 
           </>
         )}
       </div>
+      <BankOutflowDetailsModal outflow={selectedOutflow} onClose={() => setSelectedOutflow(null)} />
     </DashboardLayout>
   );
 }

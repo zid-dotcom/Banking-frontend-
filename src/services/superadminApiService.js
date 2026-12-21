@@ -257,14 +257,21 @@ export async function getCostCentres() {
   return Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : []);
 }
 
-export async function getBranchBankBalance(branchCode) {
+export async function getBranchBankBalance(branchCode, { from_date, to_date, limit, offset } = {}) {
   const normalizedBranchCode = String(branchCode ?? '').trim();
   if (!normalizedBranchCode || normalizedBranchCode.length > 30) {
     throw new Error('A valid branch code is required to fetch the bank balance.');
   }
 
+  const query = new URLSearchParams();
+  if (from_date) query.set('from_date', from_date);
+  if (to_date) query.set('to_date', to_date);
+  if (limit !== undefined && limit !== null && limit !== '') query.set('limit', String(limit));
+  if (offset !== undefined && offset !== null && offset !== '') query.set('offset', String(offset));
+  const queryString = query.toString();
+
   const response = await fetch(
-    `${API_BASE_URL}/super-admin/branches/${encodeURIComponent(normalizedBranchCode)}/bank-balance`,
+    `${API_BASE_URL}/super-admin/branches/${encodeURIComponent(normalizedBranchCode)}/bank-balance${queryString ? `?${queryString}` : ''}`,
     {
       method: 'GET',
       headers: getAuthHeaders(),
