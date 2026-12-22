@@ -195,6 +195,10 @@ export function getSuperAdminApprovedMemberInvestments(memberId) {
   return request(getSuperAdminApprovedMemberDetailPath(memberId, 'investments'));
 }
 
+export function getSuperAdminApprovedMemberFixedDeposits(memberId) {
+  return request(getSuperAdminApprovedMemberDetailPath(memberId, 'fixed-deposit-accounts'));
+}
+
 export function updateSuperAdminApprovedMemberReferralCode(memberCode, referralCode) {
   const normalizedMemberCode = String(memberCode || '').trim();
   if (!normalizedMemberCode) {
@@ -223,6 +227,11 @@ function getSuperAdminApprovedRecordQuery({ branchCode = '', search = '', limit 
 export function getSuperAdminApprovedSavingsApplications(filters = {}) {
   const query = getSuperAdminApprovedRecordQuery(filters);
   return request(`/super-admin/savings-account-applications/approved?${query}`);
+}
+
+export function getSuperAdminApprovedFdAccounts(filters = {}) {
+  const query = getSuperAdminApprovedRecordQuery(filters);
+  return request(`/super-admin/fd-accounts/approved?${query}`);
 }
 
 export function getSuperAdminApprovedShares(filters = {}) {

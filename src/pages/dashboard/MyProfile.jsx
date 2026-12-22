@@ -6,6 +6,7 @@ import {
   CreditCard,
   Eye,
   FileImage,
+  Landmark,
   Loader2,
   RefreshCw,
   ShieldCheck,
@@ -16,6 +17,7 @@ import {
 import DashboardLayout from '../../components/dashboard/DashboardLayout';
 import {
   getMemberMe,
+  getMemberProfileFixedDeposits,
   getMemberProfileInvestments,
   getMemberProfileSavingsAccounts,
   getMemberProfileShares,
@@ -23,6 +25,18 @@ import {
 import { handleAuthExpired, isTokenExpiredError } from '../../services/branchService';
 
 const CREDENTIAL_FIELD = /password|passwd|secret|access_?token|refresh_?token|activation_?code|otp|authorization|api_?key|private_?key/i;
+const FIXED_DEPOSIT_USED_FIELDS = new Set([
+  'id', 'scheme', 'scheme_name', 'scheme_code', 'product_name',
+  'account_number', 'fd_account_number', 'account_no', 'account_type',
+  'deposit_amount', 'principal_amount', 'amount', 'interest_rate',
+  'annual_interest_rate', 'tenure', 'duration', 'term', 'maturity_date',
+  'matures_on', 'maturity_amount', 'expected_maturity_amount',
+  'payment_method', 'payment_details', 'payment', 'payment_status',
+  'payment_transaction_id', 'transaction_id', 'opened_at',
+  'account_opened_at', 'created_at', 'application_status',
+  'account_status', 'status', 'payment_proof_url',
+  'payment_screenshot_url', 'proof_url',
+]);
 const USED_PROFILE_FIELDS = new Set([
   'id', 'member_code', 'user_code', 'full_name', 'member_name', 'name',
   'status', 'application_status', 'approval_status', 'payment_status', 'payment_method',
@@ -328,6 +342,83 @@ function SavingsAccount({ account }) {
   );
 }
 
+function FixedDepositAccount({ account }) {
+  const scheme = account?.scheme && typeof account.scheme === 'object' ? account.scheme : {};
+  const payment = account?.payment_details && typeof account.payment_details === 'object'
+    ? account.payment_details
+    : account?.payment && typeof account.payment === 'object'
+      ? account.payment
+      : {};
+  const paymentProof = getDocumentUrl(firstValue(
+    account?.payment_proof_url,
+    account?.payment_screenshot_url,
+    account?.proof_url,
+    payment?.payment_proof_url,
+    payment?.proof_url,
+  ));
+  const schemeName = firstValue(
+    account?.scheme_name,
+    scheme?.scheme_name,
+    scheme?.name,
+    account?.product_name,
+  );
+  const additionalDetails = Object.entries(account || {}).filter(([key, value]) => (
+    !FIXED_DEPOSIT_USED_FIELDS.has(key.toLowerCase())
+    && !CREDENTIAL_FIELD.test(key)
+    && !/(?:url|image|document|photo|path)$/i.test(key)
+    && hasDisplayValue(value)
+    && ['string', 'number', 'boolean'].includes(typeof value)
+  ));
+  return (
+    <article className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4 sm:p-5">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <h3 className="font-bold text-slate-900">{schemeName || 'Fixed Deposit Account'}</h3>
+        <StatusBadge value={firstValue(account?.application_status, account?.account_status, account?.status)} />
+      </div>
+      <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <Detail label="Account Number" value={maskIdentifier(firstValue(account?.account_number, account?.fd_account_number, account?.account_no))} />
+        <Detail label="Account Type" value={account?.account_type} />
+        <Detail label="Scheme Name" value={schemeName} />
+        <Detail label="Scheme Code" value={firstValue(account?.scheme_code, scheme?.scheme_code, scheme?.code)} />
+        <Detail label="Deposit Amount" value={formatCurrency(firstValue(account?.deposit_amount, account?.principal_amount, account?.amount))} />
+        <Detail label="Interest Rate" value={firstValue(account?.interest_rate, account?.annual_interest_rate, scheme?.interest_rate, scheme?.annual_interest_rate)} />
+        <Detail label="Tenure" value={firstValue(account?.tenure, account?.duration, account?.term, scheme?.tenure, scheme?.duration)} />
+        <Detail label="Maturity Date" value={formatDate(firstValue(account?.maturity_date, account?.matures_on), true)} />
+        <Detail label="Maturity Amount" value={formatCurrency(firstValue(account?.maturity_amount, account?.expected_maturity_amount))} />
+        <Detail label="Payment Method" value={firstValue(account?.payment_method, payment?.payment_method)} />
+        <Detail label="Payment Status"><StatusBadge value={firstValue(account?.payment_status, payment?.payment_status, payment?.status)} /></Detail>
+        <Detail label="Transaction ID" value={firstValue(account?.payment_transaction_id, account?.transaction_id, payment?.transaction_id)} />
+        <Detail label="Opened Date" value={formatDate(firstValue(account?.opened_at, account?.account_opened_at, account?.created_at), true)} />
+        {paymentProof && (
+          <Detail label="Payment Proof">
+            <a href={paymentProof} target="_blank" rel="noreferrer" className="font-bold text-teal-700 underline decoration-teal-300 underline-offset-2">
+              View payment proof
+            </a>
+          </Detail>
+        )}
+      </dl>
+      {additionalDetails.length > 0 && (
+        <div className="mt-4 rounded-xl border border-slate-200 bg-white p-4">
+          <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">Additional Fixed Deposit Details</h4>
+          <dl className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {additionalDetails.map(([field, value]) => (
+              <Detail
+                key={field}
+                label={formatLabel(field)}
+                value={/(?:_at|_on|date)$/i.test(field)
+                  ? formatDate(value, true)
+                  : /(?:amount|balance|principal|deposit)$/i.test(field)
+                    ? formatCurrency(value)
+                    : displayValue(value)}
+              />
+            ))}
+          </dl>
+        </div>
+      )}
+    </article>
+  );
+}
+
 function InvestmentEnrollment({ enrollment }) {
   const scheme = enrollment?.scheme && typeof enrollment.scheme === 'object' ? enrollment.scheme : {};
   const paymentDetails = enrollment?.payment_details && typeof enrollment.payment_details === 'object'
@@ -398,6 +489,7 @@ export default function MyProfile() {
   const [savingsData, setSavingsData] = useState(null);
   const [sharesData, setSharesData] = useState(null);
   const [investmentsData, setInvestmentsData] = useState(null);
+  const [fixedDepositsData, setFixedDepositsData] = useState(null);
   const [sectionErrors, setSectionErrors] = useState({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -412,11 +504,12 @@ export default function MyProfile() {
     setError('');
     setSectionErrors({});
     try {
-      const [profileResult, savingsResult, sharesResult, investmentsResult] = await Promise.allSettled([
+      const [profileResult, savingsResult, sharesResult, investmentsResult, fixedDepositsResult] = await Promise.allSettled([
         requestMemberProfile(),
         getMemberProfileSavingsAccounts(),
         getMemberProfileShares(),
         getMemberProfileInvestments(),
+        getMemberProfileFixedDeposits(),
       ]);
       if (requestId !== requestSequence.current) return;
       if (profileResult.status === 'rejected') throw profileResult.reason;
@@ -443,6 +536,12 @@ export default function MyProfile() {
           label: 'Investment enrollments',
           collectionKeys: ['investments', 'investment_enrollments', 'my_investment_enrollments', 'enrollments', 'applications', 'my_applications', 'records', 'items', 'results'],
         },
+        {
+          key: 'fixedDeposits',
+          result: fixedDepositsResult,
+          label: 'Fixed deposit accounts',
+          collectionKeys: ['fixed_deposit_accounts', 'fixed_deposits', 'fd_accounts', 'fd_mis_accounts', 'accounts', 'records', 'items', 'results'],
+        },
       ];
 
       sections.forEach(({ key, result, label, collectionKeys }) => {
@@ -460,6 +559,7 @@ export default function MyProfile() {
       setSavingsData(resolvedData.savings || null);
       setSharesData(resolvedData.shares || null);
       setInvestmentsData(resolvedData.investments || null);
+      setFixedDepositsData(resolvedData.fixedDeposits || null);
       setSectionErrors(resolvedErrors);
     } catch (requestError) {
       if (requestId !== requestSequence.current) return;
@@ -490,6 +590,7 @@ export default function MyProfile() {
   const shares = sharesData?.records || [];
   const savingsAccounts = savingsData?.records || [];
   const investments = investmentsData?.records || [];
+  const fixedDeposits = fixedDepositsData?.records || [];
   const nominee = profile?.nominee && typeof profile.nominee === 'object' ? profile.nominee : {};
   const savingsSummary = savingsData?.summary || savingsData?.totals || {};
   const sharesSummary = sharesData?.summary || sharesData?.totals || {};
@@ -600,13 +701,14 @@ export default function MyProfile() {
             role="tablist"
             aria-orientation="horizontal"
             aria-label="Profile sections"
-            className="grid grid-cols-2 gap-2 rounded-2xl border border-slate-200/80 bg-white p-2 shadow-sm sm:grid-cols-4"
+            className="grid grid-cols-2 gap-2 rounded-2xl border border-slate-200/80 bg-white p-2 shadow-sm sm:grid-cols-5"
           >
             {[
               { id: 'profile', label: 'Profile', icon: UserRound },
               { id: 'savings', label: 'Savings Accounts', icon: Wallet },
               { id: 'shares', label: 'Share Holdings', icon: ShieldCheck },
               { id: 'investments', label: 'Investments', icon: CreditCard },
+              { id: 'fixedDeposits', label: 'Fixed Deposit', icon: Landmark },
             ].map(({ id, label, icon: Icon }) => {
               const selected = activeTab === id;
               return (
@@ -811,6 +913,30 @@ export default function MyProfile() {
                         ))}
                       </div>
                     ) : <EmptyState>No investment enrollments are available.</EmptyState>}
+                  </Section>
+                </div>
+              )}
+
+              {activeTab === 'fixedDeposits' && (
+                <div
+                  role="tabpanel"
+                  id="member-profile-panel-fixedDeposits"
+                  aria-labelledby="member-profile-tab-fixedDeposits"
+                  className="space-y-6"
+                >
+                  <Section title="Fixed Deposit Accounts" icon={Landmark}>
+                    {sectionErrors.fixedDeposits ? (
+                      <SectionError>{sectionErrors.fixedDeposits}</SectionError>
+                    ) : fixedDeposits.length ? (
+                      <div className="space-y-4">
+                        {fixedDeposits.map((account, index) => (
+                          <FixedDepositAccount
+                            key={account.id || account.account_number || account.fd_account_number || index}
+                            account={account}
+                          />
+                        ))}
+                      </div>
+                    ) : <EmptyState>No fixed deposit accounts are available.</EmptyState>}
                   </Section>
                 </div>
               )}

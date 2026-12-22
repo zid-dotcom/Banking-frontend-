@@ -121,6 +121,34 @@ function getBranchCashDayReport(rolePath, {
   return request(`/${rolePath}/branch-cash-days/report${queryString ? `?${queryString}` : ''}`);
 }
 
+function requestSuperAdminBranchCashDayReport(branchCode, params) {
+  const normalizedBranchCode = String(branchCode || '').trim();
+  if (!normalizedBranchCode) throw new Error('A branch code is required.');
+  const {
+    from_date,
+    to_date,
+    limit,
+    offset,
+    bank_transaction_limit,
+    bank_transaction_offset,
+  } = params || {};
+  const query = new URLSearchParams();
+  if (from_date) query.set('from_date', from_date);
+  if (to_date) query.set('to_date', to_date);
+  if (limit !== undefined && limit !== null && limit !== '') query.set('limit', String(limit));
+  if (offset !== undefined && offset !== null && offset !== '') query.set('offset', String(offset));
+  if (bank_transaction_limit !== undefined && bank_transaction_limit !== null && bank_transaction_limit !== '') {
+    query.set('bank_transaction_limit', String(bank_transaction_limit));
+  }
+  if (bank_transaction_offset !== undefined && bank_transaction_offset !== null && bank_transaction_offset !== '') {
+    query.set('bank_transaction_offset', String(bank_transaction_offset));
+  }
+  const queryString = query.toString();
+  return request(
+    `/super-admin/branches/${encodeURIComponent(normalizedBranchCode)}/cash-days/report${queryString ? `?${queryString}` : ''}`,
+  );
+}
+
 export function getCashierBranchCashDayReport(params) {
   return getBranchCashDayReport('cashier', params);
 }
@@ -131,6 +159,10 @@ export function getAccountantBranchCashDayReport(params) {
 
 export function getBranchManagerBranchCashDayReport(params) {
   return getBranchCashDayReport('branch-manager', params);
+}
+
+export function getSuperAdminBranchCashDayReport(branchCode, params) {
+  return requestSuperAdminBranchCashDayReport(branchCode, params);
 }
 
 function getBranchCashDaySummary(rolePath, {
@@ -160,12 +192,48 @@ function getBranchCashDaySummary(rolePath, {
   return request(`/${rolePath}/branch-cash-days/summary${queryString ? `?${queryString}` : ''}`);
 }
 
+function requestSuperAdminBranchCashDaySummary(branchCode, params) {
+  const normalizedBranchCode = String(branchCode || '').trim();
+  if (!normalizedBranchCode) throw new Error('A branch code is required.');
+  const {
+    from_date,
+    to_date,
+    super_admin_credit_limit,
+    super_admin_credit_offset,
+    bank_outflow_limit,
+    bank_outflow_offset,
+  } = params || {};
+  const query = new URLSearchParams();
+  if (from_date) query.set('from_date', from_date);
+  if (to_date) query.set('to_date', to_date);
+  if (super_admin_credit_limit !== undefined && super_admin_credit_limit !== null && super_admin_credit_limit !== '') {
+    query.set('super_admin_credit_limit', String(super_admin_credit_limit));
+  }
+  if (super_admin_credit_offset !== undefined && super_admin_credit_offset !== null && super_admin_credit_offset !== '') {
+    query.set('super_admin_credit_offset', String(super_admin_credit_offset));
+  }
+  if (bank_outflow_limit !== undefined && bank_outflow_limit !== null && bank_outflow_limit !== '') {
+    query.set('bank_outflow_limit', String(bank_outflow_limit));
+  }
+  if (bank_outflow_offset !== undefined && bank_outflow_offset !== null && bank_outflow_offset !== '') {
+    query.set('bank_outflow_offset', String(bank_outflow_offset));
+  }
+  const queryString = query.toString();
+  return request(
+    `/super-admin/branches/${encodeURIComponent(normalizedBranchCode)}/cash-days/summary${queryString ? `?${queryString}` : ''}`,
+  );
+}
+
 export function getAccountantBranchCashDaySummary(params) {
   return getBranchCashDaySummary('accountant', params);
 }
 
 export function getBranchManagerBranchCashDaySummary(params) {
   return getBranchCashDaySummary('branch-manager', params);
+}
+
+export function getSuperAdminBranchCashDaySummary(branchCode, params) {
+  return requestSuperAdminBranchCashDaySummary(branchCode, params);
 }
 
 export function getBranchManagerBranchBankBalance() {

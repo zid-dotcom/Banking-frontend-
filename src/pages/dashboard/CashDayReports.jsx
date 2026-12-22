@@ -19,12 +19,15 @@ import {
 } from 'lucide-react';
 import DashboardLayout from '../../components/dashboard/DashboardLayout';
 import StaffPageBanner from '../../components/dashboard/StaffPageBanner';
+import SuperAdminBranchFilter from '../../components/dashboard/SuperAdminBranchFilter';
+import useSuperAdminBranchSelection from '../../hooks/useSuperAdminBranchSelection';
 import {
   getAccountantBranchBankBalance,
   getAccountantBranchCashDayReport,
   getBranchManagerBranchBankBalance,
   getBranchManagerBranchCashDayReport,
   getCashierBranchCashDayReport,
+  getSuperAdminBranchCashDayReport,
 } from '../../services/branchCashDayApiService';
 
 const REPORT_PAGE_SIZE = 20;
@@ -92,6 +95,13 @@ function formatLongDate(value) {
 }
 
 function readPortalUser(audience) {
+  if (audience === 'super_admin') {
+    try {
+      return JSON.parse(localStorage.getItem('superadmin_user') || '{}');
+    } catch {
+      return {};
+    }
+  }
   const keys = audience === 'branch_manager'
     ? ['branch_user', 'branch_manager_user']
     : ['staff_user'];
@@ -107,6 +117,7 @@ function readPortalUser(audience) {
 }
 
 function getAudience(user, requestedAudience) {
+  if (requestedAudience === 'super_admin') return 'super_admin';
   if (requestedAudience === 'branch_manager') return 'branch_manager';
   const role = [
     user.role_code,
@@ -120,7 +131,10 @@ function getAudience(user, requestedAudience) {
   return role.includes('accountant') ? 'accountant' : 'cashier';
 }
 
-function getReportRequest(audience) {
+function getReportRequest(audience, branchCode) {
+  if (audience === 'super_admin') {
+    return (params) => getSuperAdminBranchCashDayReport(branchCode, params);
+  }
   if (audience === 'accountant') return getAccountantBranchCashDayReport;
   if (audience === 'branch_manager') return getBranchManagerBranchCashDayReport;
   return getCashierBranchCashDayReport;
@@ -997,9 +1011,19 @@ function TransactionTable({ rows, onViewDetail }) {
 
 export default function CashDayReports({ audience: requestedAudience, portalRole }) {
   const isBranchManagerPortal = requestedAudience === 'branch_manager' && portalRole !== 'staff';
-  const [user] = useState(() => readPortalUser(isBranchManagerPortal ? 'branch_manager' : 'staff'));
+  const [user] = useState(() => readPortalUser(
+    requestedAudience === 'super_admin' ? 'super_admin' : isBranchManagerPortal ? 'branch_manager' : 'staff',
+  ));
   const audience = getAudience(user, requestedAudience);
-  const roleLabel = audience === 'accountant' ? 'Branch Accountant' : audience === 'branch_manager' ? 'Branch Manager' : 'Cashier';
+  const roleLabel = audience === 'super_admin'
+    ? 'Super Admin'
+    : audience === 'accountant'
+      ? 'Branch Accountant'
+      : audience === 'branch_manager'
+        ? 'Branch Manager'
+        : 'Cashier';
+  const superAdminBranches = useSuperAdminBranchSelection();
+  const branchCode = audience === 'super_admin' ? superAdminBranches.branchCode : '';
   const [todayDate, setTodayDate] = useState(getTodayISO);
   const lastAutoLoadedToday = useRef(todayDate);
   const [fromDate, setFromDate] = useState('');
@@ -1025,19 +1049,23 @@ export default function CashDayReports({ audience: requestedAudience, portalRole
   const [txTypeFilter, setTxTypeFilter] = useState('all');
 
   const loadReport = useCallback(async (nextQuery) => {
+    if (audience === 'super_admin' && !branchCode) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError('');
     setReport(null);
     setQuery(nextQuery);
     try {
-      const response = await getReportRequest(audience)(nextQuery);
+      const response = await getReportRequest(audience, branchCode)(nextQuery);
       setReport(unwrapReport(response));
     } catch (loadError) {
       setError(loadError.message || 'Unable to load cash day reports.');
     } finally {
       setLoading(false);
     }
-  }, [audience]);
+  }, [audience, branchCode]);
 
   const loadBranchBankBalance = useCallback(async () => {
     setBranchBankBalance({ status: 'loading', data: null, error: '' });
@@ -1313,7 +1341,11 @@ export default function CashDayReports({ audience: requestedAudience, portalRole
     />
   );
 
-  const layoutRole = portalRole || (audience === 'branch_manager' ? 'branch_manager' : 'staff');
+  const layoutRole = portalRole || (audience === 'super_admin'
+    ? 'super_admin'
+    : audience === 'branch_manager'
+      ? 'branch_manager'
+      : 'staff');
   const summaryCards = [
     { label: 'Total Cash Received', key: 'total_cash_received_amount', countKey: 'total_cash_received_count', icon: ArrowDownLeft, tone: 'green', currency: true },
     { label: 'Total Cash Withdrawn', key: 'total_cash_withdrawal_amount', countKey: 'total_cash_withdrawal_count', icon: ArrowUpRight, tone: 'rose', currency: true },
@@ -1332,6 +1364,15 @@ export default function CashDayReports({ audience: requestedAudience, portalRole
     <DashboardLayout role={layoutRole} user={user} activeTab="cash_day_reports">
       <div className="space-y-5">
         {banner}
+        {audience === 'super_admin' && (
+          <SuperAdminBranchFilter
+            branches={superAdminBranches.branches}
+            branchCode={superAdminBranches.branchCode}
+            onBranchCodeChange={superAdminBranches.setBranchCode}
+            branchLoading={superAdminBranches.branchLoading}
+            branchError={superAdminBranches.branchError}
+          />
+        )}
         {(audience === 'branch_manager' || audience === 'accountant') && (
           <BranchBankBalanceCard state={branchBankBalance} onRetry={() => void loadBranchBankBalance()} />
         )}
@@ -1467,84 +1508,143 @@ export default function CashDayReports({ audience: requestedAudience, portalRole
             <p className="mt-1 text-sm text-slate-500">Bank balances and bank movements are shown separately from physical cash.</p>
           </header>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {[
-              {
-                label: 'Initial Bank Balance',
-                value: getSummaryValue(report, 'bank_balance_before_opening') ?? getSummaryValue(report, 'bank_balance_at_start') ?? getLatestDayValue(items, 'bank_balance_before_opening'),
-                cardClass: 'border-slate-200 bg-white',
-                valueClass: 'text-slate-900',
-              },
-              {
-                label: 'Total Accepted Opening Cash',
-                value: totalAcceptedOpeningCash,
-                cardClass: 'border-teal-200/80 bg-teal-50/40',
-                valueClass: 'text-teal-900',
-              }, 
-              {
-                label: 'Super Admin Credited Amount',
-                value: superAdminCreditedAmount,
-                cardClass: 'border-emerald-200 bg-emerald-50/50',
-                valueClass: 'text-emerald-700',
-              },
-              {
-                label: 'Balance After Cash Opening',
-                value: getSummaryValue(report, 'bank_balance_after_opening') ?? getLatestDayValue(items, 'bank_balance_after_opening'),
-                cardClass: 'border-slate-200 bg-white',
-                valueClass: 'text-slate-900',
-              },
-              {
-                label: 'Expected Closing Amount',
-                value: getReportTotal(report, items, 'expected_closing_amount'),
-                cardClass: 'border-sky-200/80 bg-sky-50/40',
-                valueClass: 'text-sky-900',
-              },
-              {
-                label: 'Balance After Day Closing',
-                value: getSummaryValue(report, 'bank_balance_after_closing') ?? getLatestDayValue(items, 'bank_balance_after_closing'),
-                emptyText: 'Not Closed',
-                cardClass: 'border-slate-200 bg-white',
-                valueClass: 'text-slate-900',
-              },
-              {
-                label: 'Closing Bank Balance',
-                value: getSummaryValue(report, 'bank_balance_after_day') ?? getSummaryValue(report, 'bank_balance_at_end') ?? getLatestDayValue(items, 'bank_balance_after_day'),
-                cardClass: 'border-teal-200/80 bg-teal-50/40',
-                valueClass: 'text-teal-900',
-              },
-              {
-                label: 'Total Bank Debits',
-                value: getSummaryValue(report, 'total_bank_debits'),
-                cardClass: 'border-rose-200 bg-rose-50/50',
-                valueClass: 'text-rose-700',
-              },
-              {
-                label: 'Total Bank Outflow Amount',
-                value: getSummaryValue(report, 'total_bank_outflow_amount'),
-                cardClass: 'border-rose-200 bg-rose-50/50',
-                valueClass: 'text-rose-700',
-              },
-              {
-                label: 'Bank Outflow Count',
-                value: getSummaryValue(report, 'total_bank_outflow_count'),
-                isCount: true,
-                cardClass: 'border-slate-200 bg-white',
-                valueClass: 'text-slate-900',
-              },
-              {
-                label: 'Total Bank Transactions',
-                value: getSummaryValue(report, 'total_bank_transactions'),
-                isCount: true,
-                cardClass: 'border-slate-200 bg-white',
-                valueClass: 'text-slate-900',
-              },
-            ].map(({ label, value, isCount, emptyText = 'Not Available', cardClass, valueClass }) => (
+            {(() => {
+              const parseNum = (v) => {
+                if (v === null || v === undefined || v === '') return null;
+                const n = Number(String(v).replace(/[₹,\s]/g, ''));
+                return Number.isFinite(n) ? n : null;
+              };
+              const initialBankBalance = parseNum(
+                getSummaryValue(report, 'bank_balance_before_opening') ??
+                  getSummaryValue(report, 'bank_balance_at_start') ??
+                  getLatestDayValue(items, 'bank_balance_before_opening'),
+              );
+              const saCreditNum = parseNum(superAdminCreditedAmount) ?? 0;
+              const bankOutflowNum = parseNum(getSummaryValue(report, 'total_bank_outflow_amount')) ?? 0;
+              const balanceBeforeOpeningAdj =
+                parseNum(
+                  getSummaryValue(report, 'balance_before_cash_opening_adjustment') ??
+                    getSummaryValue(report, 'bank_balance_before_cash_opening_adjustment'),
+                ) ??
+                (initialBankBalance !== null ? initialBankBalance + saCreditNum - bankOutflowNum : null);
+              const acceptedOpeningNum = parseNum(totalAcceptedOpeningCash) ?? 0;
+              const balanceAfterOpeningAndOutflow =
+                parseNum(
+                  getSummaryValue(report, 'balance_after_opening_and_outflow') ??
+                    getSummaryValue(report, 'bank_balance_after_opening_and_outflow'),
+                ) ??
+                (balanceBeforeOpeningAdj !== null
+                  ? balanceBeforeOpeningAdj - acceptedOpeningNum
+                  : parseNum(
+                      getSummaryValue(report, 'bank_balance_after_opening') ??
+                        getLatestDayValue(items, 'bank_balance_after_opening'),
+                    ));
+              const closingCashReturned =
+                getSummaryValue(report, 'closing_cash_returned_to_bank') ??
+                getReportTotal(report, items, 'closing_amount');
+              const closingBankBalance =
+                getSummaryValue(report, 'bank_balance_after_day') ??
+                getSummaryValue(report, 'bank_balance_at_end') ??
+                getLatestDayValue(items, 'bank_balance_after_day');
+
+              return [
+                {
+                  label: '1. Initial Bank Balance',
+                  subtitle: 'Starting bank balance',
+                  value: initialBankBalance,
+                  cardClass: 'border-slate-200 bg-white',
+                  valueClass: 'text-slate-900',
+                },
+                {
+                  label: '2. Super Admin Credited Amount (+)',
+                  subtitle: 'Head-office bank credits',
+                  value: saCreditNum,
+                  prefix: '+ ',
+                  cardClass: 'border-emerald-200 bg-emerald-50/50',
+                  valueClass: 'text-emerald-700',
+                },
+                {
+                  label: '3. Total Bank Outflow Amount (−)',
+                  subtitle: 'Approved bank outflows',
+                  value: bankOutflowNum,
+                  prefix: '− ',
+                  cardClass: 'border-rose-200 bg-rose-50/50',
+                  valueClass: 'text-rose-700',
+                },
+                {
+                  label: '4. Balance Before Cash Opening Adjustment',
+                  subtitle: 'Starting + credits − outflow',
+                  value: balanceBeforeOpeningAdj,
+                  cardClass: 'border-slate-200 bg-white',
+                  valueClass: 'text-slate-900',
+                },
+                {
+                  label: '5. Total Accepted Opening Cash (−)',
+                  subtitle: 'Initial + additional opening',
+                  value: totalAcceptedOpeningCash,
+                  prefix: '− ',
+                  cardClass: 'border-rose-200 bg-rose-50/50',
+                  valueClass: 'text-rose-700',
+                },
+                {
+                  label: '6. Balance After Opening & Outflow',
+                  subtitle: 'After opening debits & outflow',
+                  value: balanceAfterOpeningAndOutflow,
+                  cardClass: 'border-slate-200 bg-white',
+                  valueClass: 'text-slate-900',
+                },
+                {
+                  label: '7. Closing Cash Returned to Bank (+)',
+                  subtitle: 'Closing cash returned to bank',
+                  value: closingCashReturned,
+                  prefix: '+ ',
+                  emptyText: 'Not Closed',
+                  cardClass: 'border-emerald-200 bg-emerald-50/50',
+                  valueClass: 'text-emerald-700',
+                },
+                {
+                  label: '8. Closing Bank Balance',
+                  subtitle: 'Final balance from API',
+                  value: closingBankBalance,
+                  cardClass: 'border-emerald-300 bg-emerald-50/70',
+                  valueClass: 'text-emerald-800',
+                },
+                {
+                  label: 'Expected Closing Amount',
+                  value: getReportTotal(report, items, 'expected_closing_amount'),
+                  cardClass: 'border-sky-200/80 bg-sky-50/40',
+                  valueClass: 'text-sky-900',
+                },
+                {
+                  label: 'Total Bank Debits',
+                  value: getSummaryValue(report, 'total_bank_debits'),
+                  cardClass: 'border-rose-200 bg-rose-50/50',
+                  valueClass: 'text-rose-700',
+                },
+                {
+                  label: 'Bank Outflow Count',
+                  value: getSummaryValue(report, 'total_bank_outflow_count'),
+                  isCount: true,
+                  cardClass: 'border-slate-200 bg-white',
+                  valueClass: 'text-slate-900',
+                },
+                {
+                  label: 'Total Bank Transactions',
+                  value: getSummaryValue(report, 'total_bank_transactions'),
+                  isCount: true,
+                  cardClass: 'border-slate-200 bg-white',
+                  valueClass: 'text-slate-900',
+                },
+              ];
+            })().map(({ label, subtitle, value, prefix = '', isCount, emptyText = 'Not Available', cardClass, valueClass }) => (
               <article key={label} className={`rounded-xl border p-3.5 shadow-sm ${cardClass}`}>
-                <p className="text-xs font-bold text-slate-600">{label}</p>
+                <p className="text-xs font-bold text-slate-700">{label}</p>
                 <p className={`mt-2 break-words text-base font-black tabular-nums ${valueClass}`}>
                   {value === null || value === undefined || value === ''
                     ? emptyText
-                    : isCount ? formatCount(value) : formatCurrency(value)}
+                    : isCount ? formatCount(value) : `${prefix}${formatCurrency(value)}`}
                 </p>
+                {subtitle && <p className="mt-1 text-[11px] text-slate-500">{subtitle}</p>}
               </article>
             ))}
           </div>

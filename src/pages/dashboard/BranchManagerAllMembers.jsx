@@ -9,6 +9,7 @@ import {
   Coins,
   Eye,
   IndianRupee,
+  Landmark,
   Loader2,
   RefreshCw,
   Search,
@@ -22,22 +23,26 @@ import DashboardLayout from '../../components/dashboard/DashboardLayout';
 import {
   getBranchAccountantApprovedMembers,
   getBranchAccountantApprovedMemberInvestments,
+  getBranchAccountantApprovedMemberFixedDeposits,
   getBranchAccountantApprovedMemberProfile,
   getBranchAccountantApprovedMemberSavingsAccounts,
   getBranchAccountantApprovedMemberShares,
   getBranchManagerApprovedMembers,
   getBranchManagerApprovedMemberInvestments,
+  getBranchManagerApprovedMemberFixedDeposits,
   getBranchManagerApprovedMemberProfile,
   getBranchManagerApprovedMemberSavingsAccounts,
   getBranchManagerApprovedMemberShares,
   getDistrictAccountantApprovedMembers,
   getDistrictAccountantApprovedMemberInvestments,
+  getDistrictAccountantApprovedMemberFixedDeposits,
   getDistrictAccountantApprovedMemberProfile,
   getDistrictAccountantApprovedMemberSavingsAccounts,
   getDistrictAccountantApprovedMemberShares,
 } from '../../services/branchManagerApprovedMemberService';
 import {
   getSuperAdminApprovedMemberInvestments,
+  getSuperAdminApprovedMemberFixedDeposits,
   getSuperAdminApprovedMemberProfile,
   getSuperAdminApprovedMemberSavingsAccounts,
   getSuperAdminApprovedMemberShares,
@@ -85,6 +90,16 @@ const DETAIL_TABS = [
     districtLoad: getDistrictAccountantApprovedMemberInvestments,
     superAdminLoad: getSuperAdminApprovedMemberInvestments,
     collectionKeys: ['investments', 'investment_enrollments', 'enrollments', 'applications', 'records', 'items', 'results'],
+  },
+  {
+    id: 'fixed_deposits',
+    label: 'Fixed Deposit',
+    icon: Landmark,
+    load: getBranchManagerApprovedMemberFixedDeposits,
+    branchAccountantLoad: getBranchAccountantApprovedMemberFixedDeposits,
+    districtLoad: getDistrictAccountantApprovedMemberFixedDeposits,
+    superAdminLoad: getSuperAdminApprovedMemberFixedDeposits,
+    collectionKeys: ['fixed_deposit_accounts', 'fixed_deposits', 'fd_accounts', 'fd_mis_accounts', 'accounts', 'records', 'items', 'results'],
   },
 ];
 const PRIVATE_FIELD = /password|passwd|secret|access_?token|refresh_?token|activation_?code|otp|authorization|api_?key|private_?key/i;
@@ -505,6 +520,15 @@ function getRecordTitle(record, sectionId, index) {
   if (sectionId === 'shares') {
     const number = firstValue(record.share_number, record.number, record.application_code);
     return number ? `Share ${number}` : `Share Holding ${index + 1}`;
+  }
+  if (sectionId === 'fixed_deposits') {
+    return firstValue(
+      record.scheme_name,
+      record.scheme?.name,
+      record.product_name,
+      record.account_number,
+      record.fd_account_number,
+    ) || `Fixed Deposit ${index + 1}`;
   }
   return firstValue(
     record.scheme_name,
@@ -1197,7 +1221,7 @@ export function ApprovedMemberDetails({ member, activeTab, onTabChange, onClose,
         </header>
 
         <div className="overflow-y-auto px-5 py-5 sm:px-6">
-          <nav role="tablist" aria-label="Member profile sections" className="mb-5 grid grid-cols-2 gap-2 rounded-2xl border border-slate-200 bg-white p-2 sm:grid-cols-4">
+          <nav role="tablist" aria-label="Member profile sections" className="mb-5 grid grid-cols-2 gap-2 rounded-2xl border border-slate-200 bg-white p-2 sm:grid-cols-5">
             {DETAIL_TABS.map(({ id, label, icon: Icon }) => (
               <button
                 key={id}

@@ -20,6 +20,8 @@ import {
   Wallet,
 } from 'lucide-react';
 import DashboardLayout from '../../components/dashboard/DashboardLayout';
+import SuperAdminBranchFilter from '../../components/dashboard/SuperAdminBranchFilter';
+import useSuperAdminBranchSelection from '../../hooks/useSuperAdminBranchSelection';
 import {
   BankOutflowDetailsModal,
   BankOutflowTable,
@@ -27,11 +29,19 @@ import {
 import {
   getAccountantBranchCashDaySummary,
   getBranchManagerBranchCashDaySummary,
+  getSuperAdminBranchCashDaySummary,
 } from '../../services/branchCashDayApiService';
 
 const DEFAULT_PAGE_LIMIT = 10;
 
 function readPortalUser(audience, portalRole) {
+  if (audience === 'super_admin') {
+    try {
+      return JSON.parse(localStorage.getItem('superadmin_user') || '{}');
+    } catch {
+      return {};
+    }
+  }
   const isBranchManagerPortal = audience === 'branch_manager' && portalRole !== 'staff';
   const keys = isBranchManagerPortal ? ['branch_user', 'branch_manager_user'] : ['staff_user'];
   for (const key of keys) {
@@ -278,9 +288,21 @@ function BankLedgerTable({ rows, emptyMessage, amountTone = 'text-slate-900' }) 
 
 export default function CashDaySummary({ audience = 'accountant', portalRole }) {
   const [user] = useState(() => readPortalUser(audience, portalRole));
-  const layoutRole = portalRole || (audience === 'branch_manager' ? 'branch_manager' : 'staff');
-  const roleLabel = audience === 'branch_manager' ? 'Branch Manager' : 'Branch Accountant';
-  const branchName = user?.branch?.name || user?.branch_name || user?.office_name || '';
+  const layoutRole = portalRole || (audience === 'super_admin'
+    ? 'super_admin'
+    : audience === 'branch_manager'
+      ? 'branch_manager'
+      : 'staff');
+  const roleLabel = audience === 'super_admin'
+    ? 'Super Admin'
+    : audience === 'branch_manager'
+      ? 'Branch Manager'
+      : 'Branch Accountant';
+  const superAdminBranches = useSuperAdminBranchSelection();
+  const branchCode = audience === 'super_admin' ? superAdminBranches.branchCode : '';
+  const branchName = audience === 'super_admin'
+    ? superAdminBranches.branches.find((branch) => branch.code === branchCode)?.name || branchCode
+    : user?.branch?.name || user?.branch_name || user?.office_name || '';
 
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
@@ -300,11 +322,16 @@ export default function CashDaySummary({ audience = 'accountant', portalRole }) 
       saOffset = creditOffset,
       boOffset = outflowOffset,
     ) => {
+      if (audience === 'super_admin' && !branchCode) {
+        setLoading(false);
+        return;
+      }
       setLoading(true);
       setError('');
       try {
-        const fetcher =
-          audience === 'branch_manager'
+        const fetcher = audience === 'super_admin'
+          ? (params) => getSuperAdminBranchCashDaySummary(branchCode, params)
+          : audience === 'branch_manager'
             ? getBranchManagerBranchCashDaySummary
             : getAccountantBranchCashDaySummary;
         const res = await fetcher({
@@ -321,7 +348,7 @@ export default function CashDaySummary({ audience = 'accountant', portalRole }) 
         setLoading(false);
       }
     },
-    [appliedRange, audience, creditOffset, outflowOffset],
+    [appliedRange, audience, branchCode, creditOffset, outflowOffset],
   );
 
   useEffect(() => {
@@ -426,6 +453,15 @@ export default function CashDaySummary({ audience = 'accountant', portalRole }) 
   return (
     <DashboardLayout role={layoutRole} user={user} activeTab="cash_day_summary">
       <div className="space-y-5">
+        {audience === 'super_admin' && (
+          <SuperAdminBranchFilter
+            branches={superAdminBranches.branches}
+            branchCode={superAdminBranches.branchCode}
+            onBranchCodeChange={superAdminBranches.setBranchCode}
+            branchLoading={superAdminBranches.branchLoading}
+            branchError={superAdminBranches.branchError}
+          />
+        )}
         {/* Compact Header */}
         <header className="flex flex-col gap-4 rounded-2xl border border-teal-200/80 bg-gradient-to-r from-[#e6fbf6] to-[#d6f5ee] p-5 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -527,29 +563,161 @@ export default function CashDaySummary({ audience = 'accountant', portalRole }) 
           </div>
         ) : (
           <>
-            {/* A. Cash Day Status */}
-            <SectionCard
-              title="Cash Day Status"
-              subtitle="Operational and accountant review counts across the selected period."
-              icon={BadgeCheck}
-            >
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-                {[
-                  { label: 'Total Cash Days', value: summary.total_cash_days, tone: 'border-teal-200 bg-teal-50/50 text-teal-900' },
-                  { label: 'Closed Cash Days', value: summary.total_closed_cash_days, tone: 'border-emerald-200 bg-emerald-50/40 text-emerald-900' },
-                  { label: 'Not Closed Cash Days', value: summary.total_not_closed_cash_days, tone: 'border-amber-200 bg-amber-50/40 text-amber-900' },
-                  { label: 'Accountant Pending Days', value: summary.total_accountant_pending_days, tone: 'border-sky-200 bg-sky-50/40 text-sky-900' },
-                  { label: 'Accountant Returned Days', value: summary.total_accountant_returned_days, tone: 'border-rose-200 bg-rose-50/40 text-rose-900' },
-                ].map((stat) => (
-                  <div key={stat.label} className={`rounded-xl border p-3.5 ${stat.tone}`}>
-                    <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">{stat.label}</p>
-                    <p className="mt-1.5 text-xl font-black tabular-nums">{formatCount(stat.value, '0')}</p>
+            {/* Top Cash Day Status Banner */}
+            {(() => {
+              const totalDays = Number(summary.total_cash_days ?? 0);
+              const notClosedDays = Number(summary.total_not_closed_cash_days ?? 0);
+              const hasOpenRecord = cashDayRecords.some((d) =>
+                /open|awaiting|pending/i.test(String(d.status || d.cash_day_status || '')),
+              );
+              const isNotOpen = totalDays === 0 && cashDayRecords.length === 0;
+              const isOpen = !isNotOpen && (notClosedDays > 0 || hasOpenRecord);
+
+              if (isNotOpen) {
+                return (
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-rose-900 shadow-2xs">
+                    <div className="flex items-center gap-3">
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-100 text-rose-700">
+                        <AlertCircle className="h-5 w-5" />
+                      </span>
+                      <div>
+                        <p className="text-sm font-black text-rose-800">The Cash Day is Not Open</p>
+                        <p className="text-xs font-medium text-rose-700">
+                          No cash day has been opened for the selected reporting period.
+                        </p>
+                      </div>
+                    </div>
+                    <span className="inline-flex items-center rounded-full border border-rose-300 bg-white px-3 py-1 text-xs font-bold text-rose-700">
+                      Status: Not Open
+                    </span>
                   </div>
-                ))}
+                );
+              }
+
+              if (isOpen) {
+                return (
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-4 text-emerald-900 shadow-2xs">
+                    <div className="flex items-center gap-3">
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
+                        <BadgeCheck className="h-5 w-5" />
+                      </span>
+                      <div>
+                        <p className="text-sm font-black text-emerald-900">Cash Day Status is Open</p>
+                        <p className="text-xs font-medium text-emerald-700">
+                          Cash day is currently open for branch transactions and operations.
+                        </p>
+                      </div>
+                    </div>
+                    <span className="inline-flex items-center rounded-full border border-emerald-300 bg-white px-3 py-1 text-xs font-bold text-emerald-700">
+                      Status: Open
+                    </span>
+                  </div>
+                );
+              }
+
+              return (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-teal-200 bg-teal-50/70 px-5 py-4 text-teal-900 shadow-2xs">
+                  <div className="flex items-center gap-3">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-teal-100 text-teal-700">
+                      <BadgeCheck className="h-5 w-5" />
+                    </span>
+                    <div>
+                      <p className="text-sm font-black text-teal-900">Cash Day Status is Closed</p>
+                      <p className="text-xs font-medium text-teal-700">
+                        All cash days in the selected reporting period are closed.
+                      </p>
+                    </div>
+                  </div>
+                  <span className="inline-flex items-center rounded-full border border-teal-300 bg-white px-3 py-1 text-xs font-bold text-teal-700">
+                    Status: Closed
+                  </span>
+                </div>
+              );
+            })()}
+
+            {/* A. Bank & Cash Balance Summary (Main Top Cards) */}
+            <SectionCard
+              title="Bank & Cash Balance Summary"
+              subtitle="Branch bank account positions and key physical cash movement."
+              icon={Landmark}
+            >
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                <div className="rounded-xl border border-slate-200 bg-slate-50/50 p-3.5">
+                  <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Bank Balance at Start</p>
+                  <p className="mt-1.5 text-lg font-black tabular-nums text-slate-900">
+                    {formatCurrency(summary.bank_balance_at_start)}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-slate-200 bg-slate-50/50 p-3.5">
+                  <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Bank Balance at End</p>
+                  <p className="mt-1.5 text-lg font-black tabular-nums text-slate-900">
+                    {formatCurrency(summary.bank_balance_at_end)}
+                  </p>
+                </div>
+                <div
+                  className={`rounded-xl border p-3.5 ${
+                    bankBalanceChange === null
+                      ? 'border-slate-200 bg-slate-50/50'
+                      : bankBalanceChange >= 0
+                        ? 'border-emerald-200 bg-emerald-50/40'
+                        : 'border-rose-200 bg-rose-50/40'
+                  }`}
+                >
+                  <p className="text-[10px] font-bold uppercase tracking-wide text-slate-600">Bank Balance Change</p>
+                  <p
+                    className={`mt-1.5 text-lg font-black tabular-nums ${
+                      bankBalanceChange === null
+                        ? 'text-slate-600'
+                        : bankBalanceChange >= 0
+                          ? 'text-emerald-700'
+                          : 'text-rose-700'
+                    }`}
+                  >
+                    {bankBalanceChange === null
+                      ? '—'
+                      : `${bankBalanceChange > 0 ? '+' : ''}${formatCurrency(bankBalanceChange)}`}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/40 p-3.5">
+                  <p className="text-[10px] font-bold uppercase tracking-wide text-emerald-700">
+                    Total Cash Received Amount
+                  </p>
+                  <p className="mt-1.5 text-lg font-black tabular-nums text-emerald-800">
+                    {formatCurrency(summary.total_cash_received_amount)}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-teal-200 bg-gradient-to-r from-teal-50/80 to-emerald-50/60 p-3.5">
+                  <p className="text-[10px] font-bold uppercase tracking-wide text-teal-800">Net Cash Movement</p>
+                  <p className="mt-1.5 text-lg font-black tabular-nums text-slate-900">
+                    {formatCurrency(summary.net_cash_movement)}
+                  </p>
+                </div>
               </div>
             </SectionCard>
 
-            {/* B. Cash Transaction Summary & C. Cash Transaction Breakdown */}
+            {/* B. Overall Received Summary */}
+            <SectionCard
+              title="Overall Received Summary"
+              subtitle="Aggregate received metric returned by the API across all channels."
+              icon={ArrowDownLeft}
+            >
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="rounded-xl border border-slate-200 bg-slate-50/50 p-3.5">
+                  <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Total Received Count</p>
+                  <p className="mt-1 text-lg font-black tabular-nums text-slate-900">
+                    {formatCount(summary.total_received_count, '0')}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-teal-200 bg-teal-50/50 p-3.5">
+                  <p className="text-[10px] font-bold uppercase tracking-wide text-teal-800">Total Received Amount</p>
+                  <p className="mt-1 text-lg font-black tabular-nums text-slate-900">
+                    {formatCurrency(summary.total_received_amount)}
+                  </p>
+                </div>
+              </div>
+            </SectionCard>
+
+            {/* C. Cash Transaction Summary & D. Cash Transaction Breakdown */}
             <div className="grid gap-5 lg:grid-cols-2">
               <SectionCard
                 title="Cash Transaction Summary"
@@ -622,99 +790,57 @@ export default function CashDaySummary({ audience = 'accountant', portalRole }) 
               </SectionCard>
             </div>
 
-            {/* D. Online Transaction Summary & E. Overall Received Summary */}
-            <div className="grid gap-5 lg:grid-cols-2">
-              <SectionCard
-                title="Online Transaction Summary"
-                subtitle="Verified digital/online inflows (separate from physical cash)."
-                icon={CreditCard}
-              >
-                <div className="mb-4 grid grid-cols-2 gap-3">
-                  <div className="rounded-xl border border-slate-200 bg-slate-50/50 p-3.5">
-                    <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
-                      Online Verified Transactions
-                    </p>
-                    <p className="mt-1 text-lg font-black tabular-nums text-slate-900">
-                      {formatCount(summary.total_online_verified_transaction_count, '0')}
-                    </p>
-                  </div>
-                  <div className="rounded-xl border border-sky-200 bg-sky-50/50 p-3.5">
-                    <p className="text-[10px] font-bold uppercase tracking-wide text-sky-800">
-                      Online Received Amount
-                    </p>
-                    <p className="mt-1 text-lg font-black tabular-nums text-sky-900">
-                      {formatCurrency(summary.total_online_received_amount)}
-                    </p>
-                  </div>
+            {/* E. Online Transaction Summary */}
+            <SectionCard
+              title="Online Transaction Summary"
+              subtitle="Verified digital/online inflows (separate from physical cash)."
+              icon={CreditCard}
+            >
+              <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="rounded-xl border border-slate-200 bg-slate-50/50 p-3.5">
+                  <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                    Online Verified Transactions
+                  </p>
+                  <p className="mt-1 text-lg font-black tabular-nums text-slate-900">
+                    {formatCount(summary.total_online_verified_transaction_count, '0')}
+                  </p>
                 </div>
-                <BreakdownTable
-                  rows={onlineBreakdownRows}
-                  emptyMessage="No online transaction categories available."
-                />
-              </SectionCard>
-
-              <div className="space-y-5">
-                {/* E. Overall Received Summary */}
-                <SectionCard
-                  title="Overall Received Summary"
-                  subtitle="Aggregate received metric returned by the API across all channels."
-                  icon={ArrowDownLeft}
-                >
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="rounded-xl border border-slate-200 bg-slate-50/50 p-3.5">
-                      <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Total Received Count</p>
-                      <p className="mt-1 text-lg font-black tabular-nums text-slate-900">
-                        {formatCount(summary.total_received_count, '0')}
-                      </p>
-                    </div>
-                    <div className="rounded-xl border border-teal-200 bg-teal-50/50 p-3.5">
-                      <p className="text-[10px] font-bold uppercase tracking-wide text-teal-800">Total Received Amount</p>
-                      <p className="mt-1 text-lg font-black tabular-nums text-slate-900">
-                        {formatCurrency(summary.total_received_amount)}
-                      </p>
-                    </div>
-                  </div>
-                </SectionCard>
-
-                {/* F. Bank Balance Summary */}
-                <SectionCard
-                  title="Bank Balance Summary"
-                  subtitle="Branch bank account opening and closing positions."
-                  icon={Landmark}
-                >
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                    <div className="rounded-xl border border-slate-200 bg-slate-50/50 p-3.5">
-                      <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Bank Balance at Start</p>
-                      <p className="mt-1 text-base font-black tabular-nums text-slate-900">
-                        {formatCurrency(summary.bank_balance_at_start)}
-                      </p>
-                    </div>
-                    <div className="rounded-xl border border-slate-200 bg-slate-50/50 p-3.5">
-                      <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Bank Balance at End</p>
-                      <p className="mt-1 text-base font-black tabular-nums text-slate-900">
-                        {formatCurrency(summary.bank_balance_at_end)}
-                      </p>
-                    </div>
-                    <div className="rounded-xl border border-teal-200 bg-teal-50/50 p-3.5">
-                      <p className="text-[10px] font-bold uppercase tracking-wide text-teal-800">Bank Balance Change</p>
-                      <p
-                        className={`mt-1 text-base font-black tabular-nums ${
-                          bankBalanceChange === null
-                            ? 'text-slate-600'
-                            : bankBalanceChange >= 0
-                              ? 'text-emerald-700'
-                              : 'text-rose-700'
-                        }`}
-                      >
-                        {bankBalanceChange === null
-                          ? '—'
-                          : `${bankBalanceChange > 0 ? '+' : ''}${formatCurrency(bankBalanceChange)}`}
-                      </p>
-                    </div>
-                  </div>
-                </SectionCard>
+                <div className="rounded-xl border border-sky-200 bg-sky-50/50 p-3.5">
+                  <p className="text-[10px] font-bold uppercase tracking-wide text-sky-800">
+                    Online Received Amount
+                  </p>
+                  <p className="mt-1 text-lg font-black tabular-nums text-sky-900">
+                    {formatCurrency(summary.total_online_received_amount)}
+                  </p>
+                </div>
               </div>
-            </div>
+              <BreakdownTable
+                rows={onlineBreakdownRows}
+                emptyMessage="No online transaction categories available."
+              />
+            </SectionCard>
+
+            {/* F. Cash Day Status */}
+            <SectionCard
+              title="Cash Day Status"
+              subtitle="Operational and accountant review counts across the selected period."
+              icon={BadgeCheck}
+            >
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+                {[
+                  { label: 'Total Cash Days', value: summary.total_cash_days, tone: 'border-teal-200 bg-teal-50/50 text-teal-900' },
+                  { label: 'Closed Cash Days', value: summary.total_closed_cash_days, tone: 'border-emerald-200 bg-emerald-50/40 text-emerald-900' },
+                  { label: 'Not Closed Cash Days', value: summary.total_not_closed_cash_days, tone: 'border-amber-200 bg-amber-50/40 text-amber-900' },
+                  { label: 'Accountant Pending Days', value: summary.total_accountant_pending_days, tone: 'border-sky-200 bg-sky-50/40 text-sky-900' },
+                  { label: 'Accountant Returned Days', value: summary.total_accountant_returned_days, tone: 'border-rose-200 bg-rose-50/40 text-rose-900' },
+                ].map((stat) => (
+                  <div key={stat.label} className={`rounded-xl border p-3.5 ${stat.tone}`}>
+                    <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">{stat.label}</p>
+                    <p className="mt-1.5 text-xl font-black tabular-nums">{formatCount(stat.value, '0')}</p>
+                  </div>
+                ))}
+              </div>
+            </SectionCard>
 
             {/* G. Super Admin Credit Details */}
             <SectionCard
@@ -818,52 +944,6 @@ export default function CashDaySummary({ audience = 'accountant', portalRole }) 
                       Next <ChevronRight className="h-3.5 w-3.5" />
                     </button>
                   </div>
-                </div>
-              )}
-            </SectionCard>
-
-            {/* 4. Cash Day Records */}
-            <SectionCard
-              title="Cash Day Records"
-              subtitle="Cash days awaiting closure or accountant review."
-              icon={Clock3}
-              badge={
-                <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-bold text-slate-700">
-                  <CalendarDays className="h-3.5 w-3.5 text-teal-700" />
-                  {formatCount(cashDayRecords.length, '0')} record(s)
-                </span>
-              }
-            >
-              {cashDayRecords.length === 0 ? (
-                <p className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500">
-                  All cash days in this period are closed.
-                </p>
-              ) : (
-                <div className="overflow-x-auto rounded-xl border border-slate-200">
-                  <table className="w-full text-left text-xs sm:text-sm">
-                    <thead className="bg-slate-50 text-[11px] font-bold uppercase tracking-wide text-slate-500">
-                      <tr>
-                        <th className="border-b border-slate-200 px-3 py-3">Business Date</th>
-                        <th className="border-b border-slate-200 px-3 py-3">Cash Day Status</th>
-                        <th className="border-b border-slate-200 px-3 py-3">Accountant Approval Status</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {cashDayRecords.map((day, idx) => (
-                        <tr key={day.id ?? day.cash_day_id ?? day.business_date ?? idx} className="hover:bg-teal-50/30">
-                          <td className="whitespace-nowrap px-3 py-3 font-semibold text-slate-800">
-                            {formatDate(day.business_date || day.date)}
-                          </td>
-                          <td className="px-3 py-3">
-                            <StatusBadge value={day.status || day.cash_day_status} />
-                          </td>
-                          <td className="px-3 py-3">
-                            <StatusBadge value={day.accountant_approval_status || 'not_submitted'} />
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
                 </div>
               )}
             </SectionCard>

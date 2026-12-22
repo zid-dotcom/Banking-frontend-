@@ -39,6 +39,24 @@ export async function getStaffSchemes(type) {
   throw new Error(`The ${config.label.toLowerCase()} response is not a valid list.`);
 }
 
+export async function getStaffFdApplicationNominee(memberCode) {
+  const normalizedMemberCode = String(memberCode || '').trim();
+  if (!normalizedMemberCode) throw new Error('A member code is required to load the registered nominee.');
+
+  const response = await fetch(
+    `${API_BASE_URL}/staff/fd-account-applications/member/${encodeURIComponent(normalizedMemberCode)}/nominee`,
+    {
+      method: 'GET',
+      headers: getAuthHeaders(),
+    },
+  );
+  const data = response.status === 204 ? null : await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error(parseApiError(data, response.status, 'Unable to load the member nominee.'));
+  }
+  return data;
+}
+
 const STAFF_SCHEME_APPLICATION_PATHS = {
   savings: '/staff/savings-account-applications',
   fd: '/staff/fd-account-applications',

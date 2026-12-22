@@ -153,3 +153,7 @@ export function getMemberAuthShares() {
 export function getMemberAuthInvestments() {
   return requestMemberAuth('/member-auth/me/investments', { authenticated: true });
 }
+
+export function getMemberAuthFixedDeposits() {
+  return requestMemberAuth('/member-auth/me/fixed-deposit-accounts', { authenticated: true });
+}

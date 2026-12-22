@@ -52,8 +52,12 @@ const SCHEME_FIELDS = {
     { name: 'term_months', label: 'Term (months)', type: 'number', required: true, min: 1, step: 1, placeholder: 'e.g. 12' },
     { name: 'annual_interest_rate', label: 'Annual interest rate (%)', type: 'number', required: true, min: 0, step: '0.01', placeholder: 'e.g. 7.25' },
     { name: 'interest_method', label: 'Interest method', type: 'select', required: true, placeholder: 'Choose an interest method', options: [['simple', 'Simple'], ['compound_monthly', 'Compounded monthly']] },
-    { name: 'early_withdrawal_allowed', label: 'Early withdrawal allowed', type: 'checkbox', defaultValue: false },
+    { name: 'interest_payout_frequency', label: 'Interest payout frequency', type: 'select', required: true, placeholder: 'Select...', options: [['maturity', 'At maturity'], ['monthly', 'Monthly'], ['quarterly', 'Quarterly']] },
+    { name: 'early_withdrawal_allowed', label: 'Early withdrawal allowed', type: 'select', valueType: 'boolean', required: true, placeholder: 'Select...', options: [['true', 'Yes'], ['false', 'No']] },
     { name: 'early_withdrawal_penalty_percent', label: 'Early withdrawal penalty (%)', type: 'number', min: 0, placeholder: 'e.g. 1.5', emptyValue: 0 },
+    { name: 'auto_renewal_allowed', label: 'Auto renewal allowed', type: 'select', valueType: 'boolean', required: true, placeholder: 'Select...', options: [['true', 'Yes'], ['false', 'No']] },
+    { name: 'loan_against_deposit_allowed', label: 'Loan against deposit allowed', type: 'select', valueType: 'boolean', required: true, placeholder: 'Select...', options: [['true', 'Yes'], ['false', 'No']] },
+    { name: 'nominee_facility', label: 'Nominee facility', type: 'select', valueType: 'boolean', required: true, placeholder: 'Select...', options: [['true', 'Yes'], ['false', 'No']] },
   ],
   savings: [
     { name: 'name', label: 'Scheme name', required: true, placeholder: 'e.g. Regular Member Savings' },
@@ -110,6 +114,7 @@ function toApiPayload(fields, form) {
   return Object.fromEntries(fields.map((field) => {
     const value = form[field.name];
     if (field.type === 'number') return [field.name, value === '' ? (field.emptyValue ?? null) : Number(value)];
+    if (field.valueType === 'boolean') return [field.name, value === true || value === 'true'];
     if (field.type === 'checkbox') return [field.name, Boolean(value)];
     return [field.name, value === '' ? null : value];
   }));
@@ -133,6 +138,7 @@ function formatCurrency(value) {
 function formatSchemeValue(field, scheme) {
   const value = scheme[field.name];
   if (value === undefined || value === null || value === '') return '—';
+  if (field.valueType === 'boolean') return value === true || value === 'true' ? 'Yes' : 'No';
   if (field.type === 'checkbox') return value ? 'Yes' : 'No';
   if (field.name === 'processing_fee_value') {
     if (scheme.processing_fee_type === 'none') return '—';
@@ -534,7 +540,7 @@ export default function SuperAdminSchemeCatalogue({ type: fallbackType = 'loan' 
                     <>
                       {field.label}{field.required ? ' *' : ''}
                       {field.type === 'select' ? (
-                        <select required={field.required} value={form[field.name] ?? ''} onChange={(event) => setForm((prev) => ({ ...prev, [field.name]: event.target.value }))} className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-medium text-slate-800">
+                        <select required={field.required} value={field.valueType === 'boolean' ? String(form[field.name]) : form[field.name] ?? ''} onChange={(event) => setForm((prev) => ({ ...prev, [field.name]: field.valueType === 'boolean' ? event.target.value === 'true' : event.target.value }))} className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-medium text-slate-800">
                           <option value="">{field.placeholder || 'Select...'}</option>{field.options.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                         </select>
                       ) : field.type === 'textarea' ? (

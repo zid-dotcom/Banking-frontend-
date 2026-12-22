@@ -23,10 +23,23 @@ function getReportPath(rolePath, { from_date, to_date } = {}) {
   return `/${rolePath}/online-transactions/report${queryString ? `?${queryString}` : ''}`;
 }
 
+function getSuperAdminReportPath(branchCode, params) {
+  const normalizedBranchCode = String(branchCode || '').trim();
+  if (!normalizedBranchCode) throw new Error('A branch code is required.');
+  return getReportPath(
+    `super-admin/branches/${encodeURIComponent(normalizedBranchCode)}`,
+    params,
+  );
+}
+
 export function getAccountantOnlineTransactionReport(params) {
   return request(getReportPath('accountant', params));
 }
 
 export function getBranchManagerOnlineTransactionReport(params) {
   return request(getReportPath('branch-manager', params));
+}
+
+export function getSuperAdminOnlineTransactionReport(branchCode, params) {
+  return request(getSuperAdminReportPath(branchCode, params));
 }

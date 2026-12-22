@@ -225,6 +225,7 @@ function MainApp() {
         <Route path="/super-admin/account-product-codes" element={<SuperAdminAccountProductCodes />} />
         <Route path="/super-admin/share-settings" element={<SuperAdminShareSettings />} />
         <Route path="/super-admin/approved-savings-applications" element={<SuperAdminApprovedRecordsPage recordType="savings" />} />
+        <Route path="/super-admin/approved-fd-accounts" element={<SuperAdminApprovedRecordsPage recordType="fd" />} />
         <Route path="/super-admin/approved-shares" element={<SuperAdminApprovedRecordsPage recordType="shares" />} />
         <Route path="/super-admin/cost-centres" element={<CostCentres role="super_admin" />} />
         <Route path="/super-admin/roles" element={<SuperAdminRoles />} />
@@ -259,6 +260,9 @@ function MainApp() {
         <Route path="/super-admin/cash-operations" element={<SuperAdminCashTransactions />} />
         <Route path="/super-admin/cash-reconciliation" element={<SuperAdminCashReconciliation />} />
         <Route path="/super-admin/cash-reconciliations" element={<SuperAdminCashReconciliation />} />
+        <Route path="/super-admin/cash-day-reports" element={<CashDayReports audience="super_admin" />} />
+        <Route path="/super-admin/cash-day-summary" element={<CashDaySummary audience="super_admin" />} />
+        <Route path="/super-admin/online-transaction-reports" element={<OnlineTransactionReports audience="super_admin" />} />
         <Route path="/super-admin/fd-mis-schemes" element={<SuperAdminSchemeCatalogue type="deposit" />} />
         <Route path="/super-admin/fd-mis-scheme" element={<SuperAdminSchemeCatalogue type="deposit" />} />
         <Route path="/super-admin/fd-mis" element={<SuperAdminSchemeCatalogue type="deposit" />} />
@@ -295,6 +299,8 @@ function MainApp() {
         <Route path="/branch-admin/member-registration-review" element={<MemberRegistrationPaymentReview portal="branch_manager" />} />
         <Route path="/branch-manager/savings-account-applications" element={<StaffAccountApplicationsPage reviewer="branch_manager" accountType="savings" portal="branch_manager" />} />
         <Route path="/branch-admin/savings-account-applications" element={<StaffAccountApplicationsPage reviewer="branch_manager" accountType="savings" portal="branch_manager" />} />
+        <Route path="/branch-manager/fd-mis-applications" element={<StaffAccountApplicationsPage reviewer="branch_manager" accountType="fd" portal="branch_manager" />} />
+        <Route path="/branch-admin/fd-mis-applications" element={<StaffAccountApplicationsPage reviewer="branch_manager" accountType="fd" portal="branch_manager" />} />
         <Route path="/branch-manager/workflow-history" element={<StaffWorkflowHistoryPage portal="branch_manager" />} />
         <Route path="/branch-admin/workflow-history" element={<StaffWorkflowHistoryPage portal="branch_manager" />} />
         <Route path="/branch-manager/approved-members" element={<ApprovedMembersPage role="branch_manager" />} />
@@ -426,8 +432,11 @@ function MainApp() {
         <Route path="/staff/account-applications/fd-mis" element={<StaffAccountApplicationsPage reviewer="cashier" accountType="fd" />} />
         <Route path="/staff/account-applications/online/savings" element={<StaffAccountApplicationsPage reviewer="accountant" accountType="savings" />} />
         <Route path="/staff/account-applications/online/fd-mis" element={<StaffAccountApplicationsPage reviewer="accountant" accountType="fd" />} />
+        <Route path="/staff/account-applications/accountant/fd-mis" element={<StaffAccountApplicationsPage reviewer="accountant" accountType="fd" />} />
         <Route path="/staff/account-applications/district/savings" element={<StaffAccountApplicationsPage reviewer="district_accountant" accountType="savings" />} />
+        <Route path="/staff/account-applications/district/fd-mis" element={<StaffAccountApplicationsPage reviewer="district_accountant" accountType="fd" />} />
         <Route path="/staff/account-applications/manager/savings" element={<StaffAccountApplicationsPage reviewer="branch_manager" accountType="savings" />} />
+        <Route path="/staff/account-applications/manager/fd-mis" element={<StaffAccountApplicationsPage reviewer="branch_manager" accountType="fd" />} />
         <Route path="/staff/investment-enrollments/cashier" element={<StaffInvestmentEnrollmentsPage reviewer="cashier" />} />
         <Route path="/staff/investment-enrollments/accountant" element={<StaffInvestmentEnrollmentsPage reviewer="accountant" />} />
         <Route path="/staff/investment-enrollments/district-accountant" element={<StaffInvestmentEnrollmentsPage reviewer="district_accountant" />} />

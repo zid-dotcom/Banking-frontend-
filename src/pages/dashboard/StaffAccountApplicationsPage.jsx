@@ -15,7 +15,9 @@ const ACCOUNT_TYPE_LABELS = {
 function readStaffUser(portal) {
   try {
     const storedUser = portal === 'branch_manager'
-      ? localStorage.getItem('branch_user') || localStorage.getItem('staff_user')
+      ? localStorage.getItem('branch_user')
+        || localStorage.getItem('branch_manager_user')
+        || localStorage.getItem('staff_user')
       : localStorage.getItem('staff_user');
     return JSON.parse(storedUser || '{}');
   } catch {
@@ -52,7 +54,11 @@ export default function StaffAccountApplicationsPage({ reviewer, accountType, po
       : reviewer === 'district_accountant'
         ? 'District accountant'
         : 'Branch accountant';
-  const paymentType = reviewer === 'cashier' ? 'cash' : reviewer === 'accountant' ? 'online and cash' : 'pending';
+  const paymentType = reviewer === 'cashier'
+    ? 'cash'
+    : reviewer === 'accountant'
+      ? 'online and cash'
+      : 'pending';
   const activeTab = accountType === 'fd' ? 'fd_account_applications' : 'savings_account_applications';
 
   return (
@@ -65,9 +71,13 @@ export default function StaffAccountApplicationsPage({ reviewer, accountType, po
           title={accountLabel}
           description={
             reviewer === 'branch_manager'
-              ? 'Review pending cash and online savings applications and view approved applications.'
+              ? accountType === 'fd'
+                ? 'Review pending cash and online FD/MIS applications forwarded by the branch accountant and approve or reject them.'
+                : 'Review pending cash and online savings applications and view approved applications.'
               : reviewer === 'district_accountant'
-                ? 'Review online savings account payments forwarded by branch accountants.'
+                ? accountType === 'fd'
+                  ? 'Review online FD/MIS account payments forwarded by branch accountants.'
+                  : 'Review online savings account payments forwarded by branch accountants.'
                 : `Review pending ${paymentType} ${accountType === 'fd' ? 'FD/MIS' : 'savings'} account applications for your branch.`
           }
           chips={[

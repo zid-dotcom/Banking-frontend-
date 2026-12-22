@@ -2,6 +2,7 @@ import { getAuthHeaders, parseApiError } from './superadminApiService';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'https://bankingbackend-production-58c88825.up.railway.app';
 const SAVINGS_APPLICATION_PATH = '/savings-account-applications';
+const FD_APPLICATION_PATH = '/fd-account-applications';
 
 const PENDING_APPLICATION_PATHS = {
   cashier: {
@@ -10,8 +11,9 @@ const PENDING_APPLICATION_PATHS = {
   },
   accountant: {
     savings: '/accountant/savings-account-applications/pending-online',
-    fd: '/accountant/fd-account-applications/pending-online',
+    fd: '/accountant/fd-account-applications/pending-cash',
   },
+  branch_manager: { fd: '/branch-manager/fd-account-applications/pending-approval' },
 };
 
 async function request(path, { method = 'GET', body } = {}) {
@@ -25,7 +27,7 @@ async function request(path, { method = 'GET', body } = {}) {
   const data = response.status === 204 ? null : await response.json().catch(() => null);
 
   if (!response.ok) {
-    throw new Error(parseApiError(data, response.status, 'Unable to process savings account applications.'));
+    throw new Error(parseApiError(data, response.status, 'Unable to process account applications.'));
   }
 
   return data;
@@ -38,6 +40,86 @@ export async function getPendingStaffAccountApplications(reviewer, accountType) 
   }
 
   return request(path);
+}
+
+export function updateCashierFdCashReceipt(applicationCode, status, note = '') {
+  return request(
+    `/cashier/fd-account-applications/${encodeURIComponent(applicationCode)}/cash-receipt`,
+    { method: 'PATCH', body: { status, ...(note.trim() ? { note: note.trim() } : {}) } },
+  );
+}
+
+export function updateAccountantFdCashApproval(applicationCode, status, note = '') {
+  return request(
+    `/accountant/fd-account-applications/${encodeURIComponent(applicationCode)}/cash-approval`,
+    { method: 'PATCH', body: { status, ...(note.trim() ? { note: note.trim() } : {}) } },
+  );
+}
+
+export function decideBranchManagerFdApplication(applicationCode, status, note = '') {
+  return request(
+    `/branch-manager${FD_APPLICATION_PATH}/${encodeURIComponent(applicationCode)}/decision`,
+    { method: 'PATCH', body: { status, ...(note.trim() ? { note: note.trim() } : {}) } },
+  );
+}
+
+export function getAccountantPendingFdCashApplications() {
+  return request(`/accountant${FD_APPLICATION_PATH}/pending-cash`);
+}
+
+export function getAccountantPendingFdOnlineApplications() {
+  return request(`/accountant${FD_APPLICATION_PATH}/pending-online`);
+}
+
+export function getBranchAccountantApprovedFdAccounts() {
+  return request('/branch-accountant/fd-accounts/approved');
+}
+
+export function getBranchManagerApprovedFdAccounts() {
+  return request('/branch-manager/fd-accounts/approved');
+}
+
+export function updateAccountantFdOnlinePayment(applicationCode, status, note = '') {
+  return request(
+    `/accountant${FD_APPLICATION_PATH}/${encodeURIComponent(applicationCode)}/online-payment`,
+    { method: 'PATCH', body: { status, ...(note.trim() ? { note: note.trim() } : {}) } },
+  );
+}
+
+export function forwardAccountantFdApplicationToDistrict(applicationCode) {
+  return request(
+    `/accountant${FD_APPLICATION_PATH}/${encodeURIComponent(applicationCode)}/forward-to-district`,
+    { method: 'PATCH' },
+  );
+}
+
+export function forwardAccountantFdApplicationToManager(applicationCode) {
+  return request(
+    `/accountant${FD_APPLICATION_PATH}/${encodeURIComponent(applicationCode)}/forward-to-manager`,
+    { method: 'PATCH' },
+  );
+}
+
+export function getDistrictAccountantPendingFdOnlineApplications() {
+  return request(`/district-accountant${FD_APPLICATION_PATH}/pending-online`);
+}
+
+export function updateDistrictAccountantFdOnlinePayment(applicationCode, status, note = '') {
+  return request(
+    `/district-accountant${FD_APPLICATION_PATH}/${encodeURIComponent(applicationCode)}/online-payment`,
+    { method: 'PATCH', body: { status, ...(note.trim() ? { note: note.trim() } : {}) } },
+  );
+}
+
+export function getBranchManagerPendingFdOnlineApplications() {
+  return request(`/branch-manager${FD_APPLICATION_PATH}/pending-online-approval`);
+}
+
+export function decideBranchManagerFdOnlineApplication(applicationCode, status, note = '') {
+  return request(
+    `/branch-manager${FD_APPLICATION_PATH}/${encodeURIComponent(applicationCode)}/online-decision`,
+    { method: 'PATCH', body: { status, ...(note.trim() ? { note: note.trim() } : {}) } },
+  );
 }
 
 export function getCashierPendingSavingsApplications() {

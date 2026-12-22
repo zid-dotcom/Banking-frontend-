@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ChevronLeft,
@@ -11,8 +11,10 @@ import {
   X,
 } from 'lucide-react';
 import DashboardLayout from '../../components/dashboard/DashboardLayout';
+import WorkflowAuditTimeline from '../../components/dashboard/WorkflowAuditTimeline';
 import { getOffices } from '../../services/superadminApiService';
 import {
+  getSuperAdminApprovedFdAccounts,
   getSuperAdminApprovedSavingsApplications,
   getSuperAdminApprovedShares,
   resolveMemberRegistrationQrUrl,
@@ -37,6 +39,25 @@ const PAGE_CONFIG = {
       ['application_status', 'Status'],
     ],
     getRecords: getSuperAdminApprovedSavingsApplications,
+  },
+  fd: {
+    activeTab: 'approved_fd_accounts',
+    title: 'Approved FD/MIS Accounts',
+    description: 'Browse approved FD/MIS accounts across branches.',
+    emptyMessage: 'No approved FD/MIS accounts were found.',
+    loadError: 'Unable to load approved FD/MIS accounts.',
+    columns: [
+      ['application_code', 'Application Code'],
+      ['member_code', 'Member ID'],
+      ['member_name', 'Member Name'],
+      ['scheme_name', 'Scheme'],
+      ['account_number', 'Account Number'],
+      ['deposit_amount', 'Deposit Amount'],
+      ['payment_method', 'Payment Method'],
+      ['branch_name', 'Branch'],
+      ['application_status', 'Status'],
+    ],
+    getRecords: getSuperAdminApprovedFdAccounts,
   },
   shares: {
     activeTab: 'approved_shares',
@@ -69,6 +90,7 @@ const FRIENDLY_LABELS = {
   payment_method: 'Payment Method',
   payment_transaction_id: 'Payment Transaction ID',
   application_status: 'Application Status',
+  fd_account_number: 'FD/MIS Account Number',
   account_number: 'Account Number',
   account_balance: 'Account Balance',
   opened_at: 'Opened Date',
@@ -151,6 +173,42 @@ function formatValue(value, key) {
   return String(value);
 }
 
+function matchesSearch(record, query) {
+  if (!query) return true;
+  return flattenRecord(record).some(({ value }) => (
+    String(value).toLowerCase().includes(query.toLowerCase())
+  ));
+}
+
+function getTimelineAuditValue(audit) {
+  if (!audit || typeof audit !== 'object' || Array.isArray(audit)) return audit;
+  if (audit.stage || audit.decision || audit.reviewed_by || audit.reviewedBy) return audit;
+  const itemEntries = Object.values(audit).filter(
+    (entry) => entry && typeof entry === 'object' && !Array.isArray(entry),
+  );
+  return itemEntries.length > 0 ? itemEntries : audit;
+}
+
+function getRecordColumnValue(record, key, recordType) {
+  if (record?.[key] !== null && record?.[key] !== undefined) return record[key];
+  if (recordType !== 'fd') return undefined;
+  const aliases = {
+    application_code: ['fd_application_code'],
+    member_name: ['full_name', 'name', 'member.full_name'],
+    account_number: ['fd_account_number', 'account_no', 'fd_number'],
+    deposit_amount: ['amount', 'principal_amount'],
+    branch_name: ['branch.name'],
+    application_status: ['account_status', 'status'],
+  };
+  return aliases[key]
+    ?.map((path) => path.split('.').reduce((value, part) => value?.[part], record))
+    .find((value) => value !== null && value !== undefined);
+}
+
+function normalizeStatus(value) {
+  return String(value || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+}
+
 function getStatusClass(value) {
   const status = String(value || '').toLowerCase();
   if (/approved|active|paid|success|complete/.test(status)) return 'border-emerald-200 bg-emerald-50 text-emerald-700';
@@ -185,8 +243,31 @@ function DetailValue({ value, fieldKey }) {
   return formatValue(value, fieldKey);
 }
 
-function ApprovedRecordDetails({ record, onClose, title }) {
-  const fields = useMemo(() => flattenRecord(record), [record]);
+function ApprovedRecordDetails({ record, onClose, title, columns, recordType }) {
+  const fields = useMemo(() => {
+    const paymentMethod = normalizeStatus(
+      record?.payment_method
+        || record?.paymentMethod
+        || record?.payment?.method,
+    );
+    const rawFields = flattenRecord(record).filter(({ key }) => (
+      !key.startsWith('workflow_audit.')
+      && key !== 'workflow_audit'
+      && !key.startsWith('workflowAudit.')
+      && key !== 'workflowAudit'
+      && !(paymentMethod === 'cash'
+        && /^(?:payment)?(?:screenshot|proof)attached$/i.test(
+          key.replace(/[^a-z]/gi, ''),
+        ))
+    ));
+    const tableFields = columns
+      .map(([key]) => ({ key, value: getRecordColumnValue(record, key, recordType) }))
+      .filter(({ value }) => value !== null && value !== undefined && value !== '');
+    return [...tableFields, ...rawFields.filter(({ key }) => (
+      !columns.some(([columnKey]) => columnKey === key)
+    ))];
+  }, [columns, record, recordType]);
+  const workflowAudit = record?.workflow_audit || record?.workflowAudit;
   return (
     <div
       className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-900/60 p-3 sm:p-6"
@@ -214,16 +295,26 @@ function ApprovedRecordDetails({ record, onClose, title }) {
             <X className="h-5 w-5" />
           </button>
         </header>
-        <dl className="grid grid-cols-1 gap-3 overflow-y-auto p-5 sm:grid-cols-2 sm:p-6">
-          {fields.map(({ key, value }) => (
-            <div key={key} className="min-w-0 rounded-xl border border-slate-100 bg-slate-50 p-3">
-              <dt className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{formatFieldLabel(key)}</dt>
-              <dd className="mt-1 break-words whitespace-pre-wrap text-sm text-slate-800">
-                <DetailValue value={value} fieldKey={key} />
-              </dd>
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <dl className="grid grid-cols-1 gap-3 p-5 sm:grid-cols-2 sm:p-6">
+            {fields.map(({ key, value }) => (
+              <div key={key} className="min-w-0 rounded-xl border border-slate-100 bg-slate-50 p-3">
+                <dt className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{formatFieldLabel(key)}</dt>
+                <dd className="mt-1 break-words whitespace-pre-wrap text-sm text-slate-800">
+                  <DetailValue value={value} fieldKey={key} />
+                </dd>
+              </div>
+            ))}
+          </dl>
+          {workflowAudit && (
+            <div className="border-t border-slate-200 p-5 sm:p-6">
+              <WorkflowAuditTimeline
+                value={getTimelineAuditValue(workflowAudit)}
+                fallbackCreatedAt={record?.created_at || record?.createdAt || record?.submitted_at}
+              />
             </div>
-          ))}
-        </dl>
+          )}
+        </div>
         <footer className="flex justify-end border-t border-slate-200 px-5 py-4 sm:px-6">
           <button type="button" onClick={onClose} className="rounded-xl bg-teal-700 px-4 py-2 text-sm font-bold text-white hover:bg-teal-800">
             Close
@@ -251,6 +342,7 @@ export default function SuperAdminApprovedRecordsPage({ recordType = 'savings' }
   const [page, setPage] = useState(1);
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [selectedRecord, setSelectedRecord] = useState(null);
+  const requestIdRef = useRef(0);
 
   useEffect(() => {
     let active = true;
@@ -288,28 +380,50 @@ export default function SuperAdminApprovedRecordsPage({ recordType = 'savings' }
   }, [searchInput, search]);
 
   useEffect(() => {
-    let active = true;
+    const requestId = ++requestIdRef.current;
+    setLoading(true);
+    setRecords([]);
+    setTotal(0);
+    setError('');
     const offset = (page - 1) * PAGE_LIMIT;
     config.getRecords({ branchCode, search, limit: PAGE_LIMIT, offset })
       .then((response) => {
         const payload = response?.data && typeof response.data === 'object' ? response.data : response;
-        if (!Array.isArray(payload?.items)) {
+        const items = Array.isArray(payload)
+          ? payload
+          : payload?.items
+            || payload?.approved_accounts
+            || payload?.approved_fd_accounts
+            || payload?.fd_accounts
+            || payload?.accounts;
+        if (!Array.isArray(items)) {
           throw new Error('The approved records response is not a valid paginated result.');
         }
-        if (active) {
-          setRecords(payload.items);
-          setTotal(Number(payload.total) || 0);
+        if (requestId === requestIdRef.current) {
+          if (Array.isArray(payload)) {
+            const filteredItems = items.filter((record) => matchesSearch(record, search));
+            const start = (page - 1) * PAGE_LIMIT;
+            setRecords(filteredItems.slice(start, start + PAGE_LIMIT));
+            setTotal(filteredItems.length);
+          } else {
+            setRecords(items);
+            setTotal(Number(payload.total) || items.length);
+          }
           setError('');
         }
       })
       .catch((requestError) => {
-        if (active) setError(requestError.message || config.loadError);
+        if (requestId === requestIdRef.current) {
+          setRecords([]);
+          setTotal(0);
+          setError(requestError.message || config.loadError);
+        }
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (requestId === requestIdRef.current) setLoading(false);
       });
     return () => {
-      active = false;
+      requestIdRef.current += 1;
     };
   }, [branchCode, config, page, refreshVersion, search]);
 
@@ -415,7 +529,7 @@ export default function SuperAdminApprovedRecordsPage({ recordType = 'savings' }
                   {records.map((record, index) => (
                     <tr key={record.application_code || record.share_number || `${record.member_code || 'record'}-${index}`} className={index % 2 ? 'bg-slate-50/70' : 'bg-white'}>
                       {config.columns.map(([key]) => {
-                        const value = record[key];
+                        const value = getRecordColumnValue(record, key, recordType);
                         return (
                           <td key={key} className="max-w-56 truncate border-b border-r border-slate-200 px-4 py-3 text-slate-700" title={formatValue(value, key)}>
                             {key.endsWith('status') ? <StatusBadge value={value} /> : formatValue(value, key)}
@@ -475,6 +589,8 @@ export default function SuperAdminApprovedRecordsPage({ recordType = 'savings' }
       {selectedRecord && (
         <ApprovedRecordDetails
           record={selectedRecord}
+          columns={config.columns}
+          recordType={recordType}
           title={selectedRecord.member_name || selectedRecord.member_code || selectedRecord.share_number || selectedRecord.application_code || config.title}
           onClose={() => setSelectedRecord(null)}
         />

@@ -119,6 +119,10 @@ export default function AccountantBankOutflows() {
 
   const [summaryData, setSummaryData] = useState(null);
   const [outflowOffset, setOutflowOffset] = useState(0);
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
+  const [appliedRange, setAppliedRange] = useState(null);
+  const [dateFilterError, setDateFilterError] = useState('');
   const [historyLoading, setHistoryLoading] = useState(true);
   const [historyError, setHistoryError] = useState('');
 
@@ -152,13 +156,15 @@ export default function AccountantBankOutflows() {
     }
   }, []);
 
-  const loadOutflowHistory = useCallback(async (offset = outflowOffset) => {
+  const loadOutflowHistory = useCallback(async (offset = outflowOffset, range = appliedRange) => {
     setHistoryLoading(true);
     setHistoryError('');
     try {
       const res = await getAccountantBranchCashDaySummary({
         bank_outflow_limit: PAGE_LIMIT,
         bank_outflow_offset: offset,
+        ...(range?.from_date ? { from_date: range.from_date } : {}),
+        ...(range?.to_date ? { to_date: range.to_date } : {}),
       });
       setSummaryData(unwrapObject(res));
     } catch (err) {
@@ -166,7 +172,7 @@ export default function AccountantBankOutflows() {
     } finally {
       setHistoryLoading(false);
     }
-  }, [outflowOffset]);
+  }, [appliedRange, outflowOffset]);
 
   const loadConfiguredBankDetails = useCallback(async () => {
     try {
@@ -183,11 +189,38 @@ export default function AccountantBankOutflows() {
   useEffect(() => {
     const t = window.setTimeout(() => {
       void loadBankBalance();
-      void loadOutflowHistory(outflowOffset);
+      void loadOutflowHistory(outflowOffset, appliedRange);
       void loadConfiguredBankDetails();
     }, 0);
     return () => window.clearTimeout(t);
-  }, [loadBankBalance, loadConfiguredBankDetails, loadOutflowHistory, outflowOffset]);
+  }, [appliedRange, loadBankBalance, loadConfiguredBankDetails, loadOutflowHistory, outflowOffset]);
+
+  const handleApplyDateFilter = (e) => {
+    e.preventDefault();
+    if (!fromDate && !toDate) {
+      setDateFilterError('');
+      setOutflowOffset(0);
+      setAppliedRange(null);
+      return;
+    }
+    const effectiveFrom = fromDate || toDate;
+    const effectiveTo = toDate || fromDate;
+    if (effectiveFrom > effectiveTo) {
+      setDateFilterError('From Date must be on or before To Date.');
+      return;
+    }
+    setDateFilterError('');
+    setOutflowOffset(0);
+    setAppliedRange({ from_date: effectiveFrom, to_date: effectiveTo });
+  };
+
+  const handleClearDateFilter = () => {
+    setFromDate('');
+    setToDate('');
+    setDateFilterError('');
+    setOutflowOffset(0);
+    setAppliedRange(null);
+  };
 
   const handleAccountSelectChange = (option) => {
     setSelectedAccountOption(option);
@@ -308,8 +341,23 @@ export default function AccountantBankOutflows() {
 
   const branchName = user?.branch?.name || bankData?.branch_name || 'Branch';
   const branchCode = user?.branch?.branch_code || bankData?.branch_code || '—';
-  const bankOutflows = Array.isArray(summaryData?.bank_outflows) ? summaryData.bank_outflows : [];
-  const totalCount = Number(summaryData?.total_bank_outflow_count ?? 0);
+  const rawOutflows = Array.isArray(summaryData?.bank_outflows) ? summaryData.bank_outflows : [];
+  const bankOutflows = appliedRange
+    ? rawOutflows.filter((row) => {
+        const raw = String(row?.business_date || row?.submitted_at || row?.created_at || '').trim();
+        if (!raw) return true;
+        const iso = /^\d{4}-\d{2}-\d{2}$/.test(raw)
+          ? raw
+          : new Date(/(?:z|[+-]\d{2}:?\d{2})$/i.test(raw) ? raw : `${raw}Z`).toLocaleDateString('en-CA', {
+              timeZone: 'Asia/Kolkata',
+            });
+        return iso >= appliedRange.from_date && iso <= appliedRange.to_date;
+      })
+    : rawOutflows;
+  const totalCount =
+    appliedRange && bankOutflows.length < rawOutflows.length
+      ? bankOutflows.length
+      : Number(summaryData?.total_bank_outflow_count ?? bankOutflows.length);
   const totalAmount = summaryData?.total_bank_outflow_amount;
 
   return (
@@ -538,7 +586,51 @@ export default function AccountantBankOutflows() {
 
         {/* Outflow History */}
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
-          <h2 className="mb-4 text-base font-black text-slate-900">Bank Outflow History</h2>
+          <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+            <h2 className="text-base font-black text-slate-900">Bank Outflow History</h2>
+            <form onSubmit={handleApplyDateFilter} className="flex flex-wrap items-end gap-2">
+              <label className="grid gap-1 text-[11px] font-bold text-slate-600">
+                From Date
+                <input
+                  type="date"
+                  value={fromDate}
+                  onChange={(e) => setFromDate(e.target.value)}
+                  className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-normal text-slate-800 outline-none focus:border-teal-500"
+                />
+              </label>
+              <label className="grid gap-1 text-[11px] font-bold text-slate-600">
+                To Date
+                <input
+                  type="date"
+                  value={toDate}
+                  onChange={(e) => setToDate(e.target.value)}
+                  className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-normal text-slate-800 outline-none focus:border-teal-500"
+                />
+              </label>
+              <button
+                type="submit"
+                disabled={historyLoading}
+                className="rounded-xl bg-teal-700 px-3.5 py-2 text-xs font-bold text-white hover:bg-teal-800 disabled:opacity-50"
+              >
+                Apply
+              </button>
+              {(fromDate || toDate || appliedRange) && (
+                <button
+                  type="button"
+                  onClick={handleClearDateFilter}
+                  disabled={historyLoading}
+                  className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                >
+                  Clear
+                </button>
+              )}
+            </form>
+          </div>
+          {dateFilterError && (
+            <p role="alert" className="mb-3 text-xs font-semibold text-rose-700">
+              {dateFilterError}
+            </p>
+          )}
           {historyError && (
             <div role="alert" className="mb-4 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-sm text-rose-800">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />

@@ -2,6 +2,7 @@
 import { mockDb } from './mockData';
 import {
   getMemberAuthInvestments,
+  getMemberAuthFixedDeposits,
   getMemberAuthMe,
   getMemberAuthSavingsAccounts,
   getMemberAuthShares,
@@ -53,6 +54,10 @@ export async function getMemberProfileShares() {
 
 export async function getMemberProfileInvestments() {
   return getMemberAuthInvestments();
+}
+
+export async function getMemberProfileFixedDeposits() {
+  return getMemberAuthFixedDeposits();
 }
 
 export async function getMemberFullProfile() {

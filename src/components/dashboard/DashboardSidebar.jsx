@@ -124,6 +124,10 @@ const BRANCH_MANAGER_SCHEME_ITEMS = [
   { id: 'savings_schemes', label: 'Savings Schemes', icon: PiggyBank, path: '/branch-manager/savings-schemes' },
 ];
 
+const BRANCH_MANAGER_APPLICATION_ITEMS = [
+  { id: 'fd_account_applications', label: 'FD/MIS Applications', icon: Coins, path: '/branch-manager/fd-mis-applications' },
+];
+
 export default function DashboardSidebar({
   role = 'member',
   user = {},
@@ -253,6 +257,9 @@ export default function DashboardSidebar({
       { id: 'member_registration_settings', label: t("sidebar.memberRegistrationSettings", "Member Registration Settings"), icon: QrCode, path: '/super-admin/member-registration-settings' },
       { id: 'roles', label: t("sidebar.roles", "Roles"), icon: ShieldCheck, path: '/super-admin/roles' },
       { id: 'employees', label: t("sidebar.employees", "Employees"), icon: Users, path: '/super-admin/employees' },
+      { id: 'cash_day_reports', label: 'Cash Day Reports', icon: FileText, path: '/super-admin/cash-day-reports' },
+      { id: 'cash_day_summary', label: 'Cash Day Summary', icon: BarChart3, path: '/super-admin/cash-day-summary' },
+      { id: 'online_transaction_reports', label: 'Online Transaction Reports', icon: FileText, path: '/super-admin/online-transaction-reports' },
     ],
     staff: (() => {
       const roleCode = String(effectiveUser?.role_code || '').toUpperCase();
@@ -305,14 +312,22 @@ export default function DashboardSidebar({
         ...savingsAccountApplicationsItem,
         path: '/staff/account-applications/district/savings',
       };
-      const onlineFdAccountApplicationsItem = {
+      const districtFdAccountApplicationsItem = {
         ...fdAccountApplicationsItem,
-        path: '/staff/account-applications/online/fd-mis',
+        path: '/staff/account-applications/district/fd-mis',
+      };
+      const accountantFdAccountApplicationsItem = {
+        ...fdAccountApplicationsItem,
+        path: '/staff/account-applications/accountant/fd-mis',
       };
       const branchManagerSavingsApplicationsItem = {
         ...savingsAccountApplicationsItem,
         label: 'Savings Account Applications',
         path: '/staff/account-applications/manager/savings',
+      };
+      const branchManagerFdApplicationsItem = {
+        ...fdAccountApplicationsItem,
+        path: '/staff/account-applications/manager/fd-mis',
       };
       const cashierInvestmentEnrollmentsItem = {
         id: 'investment_enrollments',
@@ -509,6 +524,7 @@ export default function DashboardSidebar({
           registrationReviewItem,
           shareApprovalsItem,
           branchManagerSavingsApplicationsItem,
+          branchManagerFdApplicationsItem,
           managerInvestmentEnrollmentsItem,
           workflowHistoryItem,
         ];
@@ -562,9 +578,9 @@ export default function DashboardSidebar({
           ...(isBranchAccountant || isDistrictAccountant ? [shareVerificationItem] : []),
           ...(isDistrictAccountant ? [districtAccountantAllMembersItem] : []),
           ...(isBranchAccountant
-            ? [onlineSavingsAccountApplicationsItem, onlineFdAccountApplicationsItem, accountantInvestmentEnrollmentsItem, workflowHistoryItem]
+            ? [onlineSavingsAccountApplicationsItem, accountantFdAccountApplicationsItem, accountantInvestmentEnrollmentsItem, workflowHistoryItem]
             : isDistrictAccountant
-              ? [districtSavingsAccountApplicationsItem, districtInvestmentApprovalsItem, workflowHistoryItem]
+              ? [districtSavingsAccountApplicationsItem, districtFdAccountApplicationsItem, districtInvestmentApprovalsItem, workflowHistoryItem]
               : []),
         ];
       }
@@ -988,6 +1004,39 @@ export default function DashboardSidebar({
             </div>
           )}
 
+          {role === 'branch_manager' && (
+            <div className="mt-4 border-t border-slate-100 pt-4">
+              <div className="px-3 pb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                Applications
+              </div>
+              {BRANCH_MANAGER_APPLICATION_ITEMS.map((item) => {
+                const Icon = item.icon;
+                const isActive = activeTab === item.id || location.pathname === item.path;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      if (location.pathname !== item.path) navigate(item.path);
+                      if (onTabChange) onTabChange(item.id);
+                      if (onClose) onClose();
+                    }}
+                    className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200 cursor-pointer ${
+                      isActive
+                        ? 'bg-gradient-to-r from-[#14b8a6] to-[#2dd4bf] text-white shadow-md shadow-teal-500/20'
+                        : 'text-slate-600 hover:bg-teal-50/70 hover:text-[#0f766e]'
+                    }`}
+                  >
+                    <Icon className={`w-4 h-4 flex-shrink-0 ${isActive ? 'text-white' : 'text-slate-400'}`} />
+                    <span className="min-w-0 flex-1 truncate whitespace-nowrap text-left">
+                      {getTranslatedLabel(item)}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
           {(role === 'staff' || role === 'branch_manager') && (
             <div className="mt-4 border-t border-slate-100 pt-4">
               <div className="px-3 pb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
@@ -1181,6 +1230,35 @@ export default function DashboardSidebar({
                   </button>
                 );
               })}
+            </div>
+          )}
+
+          {role === 'super_admin' && (
+            <div className="mt-4 border-t border-slate-100 pt-4">
+              <div className="px-3 pb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                Approved FD/MIS
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const path = '/super-admin/approved-fd-accounts';
+                  if (location.pathname !== path) navigate(path);
+                  if (onTabChange) onTabChange('approved_fd_accounts');
+                  if (onClose) onClose();
+                }}
+                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200 cursor-pointer ${
+                  activeTab === 'approved_fd_accounts' || location.pathname === '/super-admin/approved-fd-accounts'
+                    ? 'bg-gradient-to-r from-[#14b8a6] to-[#2dd4bf] text-white shadow-md shadow-teal-500/20'
+                    : 'text-slate-600 hover:bg-teal-50/70 hover:text-[#0f766e]'
+                }`}
+              >
+                <Coins className={`h-4 w-4 flex-shrink-0 ${
+                  activeTab === 'approved_fd_accounts' || location.pathname === '/super-admin/approved-fd-accounts'
+                    ? 'text-white'
+                    : 'text-slate-400'
+                }`} />
+                <span className="min-w-0 flex-1 truncate whitespace-nowrap text-left">Approved FD/MIS Accounts</span>
+              </button>
             </div>
           )}
 

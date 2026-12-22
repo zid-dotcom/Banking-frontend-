@@ -96,7 +96,7 @@ export default function SuperAdminDashboard() {
                 <span className="inline-block text-2xl sm:text-3xl">👋</span>
               </h1>
             </div>
-
+  
             <p className="text-slate-600 text-xs sm:text-sm mt-2 font-medium leading-relaxed max-w-xl">
               Central Administration Control Hub for Aurumfx Multi State Agro Co-operative Society Limited.
               Supervise multi-state offices, employee registries, designation roles, and user access.

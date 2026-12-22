@@ -45,6 +45,10 @@ export function getBranchManagerApprovedMemberInvestments(memberId) {
   return request(getApprovedMemberPath('branch-manager', memberId, 'investments'));
 }
 
+export function getBranchManagerApprovedMemberFixedDeposits(memberId) {
+  return request(getApprovedMemberPath('branch-manager', memberId, 'fixed-deposit-accounts'));
+}
+
 export function getBranchAccountantApprovedMembers({ limit = 10, offset = 0 } = {}) {
   const query = new URLSearchParams({ limit: String(limit), offset: String(offset) });
   return request(`/branch-accountant/members/approved?${query.toString()}`);
@@ -64,6 +68,10 @@ export function getBranchAccountantApprovedMemberShares(memberId) {
 
 export function getBranchAccountantApprovedMemberInvestments(memberId) {
   return request(getApprovedMemberPath('branch-accountant', memberId, 'investments'));
+}
+
+export function getBranchAccountantApprovedMemberFixedDeposits(memberId) {
+  return request(getApprovedMemberPath('branch-accountant', memberId, 'fixed-deposit-accounts'));
 }
 
 export function getDistrictAccountantApprovedMembers({ branchCode, limit = 50, offset = 0 } = {}) {
@@ -101,4 +109,8 @@ export function getDistrictAccountantApprovedMemberShares(memberId) {
 
 export function getDistrictAccountantApprovedMemberInvestments(memberId) {
   return request(getDistrictApprovedMemberPath(memberId, 'investments'));
+}
+
+export function getDistrictAccountantApprovedMemberFixedDeposits(memberId) {
+  return request(getDistrictApprovedMemberPath(memberId, 'fixed-deposit-accounts'));
 }

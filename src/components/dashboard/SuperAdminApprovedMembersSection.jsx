@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Eye, Loader2, RefreshCw, Search, X } from 'lucide-react';
 import {
   getSuperAdminApprovedMemberApplications,
@@ -118,6 +118,7 @@ export default function SuperAdminApprovedMembersSection({ branchCode = '' }) {
   const [referralSaving, setReferralSaving] = useState(false);
   const [referralEditError, setReferralEditError] = useState('');
   const [referralNotice, setReferralNotice] = useState('');
+  const requestIdRef = useRef(0);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -132,7 +133,11 @@ export default function SuperAdminApprovedMembersSection({ branchCode = '' }) {
   }, [searchInput, search]);
 
   useEffect(() => {
-    let active = true;
+    const requestId = ++requestIdRef.current;
+    setLoading(true);
+    setMembers([]);
+    setTotal(0);
+    setError('');
     const offset = (page - 1) * PAGE_LIMIT;
     getSuperAdminApprovedMemberApplications({
       branchCode,
@@ -142,21 +147,25 @@ export default function SuperAdminApprovedMembersSection({ branchCode = '' }) {
     })
       .then((response) => {
         const { items, total: totalMembers } = extractApprovedMembers(response);
-        if (active) {
+        if (requestId === requestIdRef.current) {
           setMembers(items);
           setTotal(totalMembers);
           setError('');
         }
       })
       .catch((requestError) => {
-        if (active) setError(requestError.message || 'Unable to load approved members.');
+        if (requestId === requestIdRef.current) {
+          setMembers([]);
+          setTotal(0);
+          setError(requestError.message || 'Unable to load approved members.');
+        }
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (requestId === requestIdRef.current) setLoading(false);
       });
 
     return () => {
-      active = false;
+      requestIdRef.current += 1;
     };
   }, [branchCode, page, refreshVersion, search]);
 

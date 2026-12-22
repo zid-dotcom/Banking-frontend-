@@ -37,6 +37,10 @@ const SCHEME_FIELD_LABELS = {
   monthly_amount: 'Monthly Contribution',
   early_withdrawal_allowed: 'Early Withdrawal',
   early_withdrawal_penalty_percent: 'Early Withdrawal Penalty (%)',
+  interest_payout_frequency: 'Interest Payout Frequency',
+  auto_renewal_allowed: 'Auto Renewal Allowed',
+  loan_against_deposit_allowed: 'Loan Against Deposit Allowed',
+  nominee_facility: 'Nominee Facility',
   processing_fee_type: 'Processing Fee Type',
   processing_fee_value: 'Processing Fee',
   repayment_frequency: 'Repayment Frequency',
@@ -70,7 +74,8 @@ const SUMMARY_FIELDS = {
       label: 'Minimum Deposit',
       keys: ['minimum_fd_mis_amount', 'min_deposit_amount', 'min_amount', 'min_opening_balance'],
     },
-    { label: 'Term / Payout', keys: ['term_months', 'min_tenure_months', 'payout_frequency'] },
+    { label: 'Term', keys: ['term_months', 'min_tenure_months'] },
+    { label: 'Payout Frequency', keys: ['interest_payout_frequency', 'payout_frequency'] },
   ],
   savings: [
     { label: 'Interest Rate', keys: ['annual_interest_rate', 'interest_rate'] },
@@ -193,8 +198,12 @@ export default function StaffSchemeCatalogue({ type: routeType, portal = 'staff'
   const [applicationScheme, setApplicationScheme] = useState(null);
   const [detailsScheme, setDetailsScheme] = useState(null);
   const supportsApplications = type === 'savings' || type === 'fd' || type === 'investment';
+  const displayedSchemes = useMemo(
+    () => type === 'fd' ? schemes.filter(isSchemeActive) : schemes,
+    [schemes, type],
+  );
   const summaryFields = SUMMARY_FIELDS[type] || SUMMARY_FIELDS.loan;
-  const flatSchemes = useMemo(() => schemes.map((scheme) => flattenScheme(scheme)), [schemes]);
+  const flatSchemes = useMemo(() => displayedSchemes.map((scheme) => flattenScheme(scheme)), [displayedSchemes]);
   const detailFields = useMemo(
     () => Object.entries(flattenScheme(detailsScheme)).filter(([, value]) => (
       value !== null && value !== undefined && value !== ''
@@ -203,7 +212,7 @@ export default function StaffSchemeCatalogue({ type: routeType, portal = 'staff'
   );
   const filteredSchemes = useMemo(() => {
     const query = search.trim().toLowerCase();
-    return schemes.filter((scheme, index) => {
+    return displayedSchemes.filter((scheme, index) => {
       const matchesSearch = !query
         || Object.values(flatSchemes[index]).some((value) => String(value ?? '').toLowerCase().includes(query));
       const active = isSchemeActive(scheme);
@@ -213,7 +222,7 @@ export default function StaffSchemeCatalogue({ type: routeType, portal = 'staff'
         || (statusFilter === 'inactive' && !active)
       );
     });
-  }, [schemes, flatSchemes, search, statusFilter]);
+  }, [displayedSchemes, flatSchemes, search, statusFilter]);
 
   const fetchSchemes = useCallback(() => getStaffSchemes(type), [type]);
 
@@ -311,7 +320,7 @@ export default function StaffSchemeCatalogue({ type: routeType, portal = 'staff'
               : 'View active society scheme details, interest rates, and eligibility criteria.'
           }
           chips={[
-            { icon: Landmark, label: 'Total Schemes', value: loading ? '...' : schemes.length, mono: true },
+            { icon: Landmark, label: 'Total Schemes', value: loading ? '...' : displayedSchemes.length, mono: true },
             ...((user?.branch?.name || user?.branch_name || user?.office_name)
               ? [{ icon: Building2, label: 'Branch', value: user?.branch?.name || user?.branch_name || user?.office_name }]
               : []),
@@ -340,19 +349,21 @@ export default function StaffSchemeCatalogue({ type: routeType, portal = 'staff'
           }
         />
 
-        <section className="grid gap-4 sm:grid-cols-3">
+        <section className={`grid gap-4 ${type === 'fd' ? 'sm:grid-cols-2' : 'sm:grid-cols-3'}`}>
           <div className="rounded-2xl border border-slate-200 bg-white p-5">
             <p className="text-xs font-bold uppercase text-slate-400">Total schemes</p>
-            <p className="mt-1 text-2xl font-black text-slate-900">{schemes.length}</p>
+            <p className="mt-1 text-2xl font-black text-slate-900">{displayedSchemes.length}</p>
           </div>
           <div className="rounded-2xl border border-slate-200 bg-white p-5">
             <p className="text-xs font-bold uppercase text-emerald-600">Active</p>
-            <p className="mt-1 text-2xl font-black text-emerald-700">{schemes.filter(isSchemeActive).length}</p>
+            <p className="mt-1 text-2xl font-black text-emerald-700">{displayedSchemes.filter(isSchemeActive).length}</p>
           </div>
-          <div className="rounded-2xl border border-slate-200 bg-white p-5">
-            <p className="text-xs font-bold uppercase text-amber-600">Inactive</p>
-            <p className="mt-1 text-2xl font-black text-amber-700">{schemes.filter((scheme) => !isSchemeActive(scheme)).length}</p>
-          </div>
+          {type !== 'fd' && (
+            <div className="rounded-2xl border border-slate-200 bg-white p-5">
+              <p className="text-xs font-bold uppercase text-amber-600">Inactive</p>
+              <p className="mt-1 text-2xl font-black text-amber-700">{displayedSchemes.filter((scheme) => !isSchemeActive(scheme)).length}</p>
+            </div>
+          )}
         </section>
 
         <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
@@ -365,15 +376,17 @@ export default function StaffSchemeCatalogue({ type: routeType, portal = 'staff'
               className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-10 pr-4 text-sm outline-none focus:border-teal-500"
             />
           </div>
-          <select
-            value={statusFilter}
-            onChange={(event) => setStatusFilter(event.target.value)}
-            className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700"
-          >
-            <option value="all">All statuses</option>
-            <option value="active">Active</option>
-            <option value="inactive">Inactive</option>
-          </select>
+          {type !== 'fd' && (
+            <select
+              value={statusFilter}
+              onChange={(event) => setStatusFilter(event.target.value)}
+              className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700"
+            >
+              <option value="all">All statuses</option>
+              <option value="active">Active</option>
+              <option value="inactive">Inactive</option>
+            </select>
+          )}
         </section>
 
         {error && (

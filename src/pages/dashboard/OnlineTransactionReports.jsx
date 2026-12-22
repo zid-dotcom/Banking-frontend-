@@ -12,9 +12,12 @@ import {
 } from 'lucide-react';
 import DashboardLayout from '../../components/dashboard/DashboardLayout';
 import StaffPageBanner from '../../components/dashboard/StaffPageBanner';
+import SuperAdminBranchFilter from '../../components/dashboard/SuperAdminBranchFilter';
+import useSuperAdminBranchSelection from '../../hooks/useSuperAdminBranchSelection';
 import {
   getAccountantOnlineTransactionReport,
   getBranchManagerOnlineTransactionReport,
+  getSuperAdminOnlineTransactionReport,
 } from '../../services/onlineTransactionReportService';
 import { resolveMemberRegistrationQrUrl } from '../../services/memberRegistrationApiService';
 
@@ -52,6 +55,13 @@ function getTodayISO() {
 }
 
 function readPortalUser(isBranchManagerPortal) {
+  if (isBranchManagerPortal === 'super_admin') {
+    try {
+      return JSON.parse(localStorage.getItem('superadmin_user') || '{}');
+    } catch {
+      return {};
+    }
+  }
   const keys = isBranchManagerPortal ? ['branch_user', 'branch_manager_user'] : ['staff_user'];
   for (const key of keys) {
     try {
@@ -310,8 +320,11 @@ function TransactionDetails({ transaction, onClose }) {
 
 export default function OnlineTransactionReports({ audience = 'accountant', portalRole }) {
   const isBranchManager = audience === 'branch_manager';
+  const isSuperAdmin = audience === 'super_admin';
   const isBranchManagerPortal = isBranchManager && portalRole !== 'staff';
-  const [user] = useState(() => readPortalUser(isBranchManagerPortal));
+  const [user] = useState(() => readPortalUser(isSuperAdmin ? 'super_admin' : isBranchManagerPortal));
+  const superAdminBranches = useSuperAdminBranchSelection();
+  const branchCode = isSuperAdmin ? superAdminBranches.branchCode : '';
   const [todayDate, setTodayDate] = useState(getTodayISO);
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
@@ -322,21 +335,27 @@ export default function OnlineTransactionReports({ audience = 'accountant', port
   const [error, setError] = useState('');
 
   const loadReport = useCallback(async (nextQuery) => {
+    if (isSuperAdmin && !branchCode) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError('');
     setReport(null);
     setQuery(nextQuery);
     try {
-      const response = await (isBranchManager
-        ? getBranchManagerOnlineTransactionReport(nextQuery)
-        : getAccountantOnlineTransactionReport(nextQuery));
+      const response = await (isSuperAdmin
+        ? getSuperAdminOnlineTransactionReport(branchCode, nextQuery)
+        : isBranchManager
+          ? getBranchManagerOnlineTransactionReport(nextQuery)
+          : getAccountantOnlineTransactionReport(nextQuery));
       setReport(unwrapReport(response));
     } catch (loadError) {
       setError(loadError.message || 'Unable to load online transaction reports.');
     } finally {
       setLoading(false);
     }
-  }, [isBranchManager]);
+  }, [branchCode, isBranchManager, isSuperAdmin]);
 
   useEffect(() => {
     const today = getTodayISO();
@@ -367,12 +386,29 @@ export default function OnlineTransactionReports({ audience = 'accountant', port
     void loadReport({ from_date: effectiveFromDate, to_date: effectiveToDate });
   };
 
-  const roleLabel = isBranchManager ? 'Branch Manager' : 'Branch Accountant';
-  const layoutRole = portalRole || (isBranchManager ? 'branch_manager' : 'staff');
+  const roleLabel = isSuperAdmin
+    ? 'Super Admin'
+    : isBranchManager
+      ? 'Branch Manager'
+      : 'Branch Accountant';
+  const layoutRole = portalRole || (isSuperAdmin
+    ? 'super_admin'
+    : isBranchManager
+      ? 'branch_manager'
+      : 'staff');
 
   return (
     <DashboardLayout role={layoutRole} user={user} activeTab="online_transaction_reports">
       <div className="space-y-5">
+        {isSuperAdmin && (
+          <SuperAdminBranchFilter
+            branches={superAdminBranches.branches}
+            branchCode={superAdminBranches.branchCode}
+            onBranchCodeChange={superAdminBranches.setBranchCode}
+            branchLoading={superAdminBranches.branchLoading}
+            branchError={superAdminBranches.branchError}
+          />
+        )}
         <StaffPageBanner
           portalLabel={`${roleLabel} Portal`}
           moduleLabel="Online Transaction Reports"

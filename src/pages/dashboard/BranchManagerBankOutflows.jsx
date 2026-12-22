@@ -136,6 +136,10 @@ export default function BranchManagerBankOutflows({ portalRole = 'branch_manager
 
   const [summaryData, setSummaryData] = useState(null);
   const [statusFilter, setStatusFilter] = useState('');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
+  const [appliedRange, setAppliedRange] = useState(null);
+  const [dateFilterError, setDateFilterError] = useState('');
   const [offset, setOffset] = useState(0);
   const [outflowsResponse, setOutflowsResponse] = useState(null);
   const [listLoading, setListLoading] = useState(true);
@@ -165,12 +169,14 @@ export default function BranchManagerBankOutflows({ portalRole = 'branch_manager
     }
   }, []);
 
-  const loadOutflows = useCallback(async (nextOffset = offset, nextStatus = statusFilter) => {
+  const loadOutflows = useCallback(async (nextOffset = offset, nextStatus = statusFilter, range = appliedRange) => {
     setListLoading(true);
     setListError('');
     try {
       const res = await getBranchManagerBranchBankOutflows({
         ...(nextStatus ? { status: nextStatus } : {}),
+        ...(range?.from_date ? { from_date: range.from_date } : {}),
+        ...(range?.to_date ? { to_date: range.to_date } : {}),
         limit: PAGE_LIMIT,
         offset: nextOffset,
       });
@@ -180,15 +186,42 @@ export default function BranchManagerBankOutflows({ portalRole = 'branch_manager
     } finally {
       setListLoading(false);
     }
-  }, [offset, statusFilter]);
+  }, [appliedRange, offset, statusFilter]);
 
   useEffect(() => {
     const t = window.setTimeout(() => {
       void loadBankAndSummary();
-      void loadOutflows(offset, statusFilter);
+      void loadOutflows(offset, statusFilter, appliedRange);
     }, 0);
     return () => window.clearTimeout(t);
-  }, [loadBankAndSummary, loadOutflows, offset, statusFilter]);
+  }, [appliedRange, loadBankAndSummary, loadOutflows, offset, statusFilter]);
+
+  const handleApplyDateFilter = (e) => {
+    e.preventDefault();
+    if (!fromDate && !toDate) {
+      setDateFilterError('');
+      setOffset(0);
+      setAppliedRange(null);
+      return;
+    }
+    const effectiveFrom = fromDate || toDate;
+    const effectiveTo = toDate || fromDate;
+    if (effectiveFrom > effectiveTo) {
+      setDateFilterError('From Date must be on or before To Date.');
+      return;
+    }
+    setDateFilterError('');
+    setOffset(0);
+    setAppliedRange({ from_date: effectiveFrom, to_date: effectiveTo });
+  };
+
+  const handleClearDateFilter = () => {
+    setFromDate('');
+    setToDate('');
+    setDateFilterError('');
+    setOffset(0);
+    setAppliedRange(null);
+  };
 
   const openDecisionModal = (row, decision) => {
     setDecisionModal({ row, decision });
@@ -231,9 +264,23 @@ export default function BranchManagerBankOutflows({ portalRole = 'branch_manager
   const rawOutflowRows = listItems.length > 0 || statusFilter
     ? listItems
     : summaryBankOutflows;
-  const outflowRows = statusFilter
-    ? rawOutflowRows.filter((row) => String(row?.status || '').trim().toLowerCase() === statusFilter)
-    : rawOutflowRows;
+  const outflowRows = rawOutflowRows.filter((row) => {
+    if (statusFilter && String(row?.status || '').trim().toLowerCase() !== statusFilter) {
+      return false;
+    }
+    if (appliedRange) {
+      const raw = String(row?.business_date || row?.submitted_at || row?.created_at || '').trim();
+      if (raw) {
+        const iso = /^\d{4}-\d{2}-\d{2}$/.test(raw)
+          ? raw
+          : new Date(/(?:z|[+-]\d{2}:?\d{2})$/i.test(raw) ? raw : `${raw}Z`).toLocaleDateString('en-CA', {
+              timeZone: 'Asia/Kolkata',
+            });
+        if (iso < appliedRange.from_date || iso > appliedRange.to_date) return false;
+      }
+    }
+    return true;
+  });
 
   const apiTotalCount = Number(
     unwrapObject(outflowsResponse)?.total ??
@@ -241,7 +288,7 @@ export default function BranchManagerBankOutflows({ portalRole = 'branch_manager
       outflowRows.length,
   );
   const totalCount =
-    statusFilter && outflowRows.length < rawOutflowRows.length
+    (statusFilter || appliedRange) && outflowRows.length < rawOutflowRows.length
       ? outflowRows.length
       : apiTotalCount;
   const approvedCount = Number(summaryData?.total_bank_outflow_count ?? 0);
@@ -336,28 +383,70 @@ export default function BranchManagerBankOutflows({ portalRole = 'branch_manager
 
         {/* Bank Outflows Table */}
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
             <h2 className="text-base font-black text-slate-900">Bank Outflow Requests &amp; History</h2>
-            <div className="flex items-center gap-2">
-              <label htmlFor="outflow-status-filter" className="text-xs font-bold text-slate-500">
+            <div className="flex flex-wrap items-end gap-2">
+              <form onSubmit={handleApplyDateFilter} className="flex flex-wrap items-end gap-2">
+                <label className="grid gap-1 text-[11px] font-bold text-slate-600">
+                  From Date
+                  <input
+                    type="date"
+                    value={fromDate}
+                    onChange={(e) => setFromDate(e.target.value)}
+                    className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-normal text-slate-800 outline-none focus:border-teal-500"
+                  />
+                </label>
+                <label className="grid gap-1 text-[11px] font-bold text-slate-600">
+                  To Date
+                  <input
+                    type="date"
+                    value={toDate}
+                    onChange={(e) => setToDate(e.target.value)}
+                    className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-normal text-slate-800 outline-none focus:border-teal-500"
+                  />
+                </label>
+                <button
+                  type="submit"
+                  disabled={listLoading}
+                  className="rounded-xl bg-teal-700 px-3.5 py-2 text-xs font-bold text-white hover:bg-teal-800 disabled:opacity-50"
+                >
+                  Apply
+                </button>
+                {(fromDate || toDate || appliedRange) && (
+                  <button
+                    type="button"
+                    onClick={handleClearDateFilter}
+                    disabled={listLoading}
+                    className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                  >
+                    Clear
+                  </button>
+                )}
+              </form>
+              <label className="grid gap-1 text-[11px] font-bold text-slate-600">
                 Status
+                <select
+                  id="outflow-status-filter"
+                  value={statusFilter}
+                  onChange={(e) => {
+                    setOffset(0);
+                    setStatusFilter(e.target.value);
+                  }}
+                  className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 outline-none focus:border-teal-500"
+                >
+                  <option value="">All</option>
+                  <option value="pending">Pending</option>
+                  <option value="approved">Approved</option>
+                  <option value="rejected">Rejected</option>
+                </select>
               </label>
-              <select
-                id="outflow-status-filter"
-                value={statusFilter}
-                onChange={(e) => {
-                  setOffset(0);
-                  setStatusFilter(e.target.value);
-                }}
-                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 outline-none focus:border-teal-500"
-              >
-                <option value="">All</option>
-                <option value="pending">Pending</option>
-                <option value="approved">Approved</option>
-                <option value="rejected">Rejected</option>
-              </select>
             </div>
           </div>
+          {dateFilterError && (
+            <p role="alert" className="mb-3 text-xs font-semibold text-rose-700">
+              {dateFilterError}
+            </p>
+          )}
 
           {listError && (
             <div role="alert" className="mb-4 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-sm text-rose-800">

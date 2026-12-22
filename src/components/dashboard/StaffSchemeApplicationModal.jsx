@@ -1,10 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { AlertCircle, CheckCircle2, FileText, Loader2, QrCode, Upload, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Eye, FileText, Loader2, QrCode, Upload, X } from 'lucide-react';
 import {
   getPublicMemberRegistrationSettings,
   resolveMemberRegistrationQrUrl,
 } from '../../services/memberRegistrationApiService';
-import { submitStaffSchemeApplication } from '../../services/staffSchemeApiService';
+import {
+  getStaffFdApplicationNominee,
+  submitStaffSchemeApplication,
+} from '../../services/staffSchemeApiService';
 import BankTransferDetails from './BankTransferDetails';
 
 const INPUT_CLASS = 'mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none transition focus:border-teal-500 focus:bg-white';
@@ -25,6 +28,9 @@ function getMinimumDeposit(scheme) {
 
 export default function StaffSchemeApplicationModal({ scheme, type, onClose }) {
   const isInvestment = type === 'investment';
+  const isFd = type === 'fd';
+  const autoRenewalAllowed = scheme.auto_renewal_allowed === true
+    || String(scheme.auto_renewal_allowed).toLowerCase() === 'true';
   const [paymentMethod, setPaymentMethod] = useState('');
   const [paymentFrequency, setPaymentFrequency] = useState('daily');
   const [memberCode, setMemberCode] = useState('');
@@ -36,6 +42,15 @@ export default function StaffSchemeApplicationModal({ scheme, type, onClose }) {
   const [nomineeRelationship, setNomineeRelationship] = useState('');
   const [nomineeDateOfBirth, setNomineeDateOfBirth] = useState('');
   const [nomineeAadhaarNumber, setNomineeAadhaarNumber] = useState('');
+  const [nomineePanNumber, setNomineePanNumber] = useState('');
+  const [nomineeAadhaarFront, setNomineeAadhaarFront] = useState(null);
+  const [nomineeAadhaarBack, setNomineeAadhaarBack] = useState(null);
+  const [nomineeSource, setNomineeSource] = useState('');
+  const [registeredNominee, setRegisteredNominee] = useState(null);
+  const [nomineeLoading, setNomineeLoading] = useState(false);
+  const [nomineeError, setNomineeError] = useState('');
+  const [viewingNomineeDocument, setViewingNomineeDocument] = useState(null);
+  const [autoRenewalRequested, setAutoRenewalRequested] = useState(false);
   const [transactionId, setTransactionId] = useState('');
   const [paymentReceipt, setPaymentReceipt] = useState(null);
   const [paymentSettings, setPaymentSettings] = useState(null);
@@ -63,6 +78,43 @@ export default function StaffSchemeApplicationModal({ scheme, type, onClose }) {
   }, []);
 
   const qrImageUrl = resolveMemberRegistrationQrUrl(paymentSettings?.qr_image_url);
+  const nomineeAadhaarFrontUrl = resolveMemberRegistrationQrUrl(registeredNominee?.nominee_aadhaar_front_url);
+  const nomineeAadhaarBackUrl = resolveMemberRegistrationQrUrl(registeredNominee?.nominee_aadhaar_back_url);
+
+  const loadRegisteredNominee = async () => {
+    if (!memberCode.trim()) {
+      setNomineeError('Enter the member code before checking for a registered nominee.');
+      return;
+    }
+
+    setNomineeLoading(true);
+    setNomineeError('');
+    setRegisteredNominee(null);
+    setNomineeSource('');
+    try {
+      const nominee = await getStaffFdApplicationNominee(memberCode);
+      setRegisteredNominee(nominee);
+      setNomineeSource(nominee?.nominee_available ? 'existing' : 'new');
+    } catch (requestError) {
+      setNomineeError(requestError.message || 'Unable to load the registered nominee.');
+    } finally {
+      setNomineeLoading(false);
+    }
+  };
+
+  const handleMemberCodeChange = (event) => {
+    setMemberCode(event.target.value);
+    setRegisteredNominee(null);
+    setNomineeSource('');
+    setNomineeError('');
+    setNomineeName('');
+    setNomineeRelationship('');
+    setNomineeDateOfBirth('');
+    setNomineeAadhaarNumber('');
+    setNomineePanNumber('');
+    setNomineeAadhaarFront(null);
+    setNomineeAadhaarBack(null);
+  };
 
   const handlePaymentMethodChange = (event) => {
     const nextMethod = event.target.value;
@@ -167,6 +219,72 @@ export default function StaffSchemeApplicationModal({ scheme, type, onClose }) {
       return;
     }
 
+    if (isFd) {
+      if (!nomineeSource) {
+        setError('Check the member nominee and select an existing or new nominee.');
+        return;
+      }
+      if (nomineeSource === 'existing' && !registeredNominee?.nominee_available) {
+        setError('The selected registered nominee is no longer available. Check the member nominee again.');
+        return;
+      }
+      if (nomineeSource === 'new') {
+        if (!nomineeName.trim() || !nomineeRelationship.trim() || !nomineeDateOfBirth) {
+          setError('Complete the new nominee name, relationship, and date of birth.');
+          return;
+        }
+        if (!/^\d{12}$/.test(nomineeAadhaarNumber.trim())) {
+          setError('Enter the new nominee Aadhaar number as 12 digits.');
+          return;
+        }
+        if (!nomineeAadhaarFront || !nomineeAadhaarBack) {
+          setError('Upload both front and back images of the new nominee Aadhaar.');
+          return;
+        }
+      }
+
+      const payload = new FormData();
+      payload.append('member_code', memberCode.trim());
+      payload.append('scheme_code', schemeCode);
+      payload.append('deposit_amount', String(depositAmountNumber));
+      payload.append('payment_method', paymentMethod);
+      payload.append('nominee_source', nomineeSource);
+      payload.append('auto_renewal_requested', String(autoRenewalAllowed && autoRenewalRequested));
+      if (nomineeSource === 'new') {
+        payload.append('nominee_name', nomineeName.trim());
+        payload.append('nominee_relationship', nomineeRelationship.trim());
+        payload.append('nominee_date_of_birth', nomineeDateOfBirth);
+        payload.append('nominee_aadhaar_number', nomineeAadhaarNumber.trim());
+        payload.append('nominee_aadhaar_front', nomineeAadhaarFront);
+        payload.append('nominee_aadhaar_back', nomineeAadhaarBack);
+        if (nomineePanNumber.trim()) payload.append('nominee_pan_number', nomineePanNumber.trim().toUpperCase());
+      }
+      if (paymentMethod === 'online') {
+        const trimmedTransactionId = transactionId.trim();
+        if (trimmedTransactionId.length < 3 || trimmedTransactionId.length > 120) {
+          setError('Enter a valid payment transaction ID (3–120 characters).');
+          return;
+        }
+        if (!paymentReceipt) {
+          setError('Upload the payment receipt to continue.');
+          return;
+        }
+        payload.append('payment_transaction_id', trimmedTransactionId);
+        payload.append('payment_screenshot', paymentReceipt);
+      }
+
+      setSubmitting(true);
+      try {
+        await submitStaffSchemeApplication(type, payload);
+        setSubmitted(true);
+      } catch (requestError) {
+        setError(requestError.message || 'Unable to submit the FD/MIS application.');
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+
     const payload = new FormData();
     payload.append('member_code', memberCode.trim());
     payload.append('scheme_code', schemeCode);
@@ -209,7 +327,7 @@ export default function StaffSchemeApplicationModal({ scheme, type, onClose }) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="scheme-application-title"
-        className="w-full max-w-xl overflow-hidden rounded-3xl border border-teal-100 bg-white shadow-2xl"
+        className="w-full max-w-5xl overflow-hidden rounded-3xl border border-teal-100 bg-white shadow-2xl"
       >
         <header className="flex items-start justify-between gap-4 border-b border-teal-100 bg-gradient-to-r from-[#e3faf5] to-[#d4f6ef] p-5 sm:p-6">
           <div>
@@ -255,11 +373,122 @@ export default function StaffSchemeApplicationModal({ scheme, type, onClose }) {
                 required
                 maxLength={40}
                 value={memberCode}
-                onChange={(event) => setMemberCode(event.target.value)}
+                disabled={isFd && nomineeLoading}
+                onChange={isFd ? handleMemberCodeChange : (event) => setMemberCode(event.target.value)}
                 placeholder="Enter the member code"
                 className={INPUT_CLASS}
               />
             </label>
+
+            {isFd && (
+              <section className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                <div className="flex flex-wrap items-end gap-3">
+                  <label className="min-w-52 flex-1 text-sm font-bold text-slate-700">
+                    Nominee source *
+                    <select
+                      name="nominee_source"
+                      required
+                      disabled={nomineeLoading}
+                      value={nomineeSource}
+                      onChange={(event) => {
+                        setNomineeSource(event.target.value);
+                        setError('');
+                      }}
+                      className={INPUT_CLASS}
+                    >
+                      <option value="">Select a nominee</option>
+                      {registeredNominee?.nominee_available && (
+                        <option value="existing">Use registered nominee</option>
+                      )}
+                      <option value="new">Enter a new nominee</option>
+                    </select>
+                  </label>
+                  <button
+                    type="button"
+                    disabled={nomineeLoading || !memberCode.trim()}
+                    onClick={loadRegisteredNominee}
+                    className="inline-flex items-center gap-2 rounded-xl border border-teal-200 bg-white px-4 py-2.5 text-sm font-bold text-teal-800 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {nomineeLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                    {nomineeLoading ? 'Checking...' : 'Check registered nominee'}
+                  </button>
+                </div>
+                {!registeredNominee && !nomineeError && !nomineeSource && (
+                  <p className="text-xs text-slate-500">Choose a new nominee, or check for the member’s registered nominee.</p>
+                )}
+                {registeredNominee?.nominee_available && (
+                  <section className="space-y-4 rounded-xl border border-emerald-200 bg-white p-4">
+                    <h3 className="text-sm font-bold text-slate-800">Registered nominee details</h3>
+                    <dl className="grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <dt className="text-xs font-semibold text-slate-500">Name</dt>
+                        <dd className="mt-1 text-sm font-medium text-slate-800">{registeredNominee.nominee_name || '—'}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-xs font-semibold text-slate-500">Relationship</dt>
+                        <dd className="mt-1 text-sm font-medium text-slate-800">{registeredNominee.nominee_relationship || '—'}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-xs font-semibold text-slate-500">Date of birth</dt>
+                        <dd className="mt-1 text-sm font-medium text-slate-800">{registeredNominee.nominee_date_of_birth || '—'}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-xs font-semibold text-slate-500">Aadhaar number</dt>
+                        <dd className="mt-1 text-sm font-medium text-slate-800">
+                          {registeredNominee.nominee_aadhaar_last4
+                            ? `•••• •••• ${registeredNominee.nominee_aadhaar_last4}`
+                            : 'Not available'}
+                        </dd>
+                      </div>
+                    </dl>
+                    {registeredNominee.nominee_pan_last4 && (
+                      <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                        <p className="text-xs font-semibold text-slate-500">PAN (last four characters)</p>
+                        <p className="mt-1 text-sm font-medium text-slate-800">••••••{registeredNominee.nominee_pan_last4}</p>
+                      </div>
+                    )}
+                    <div>
+                      <h4 className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-600">Aadhaar documents</h4>
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        {[
+                          { label: 'Aadhaar front', url: nomineeAadhaarFrontUrl },
+                          { label: 'Aadhaar back', url: nomineeAadhaarBackUrl },
+                        ].map((document) => (
+                          <div key={document.label} className="rounded-xl border border-slate-200 p-3">
+                            <p className="mb-2 text-xs font-bold text-slate-600">{document.label}</p>
+                            {document.url ? (
+                              <>
+                                <img
+                                  src={document.url}
+                                  alt={`${document.label} preview`}
+                                  referrerPolicy="no-referrer"
+                                  className="h-36 w-full rounded-lg bg-slate-50 object-contain"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => setViewingNomineeDocument(document)}
+                                  className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-xs font-bold text-teal-800 hover:bg-teal-100"
+                                >
+                                  <Eye className="h-3.5 w-3.5" /> View full
+                                </button>
+                              </>
+                            ) : (
+                              <div className="flex h-36 items-center justify-center rounded-lg bg-slate-50 text-xs text-slate-500">
+                                <FileText className="mr-2 h-4 w-4" /> Image unavailable
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </section>
+                )}
+                {registeredNominee && !registeredNominee.nominee_available && (
+                  <p className="text-xs text-amber-700">No registered nominee was found. Enter a new nominee to continue.</p>
+                )}
+                {nomineeError && <p role="alert" className="text-xs font-medium text-rose-700">{nomineeError}</p>}
+              </section>
+            )}
 
             {isInvestment ? (
               <>
@@ -327,8 +556,105 @@ export default function StaffSchemeApplicationModal({ scheme, type, onClose }) {
                   />
                 </label>
 
-                <fieldset className="space-y-3 rounded-2xl border border-slate-200 p-4">
-                  <legend className="px-1 text-sm font-bold text-slate-700">Nominee details</legend>
+                {isFd ? nomineeSource === 'existing' ? (
+                  <fieldset className="rounded-2xl border border-slate-200 bg-emerald-50 p-4">
+                    <legend className="px-1 text-sm font-bold text-slate-700">Registered nominee</legend>
+                    <p className="text-sm text-slate-700">
+                      This application will use the member’s registered nominee. Aadhaar details remain masked.
+                    </p>
+                  </fieldset>
+                ) : nomineeSource === 'new' ? (
+                  <fieldset className="space-y-3 rounded-2xl border border-slate-200 p-4">
+                    <legend className="px-1 text-sm font-bold text-slate-700">New nominee details</legend>
+                    <label className="block text-sm font-bold text-slate-700">
+                      Nominee name *
+                      <input
+                        name="nominee_name"
+                        required
+                        minLength={2}
+                        maxLength={150}
+                        value={nomineeName}
+                        onChange={(event) => setNomineeName(event.target.value)}
+                        className={INPUT_CLASS}
+                      />
+                    </label>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <label className="block text-sm font-bold text-slate-700">
+                        Relationship *
+                        <input
+                          name="nominee_relationship"
+                          required
+                          minLength={2}
+                          maxLength={60}
+                          value={nomineeRelationship}
+                          onChange={(event) => setNomineeRelationship(event.target.value)}
+                          className={INPUT_CLASS}
+                        />
+                      </label>
+                      <label className="block text-sm font-bold text-slate-700">
+                        Date of birth *
+                        <input
+                          name="nominee_date_of_birth"
+                          type="date"
+                          required
+                          value={nomineeDateOfBirth}
+                          onChange={(event) => setNomineeDateOfBirth(event.target.value)}
+                          className={INPUT_CLASS}
+                        />
+                      </label>
+                    </div>
+                    <label className="block text-sm font-bold text-slate-700">
+                      Aadhaar number *
+                      <input
+                        name="nominee_aadhaar_number"
+                        required
+                        inputMode="numeric"
+                        pattern="[0-9]{12}"
+                        maxLength={12}
+                        value={nomineeAadhaarNumber}
+                        onChange={(event) => setNomineeAadhaarNumber(event.target.value)}
+                        className={INPUT_CLASS}
+                      />
+                    </label>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <label className="block text-sm font-bold text-slate-700">
+                        Aadhaar front image *
+                        <input
+                          name="nominee_aadhaar_front"
+                          type="file"
+                          accept="image/*"
+                          required
+                          onChange={(event) => setNomineeAadhaarFront(event.target.files?.[0] || null)}
+                          className={INPUT_CLASS}
+                        />
+                      </label>
+                      <label className="block text-sm font-bold text-slate-700">
+                        Aadhaar back image *
+                        <input
+                          name="nominee_aadhaar_back"
+                          type="file"
+                          accept="image/*"
+                          required
+                          onChange={(event) => setNomineeAadhaarBack(event.target.files?.[0] || null)}
+                          className={INPUT_CLASS}
+                        />
+                      </label>
+                    </div>
+                    <label className="block text-sm font-bold text-slate-700">
+                      PAN number
+                      <input
+                        name="nominee_pan_number"
+                        maxLength={10}
+                        value={nomineePanNumber}
+                        onChange={(event) => setNomineePanNumber(event.target.value.toUpperCase())}
+                        placeholder="Optional"
+                        className={INPUT_CLASS}
+                      />
+                    </label>
+                  </fieldset>
+                ) : null : (
+                  <fieldset className="space-y-3 rounded-2xl border border-slate-200 p-4">
+                    <legend className="px-1 text-sm font-bold text-slate-700">Nominee details</legend>
                   <label className="block text-sm font-bold text-slate-700">
                     Nominee name *
                     <input
@@ -378,7 +704,28 @@ export default function StaffSchemeApplicationModal({ scheme, type, onClose }) {
                       className={INPUT_CLASS}
                     />
                   </label>
-                </fieldset>
+                  </fieldset>
+                )}
+
+                {isFd && (
+                  <div className="space-y-3 rounded-2xl border border-slate-200 p-4">
+                    <p className="text-sm font-bold text-slate-700">
+                      Interest payout frequency: {scheme.interest_payout_frequency || scheme.payout_frequency || 'As specified by scheme'}
+                    </p>
+                    {autoRenewalAllowed && (
+                      <label className="flex items-center gap-3 text-sm font-bold text-slate-700">
+                        <input
+                          name="auto_renewal_requested"
+                          type="checkbox"
+                          checked={autoRenewalRequested}
+                          onChange={(event) => setAutoRenewalRequested(event.target.checked)}
+                          className="h-4 w-4 accent-teal-600"
+                        />
+                        Request auto-renewal
+                      </label>
+                    )}
+                  </div>
+                )}
 
                 <label className="block text-sm font-bold text-slate-700">
                   Payment method *
@@ -504,6 +851,37 @@ export default function StaffSchemeApplicationModal({ scheme, type, onClose }) {
           </form>
         )}
       </section>
+      {viewingNomineeDocument && (
+        <div
+          className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/80 p-4"
+          onMouseDown={(event) => event.target === event.currentTarget && setViewingNomineeDocument(null)}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Full size ${viewingNomineeDocument.label}`}
+            className="w-full max-w-4xl rounded-2xl bg-white p-4 shadow-2xl sm:p-6"
+          >
+            <header className="mb-4 flex items-center justify-between gap-4">
+              <h2 className="text-lg font-bold text-slate-900">{viewingNomineeDocument.label}</h2>
+              <button
+                type="button"
+                onClick={() => setViewingNomineeDocument(null)}
+                aria-label="Close full-size nominee document"
+                className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </header>
+            <img
+              src={viewingNomineeDocument.url}
+              alt={`${viewingNomineeDocument.label} full size`}
+              referrerPolicy="no-referrer"
+              className="mx-auto max-h-[75vh] max-w-full object-contain"
+            />
+          </section>
+        </div>
+      )}
     </div>
   );
 }
