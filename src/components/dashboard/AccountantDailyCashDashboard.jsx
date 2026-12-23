@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowDownLeft,
+  ArrowUp,
   ArrowUpRight,
   BadgeCheck,
   Briefcase,
@@ -215,8 +216,8 @@ function formatBankTransactionType(value) {
   const norm = normalizeType(value);
   if (!norm) return '—';
   const labels = {
-    super_admin_credit: 'Super Admin Credit',
-    admin_credit: 'Super Admin Credit',
+    super_admin_credit: 'Head Office Credit',
+    admin_credit: 'Head Office Credit',
     cash_day_opening: 'Cash Day Opening',
     opening_cash: 'Cash Day Opening',
     additional_opening_cash: 'Additional Opening Cash',
@@ -770,6 +771,14 @@ export default function AccountantDailyCashDashboard({ staffData = {}, onRefresh
     const seenBankKeys = new Set();
     const combinedBankRows = [...balanceBankRows, ...reportBankRows, ...topBankRows].filter(({ day, tx }) => {
       if (!tx || typeof tx !== 'object') return false;
+      const typeNorm = normalizeType(tx.transaction_type);
+      if (
+        typeNorm === 'head_office_transfer' ||
+        typeNorm === 'super_admin_credit' ||
+        typeNorm === 'admin_credit'
+      ) {
+        return false;
+      }
       const txDate = toISTDateISO(tx.business_date || tx.occurred_at || tx.transaction_date || tx.created_at || day?.business_date);
       if (txDate && (txDate < activeFromDate || txDate > activeToDate)) return false;
       const key = tx.id ?? tx.transaction_id;
@@ -1007,9 +1016,35 @@ export default function AccountantDailyCashDashboard({ staffData = {}, onRefresh
   const branchCode = staffData?.branch?.branch_code || bankData?.branch_code || activeDay?.branch_code || '—';
   const staffId = staffData?.staff_code || (staffData?.staff_id ? `STF-${staffData.staff_id}` : '—');
   const userRole = staffData?.staff_role?.name || staffData?.role || 'Branch Accountant';
+  const topAnchorRef = useRef(null);
+  const [showScrollTop, setShowScrollTop] = useState(false);
+
+  useEffect(() => {
+    const mainEl = topAnchorRef.current?.closest('main') || document.querySelector('main');
+    const updateScroll = () => {
+      const winY = window.scrollY || document.documentElement.scrollTop || 0;
+      const mainY = mainEl ? mainEl.scrollTop : 0;
+      setShowScrollTop(winY > 280 || mainY > 280);
+    };
+    updateScroll();
+    window.addEventListener('scroll', updateScroll, { passive: true });
+    if (mainEl) mainEl.addEventListener('scroll', updateScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', updateScroll);
+      if (mainEl) mainEl.removeEventListener('scroll', updateScroll);
+    };
+  }, []);
+
+  const handleScrollToTop = () => {
+    const mainEl = topAnchorRef.current?.closest('main') || document.querySelector('main');
+    if (mainEl && mainEl.scrollTop > 0) {
+      mainEl.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   return (
-    <div className="space-y-6">
+    <div ref={topAnchorRef} className="space-y-6">
       {/* 1. Dashboard Header */}
       <header className="rounded-3xl border border-teal-200/80 bg-gradient-to-r from-[#d8f6f0] via-[#e7fbf6] to-[#cdf4ec] p-5 shadow-xs sm:p-7">
         <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
@@ -1198,7 +1233,7 @@ export default function AccountantDailyCashDashboard({ staffData = {}, onRefresh
 
         <article className="rounded-2xl border border-emerald-200/80 bg-emerald-50/30 p-5 shadow-xs">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-bold uppercase tracking-wide text-emerald-800">Super Admin Credited Amount</span>
+            <span className="text-xs font-bold uppercase tracking-wide text-emerald-800">Head Office Credited Amount</span>
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
               <Landmark className="h-4 w-4" />
             </span>
@@ -1381,187 +1416,139 @@ export default function AccountantDailyCashDashboard({ staffData = {}, onRefresh
         </div>
       </SectionShell>
 
-      {/* 4. Bank Balance & Bank Transaction History */}
+      {/* Cash Day Status & Workflow */}
       <SectionShell
-        title="Branch Bank Balance & Transaction History"
-        subtitle="Live branch bank account balance and bank-level credits and debits."
-        icon={Wallet}
-        action={
-          <button
-            type="button"
-            onClick={() => void loadBankBalance(bankOffset)}
-            disabled={bankState.status === 'loading'}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-teal-200 bg-white px-3 py-2 text-xs font-bold text-teal-800 hover:bg-teal-50 disabled:opacity-50"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${bankState.status === 'loading' ? 'animate-spin' : ''}`} />
-            Refresh
-          </button>
-        }
+        title="Cash Day Status & Workflow"
+        subtitle="Current cash day lifecycle statuses and period-level approval counts."
+        icon={BadgeCheck}
       >
-        <ErrorBanner message={bankState.error} onRetry={() => void loadBankBalance(bankOffset)} />
-
-        <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
           {[
-            { label: 'Current Bank Balance', value: formatCurrency(bankData?.current_balance), accent: true },
-            { label: 'Branch Name', value: bankData?.branch_name || branchName },
-            { label: 'Branch Code', value: bankData?.branch_code || branchCode, mono: true },
-            { label: 'Super Admin Credited Amount', value: formatCurrency(superAdminCreditedAmount), green: true },
-            { label: 'Total Bank Transactions', value: formatCount(bankTotalTransactions, String(bankTransactions.length)) },
-          ].map((m) => (
-            <div
-              key={m.label}
-              className={`rounded-xl border p-3.5 ${
-                m.accent ? 'border-teal-200 bg-teal-50/60' : 'border-slate-200 bg-slate-50/50'
-              }`}
-            >
-              <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">{m.label}</p>
-              <p
-                className={`mt-1.5 truncate text-sm font-black sm:text-base ${
-                  m.mono ? 'font-mono text-slate-800' : m.green ? 'text-emerald-700' : 'text-slate-900'
-                }`}
-                title={String(m.value)}
-              >
-                {m.value}
-              </p>
+            {
+              label: 'Cash Day Status',
+              value: liveTodayStatusDay?.status || 'Not Opened',
+              icon: String(liveTodayStatusDay?.status || '').toLowerCase() === 'open' ? Unlock : Lock,
+            },
+            {
+              label: 'Accountant Approval',
+              value: liveTodayStatusDay?.accountant_approval_status || 'Not Submitted',
+            },
+            {
+              label: 'Opening Cash Allocation',
+              value: liveTodayStatusDay?.opening_accepted_at
+                ? 'Accepted'
+                : liveTodayStatusDay?.opening_submitted_at
+                  ? 'Pending Cashier'
+                  : 'Not Submitted',
+            },
+            {
+              label: 'Closing Submission',
+              value: isClosingSubmitted ? 'Submitted' : 'Not Submitted',
+            },
+            {
+              label: 'Closing Approval',
+              value: liveTodayStatusDay?.closing_approved_at
+                ? 'Approved'
+                : isClosingSubmitted
+                  ? 'Pending Review'
+                  : 'Not Submitted',
+            },
+          ].map((step) => (
+            <div key={step.label} className="rounded-xl border border-slate-200 bg-slate-50/50 p-3.5">
+              <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">{step.label}</p>
+              <div className="mt-2">
+                <StatusBadge value={step.value} />
+              </div>
             </div>
           ))}
         </div>
 
-        <p className="mb-3 text-xs font-semibold text-slate-500">
-          Showing bank transactions for:{' '}
-          <span className="text-slate-800">
-            {appliedRange
-              ? activeFromDate === activeToDate
-                ? formatDate(activeFromDate)
-                : `${formatDate(activeFromDate)} – ${formatDate(activeToDate)}`
-              : `${formatDate(todayDate)} (Today)`}
-          </span>
-        </p>
-
-        {bankState.status === 'loading' && !bankTransactions.length ? (
-          <div className="flex items-center justify-center gap-2 py-8 text-sm text-slate-500">
-            <Loader2 className="h-4 w-4 animate-spin text-teal-700" />
-            Loading bank transactions...
-          </div>
-        ) : bankTransactions.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-slate-200 p-8 text-center text-sm text-slate-500">
-            No bank transactions found for this branch.
-          </p>
-        ) : (
-          <>
-            <div className="overflow-x-auto rounded-xl border border-slate-200">
-              <table className="w-full min-w-[64rem] text-left text-xs sm:text-sm">
-                <thead className="bg-slate-50 text-[11px] font-bold uppercase tracking-wide text-slate-500">
-                  <tr>
-                    <th className="border-b border-slate-200 px-3 py-3">Business Date</th>
-                    <th className="border-b border-slate-200 px-3 py-3">Transaction Type</th>
-                    <th className="border-b border-slate-200 px-3 py-3">Direction</th>
-                    <th className="border-b border-slate-200 px-3 py-3">Amount</th>
-                    <th className="border-b border-slate-200 px-3 py-3">Balance After</th>
-                    <th className="border-b border-slate-200 px-3 py-3">Performed By</th>
-                    <th className="border-b border-slate-200 px-3 py-3">Date &amp; Time</th>
-                    <th className="border-b border-slate-200 px-3 py-3">Notes</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {bankTransactions.map((tx, idx) => {
-                    const dir = formatDirection(tx.direction || tx.transaction_direction, tx.transaction_type);
-                    const isCredit = dir === 'Credit';
-                    const isDebit = dir === 'Debit';
-                    return (
-                      <tr key={tx.id ?? tx.transaction_id ?? `bank-tx-${idx}`} className="hover:bg-teal-50/30">
-                        <td className="whitespace-nowrap px-3 py-3 text-slate-600">
-                          {formatDate(tx.business_date || tx.occurred_at || tx.created_at)}
-                        </td>
-                        <td className="px-3 py-3 font-semibold text-slate-800">
-                          {formatBankTransactionType(tx.transaction_type)}
-                        </td>
-                        <td className="px-3 py-3">
-                          <span
-                            className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-bold ${
-                              isCredit
-                                ? 'bg-emerald-50 text-emerald-700'
-                                : isDebit
-                                  ? 'bg-rose-50 text-rose-700'
-                                  : 'bg-slate-100 text-slate-600'
-                            }`}
-                          >
-                            {dir}
-                          </span>
-                        </td>
-                        <td
-                          className={`whitespace-nowrap px-3 py-3 font-bold tabular-nums ${
-                            isCredit ? 'text-emerald-700' : isDebit ? 'text-rose-700' : 'text-slate-800'
-                          }`}
-                        >
-                          {isCredit ? '+' : isDebit ? '-' : ''}
-                          {formatCurrency(Math.abs(Number(tx.amount || 0)))}
-                        </td>
-                        <td className="whitespace-nowrap px-3 py-3 font-semibold tabular-nums text-slate-800">
-                          {formatCurrency(tx.balance_after)}
-                        </td>
-                        <td className="px-3 py-3 text-slate-600">
-                          {tx.performed_by_name || tx.actor_name || tx.created_by_name || '—'}
-                        </td>
-                        <td className="whitespace-nowrap px-3 py-3 text-slate-600">
-                          {formatDate(tx.occurred_at || tx.transaction_date || tx.created_at, true)}
-                        </td>
-                        <td className="max-w-xs truncate px-3 py-3 text-slate-600" title={tx.note || tx.notes || ''}>
-                          {tx.note || tx.notes || '—'}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          {[
+            { label: 'Total Cash Days', key: 'total_cash_days', tone: 'border-teal-200 bg-teal-50/50 text-teal-900' },
+            { label: 'Accountant Approved Days', key: 'total_accountant_approved_days', tone: 'border-emerald-200 bg-emerald-50/40 text-emerald-900' },
+            { label: 'Accountant Pending Days', key: 'total_accountant_pending_days', tone: 'border-amber-200 bg-amber-50/40 text-amber-900' },
+            { label: 'Not Submitted Days', key: 'total_accountant_not_submitted_days', tone: 'border-slate-200 bg-slate-50 text-slate-900' },
+            { label: 'Returned Days', key: 'total_accountant_returned_days', tone: 'border-rose-200 bg-rose-50/40 text-rose-900' },
+          ].map((stat) => (
+            <div key={stat.key} className={`rounded-xl border p-3.5 ${stat.tone}`}>
+              <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">{stat.label}</p>
+              <p className="mt-1.5 text-xl font-black tabular-nums">
+                {formatCount(getSummaryValue(report, stat.key))}
+              </p>
             </div>
-
-            {bankTransactions.length > 0 && (
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
-                <span>
-                  Showing {formatCount(bankOffset + 1)}–{formatCount(bankOffset + bankTransactions.length)}
-                  {Number.isFinite(Number(bankTotalTransactions)) && Number(bankTotalTransactions) > 0
-                    ? ` of ${formatCount(bankTotalTransactions)}`
-                    : ''}
-                </span>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setBankOffset((prev) => Math.max(0, prev - bankLimit))}
-                    disabled={bankState.status === 'loading' || bankOffset === 0}
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 font-bold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    <ChevronLeft className="h-3.5 w-3.5" />
-                    Previous
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setBankOffset((prev) => prev + bankLimit)}
-                    disabled={bankState.status === 'loading' || !bankHasNextPage}
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 font-bold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    Next
-                    <ChevronRight className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              </div>
-            )}
-          </>
-        )}
+          ))}
+        </div>
       </SectionShell>
 
-      {/* 5. Opening Cash Allocation History */}
+      {/* Cash Transaction Summary */}
+      <SectionShell
+        title="Cash Transaction Summary"
+        subtitle="Category-wise cash breakdown and verified transaction totals."
+        icon={Layers}
+      >
+        <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+            <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Total Verified Transactions</p>
+            <p className="mt-1.5 text-lg font-black tabular-nums text-slate-900">
+              {formatCount(getSummaryValue(report, 'total_verified_transactions'))}
+            </p>
+          </div>
+          <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/40 p-3.5">
+            <p className="text-[10px] font-bold uppercase tracking-wide text-emerald-700">Total Cash Received</p>
+            <p className="mt-1.5 text-lg font-black tabular-nums text-emerald-800">
+              {formatCurrency(totalCashReceivedAmount)}
+            </p>
+            <p className="text-xs text-emerald-700">{formatCount(totalCashReceivedCount)} transactions</p>
+          </div>
+          <div className="rounded-xl border border-rose-200/80 bg-rose-50/40 p-3.5">
+            <p className="text-[10px] font-bold uppercase tracking-wide text-rose-700">Total Cash Withdrawal</p>
+            <p className="mt-1.5 text-lg font-black tabular-nums text-rose-800">
+              {formatCurrency(totalCashWithdrawalAmount)}
+            </p>
+            <p className="text-xs text-rose-700">{formatCount(totalCashWithdrawalCount)} transactions</p>
+          </div>
+          <div className="rounded-xl border border-teal-200/80 bg-teal-50/50 p-3.5">
+            <p className="text-[10px] font-bold uppercase tracking-wide text-teal-800">Net Cash Movement</p>
+            <p className="mt-1.5 text-lg font-black tabular-nums text-slate-900">
+              {formatCurrency(netCashMovement)}
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {categoryBreakdown.map((cat) => (
+            <article key={cat.key} className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
+              <h3 className="truncate text-sm font-bold text-slate-800" title={cat.label}>
+                {cat.label}
+              </h3>
+              <dl className="mt-3 grid grid-cols-2 gap-2">
+                <div>
+                  <dt className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Total Amount</dt>
+                  <dd className="mt-1 text-sm font-black tabular-nums text-slate-900">{formatCurrency(cat.amount)}</dd>
+                </div>
+                <div>
+                  <dt className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Count</dt>
+                  <dd className="mt-1 text-sm font-black tabular-nums text-slate-900">{formatCount(cat.count)}</dd>
+                </div>
+              </dl>
+            </article>
+          ))}
+        </div>
+      </SectionShell>
+
+      {/* Opening Cash Allocation History */}
       <SectionShell
         title="Opening Cash Allocation History"
         subtitle="Chronological log of initial and additional opening cash allocations."
         icon={Coins}
         action={
-          <div className="rounded-xl border border-teal-200 bg-teal-50 px-3.5 py-2 text-right">
-            <span className="block text-[10px] font-bold uppercase tracking-wide text-teal-700">
+          <div className="rounded-xl border border-rose-200 bg-rose-50/70 px-3.5 py-2 text-right">
+            <span className="block text-[10px] font-bold uppercase tracking-wide text-rose-700">
               Total Accepted Opening Cash
             </span>
-            <span className="text-sm font-black tabular-nums text-slate-900">
-              {formatCurrency(displayedTotalAcceptedOpeningCash)}
+            <span className="text-sm font-black tabular-nums text-rose-700">
+              - {formatCurrency(displayedTotalAcceptedOpeningCash)}
             </span>
           </div>
         }
@@ -1644,62 +1631,203 @@ export default function AccountantDailyCashDashboard({ staffData = {}, onRefresh
         )}
       </SectionShell>
 
-      {/* 6. Cash Transaction Summary */}
+      {/* 4. Bank Balance & Bank Transaction History */}
       <SectionShell
-        title="Cash Transaction Summary"
-        subtitle="Category-wise cash breakdown and verified transaction totals."
-        icon={Layers}
+        title="Branch Bank Balance & Transaction History"
+        subtitle="Live branch bank account balance and bank-level credits and debits."
+        icon={Wallet}
+        action={
+          <button
+            type="button"
+            onClick={() => void loadBankBalance(bankOffset)}
+            disabled={bankState.status === 'loading'}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-teal-200 bg-white px-3 py-2 text-xs font-bold text-teal-800 hover:bg-teal-50 disabled:opacity-50"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${bankState.status === 'loading' ? 'animate-spin' : ''}`} />
+            Refresh
+          </button>
+        }
       >
-        <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
-            <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Total Verified Transactions</p>
-            <p className="mt-1.5 text-lg font-black tabular-nums text-slate-900">
-              {formatCount(getSummaryValue(report, 'total_verified_transactions'))}
-            </p>
-          </div>
-          <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/40 p-3.5">
-            <p className="text-[10px] font-bold uppercase tracking-wide text-emerald-700">Total Cash Received</p>
-            <p className="mt-1.5 text-lg font-black tabular-nums text-emerald-800">
-              {formatCurrency(totalCashReceivedAmount)}
-            </p>
-            <p className="text-xs text-emerald-700">{formatCount(totalCashReceivedCount)} transactions</p>
-          </div>
-          <div className="rounded-xl border border-rose-200/80 bg-rose-50/40 p-3.5">
-            <p className="text-[10px] font-bold uppercase tracking-wide text-rose-700">Total Cash Withdrawal</p>
-            <p className="mt-1.5 text-lg font-black tabular-nums text-rose-800">
-              {formatCurrency(totalCashWithdrawalAmount)}
-            </p>
-            <p className="text-xs text-rose-700">{formatCount(totalCashWithdrawalCount)} transactions</p>
-          </div>
-          <div className="rounded-xl border border-teal-200/80 bg-teal-50/50 p-3.5">
-            <p className="text-[10px] font-bold uppercase tracking-wide text-teal-800">Net Cash Movement</p>
-            <p className="mt-1.5 text-lg font-black tabular-nums text-slate-900">
-              {formatCurrency(netCashMovement)}
-            </p>
-          </div>
-        </div>
+        <ErrorBanner message={bankState.error} onRetry={() => void loadBankBalance(bankOffset)} />
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {categoryBreakdown.map((cat) => (
-            <article key={cat.key} className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
-              <h3 className="truncate text-sm font-bold text-slate-800" title={cat.label}>
-                {cat.label}
-              </h3>
-              <dl className="mt-3 grid grid-cols-2 gap-2">
-                <div>
-                  <dt className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Total Amount</dt>
-                  <dd className="mt-1 text-sm font-black tabular-nums text-slate-900">{formatCurrency(cat.amount)}</dd>
-                </div>
-                <div>
-                  <dt className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Count</dt>
-                  <dd className="mt-1 text-sm font-black tabular-nums text-slate-900">{formatCount(cat.count)}</dd>
-                </div>
-              </dl>
-            </article>
+        <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          {[
+            { label: 'Current Bank Balance', value: formatCurrency(bankData?.current_balance), accent: true },
+            { label: 'Branch Name', value: bankData?.branch_name || branchName },
+            { label: 'Branch Code', value: bankData?.branch_code || branchCode, mono: true },
+            { label: 'Head Office Credited Amount', value: formatCurrency(superAdminCreditedAmount), green: true },
+            { label: 'Total Bank Transactions', value: formatCount(bankTotalTransactions, String(bankTransactions.length)) },
+          ].map((m) => (
+            <div
+              key={m.label}
+              className={`rounded-xl border p-3.5 ${
+                m.accent ? 'border-teal-200 bg-teal-50/60' : 'border-slate-200 bg-slate-50/50'
+              }`}
+            >
+              <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">{m.label}</p>
+              <p
+                className={`mt-1.5 truncate text-sm font-black sm:text-base ${
+                  m.mono ? 'font-mono text-slate-800' : m.green ? 'text-emerald-700' : 'text-slate-900'
+                }`}
+                title={String(m.value)}
+              >
+                {m.value}
+              </p>
+            </div>
           ))}
         </div>
+
+        <p className="mb-3 text-xs font-semibold text-slate-500">
+          Showing bank transactions for:{' '}
+          <span className="text-slate-800">
+            {appliedRange
+              ? activeFromDate === activeToDate
+                ? formatDate(activeFromDate)
+                : `${formatDate(activeFromDate)} – ${formatDate(activeToDate)}`
+              : `${formatDate(todayDate)} (Today)`}
+          </span>
+        </p>
+
+        {bankState.status === 'loading' && !bankTransactions.length ? (
+          <div className="flex items-center justify-center gap-2 py-8 text-sm text-slate-500">
+            <Loader2 className="h-4 w-4 animate-spin text-teal-700" />
+            Loading bank transactions...
+          </div>
+        ) : bankTransactions.length === 0 ? (
+          <p className="rounded-xl border border-dashed border-slate-200 p-8 text-center text-sm text-slate-500">
+            No bank transactions found for this branch.
+          </p>
+        ) : (
+          <>
+            <div className="overflow-x-auto rounded-xl border border-slate-200">
+              <table className="w-full min-w-[64rem] text-left text-xs sm:text-sm">
+                <thead className="bg-slate-50 text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                  <tr>
+                    <th className="border-b border-slate-200 px-3 py-3">Business Date</th>
+                    <th className="border-b border-slate-200 px-3 py-3">Transaction Type</th>
+                    <th className="border-b border-slate-200 px-3 py-3">Direction</th>
+                    <th className="border-b border-slate-200 px-3 py-3">Amount</th>
+                    <th className="border-b border-slate-200 px-3 py-3">Balance After</th>
+                    <th className="border-b border-slate-200 px-3 py-3">Performed By</th>
+                    <th className="border-b border-slate-200 px-3 py-3">Date &amp; Time</th>
+                    <th className="border-b border-slate-200 px-3 py-3">Notes</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {bankTransactions.map((tx, idx) => {
+                    const dir = formatDirection(tx.direction || tx.transaction_direction, tx.transaction_type);
+                    const isCredit = dir === 'Credit';
+                    const isDebit = dir === 'Debit';
+                    const txTypeNorm = normalizeType(tx.transaction_type);
+                    const isOpeningRow = txTypeNorm === 'cash_day_opening' || txTypeNorm === 'opening';
+                    let rowInitialBalance =
+                      tx.balance_before ??
+                      tx.initial_bank_balance ??
+                      tx.initial_balance ??
+                      tx.opening_balance ??
+                      activeDay?.bank_balance_before_opening ??
+                      activeDay?.bank_balance_at_start ??
+                      null;
+                    if ((rowInitialBalance === null || rowInitialBalance === undefined || rowInitialBalance === '') && isOpeningRow) {
+                      const afterNum = Number(String(tx.balance_after ?? '').replace(/[₹,\s]/g, ''));
+                      const amtNum = Number(String(tx.amount ?? '').replace(/[₹,\s]/g, ''));
+                      if (Number.isFinite(afterNum) && Number.isFinite(amtNum)) {
+                        rowInitialBalance = isCredit ? afterNum - Math.abs(amtNum) : afterNum + Math.abs(amtNum);
+                      }
+                    }
+                    const hasRowInitial =
+                      isOpeningRow &&
+                      rowInitialBalance !== null &&
+                      rowInitialBalance !== undefined &&
+                      rowInitialBalance !== '';
+                    return (
+                      <tr key={tx.id ?? tx.transaction_id ?? `bank-tx-${idx}`} className="hover:bg-teal-50/30">
+                        <td className="whitespace-nowrap px-3 py-3 text-slate-600">
+                          {formatDate(tx.business_date || tx.occurred_at || tx.created_at)}
+                        </td>
+                        <td className="px-3 py-3 font-semibold text-slate-800">
+                          {formatBankTransactionType(tx.transaction_type)}
+                        </td>
+                        <td className="px-3 py-3">
+                          <span
+                            className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                              isCredit
+                                ? 'bg-emerald-50 text-emerald-700'
+                                : isDebit
+                                  ? 'bg-rose-50 text-rose-700'
+                                  : 'bg-slate-100 text-slate-600'
+                            }`}
+                          >
+                            {dir}
+                          </span>
+                        </td>
+                        <td
+                          className={`whitespace-nowrap px-3 py-3 font-bold tabular-nums ${
+                            isCredit ? 'text-emerald-700' : isDebit ? 'text-rose-700' : 'text-slate-800'
+                          }`}
+                        >
+                          {isCredit ? '+' : isDebit ? '-' : ''}
+                          {formatCurrency(Math.abs(Number(tx.amount || 0)))}
+                          {hasRowInitial && (
+                            <span className="mt-1 block text-xs font-semibold text-slate-600">
+                              (Initial bank balance : {formatCurrency(rowInitialBalance)})
+                            </span>
+                          )}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-3 font-semibold tabular-nums text-slate-800">
+                          {formatCurrency(tx.balance_after)}
+                        </td>
+                        <td className="px-3 py-3 text-slate-600">
+                          {tx.performed_by_name || tx.actor_name || tx.created_by_name || '—'}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-3 text-slate-600">
+                          {formatDate(tx.occurred_at || tx.transaction_date || tx.created_at, true)}
+                        </td>
+                        <td className="max-w-xs truncate px-3 py-3 text-slate-600" title={tx.note || tx.notes || ''}>
+                          {tx.note || tx.notes || '—'}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {bankTransactions.length > 0 && (
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
+                <span>
+                  Showing {formatCount(bankOffset + 1)}–{formatCount(bankOffset + bankTransactions.length)}
+                  {Number.isFinite(Number(bankTotalTransactions)) && Number(bankTotalTransactions) > 0
+                    ? ` of ${formatCount(bankTotalTransactions)}`
+                    : ''}
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setBankOffset((prev) => Math.max(0, prev - bankLimit))}
+                    disabled={bankState.status === 'loading' || bankOffset === 0}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 font-bold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                    Previous
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBankOffset((prev) => prev + bankLimit)}
+                    disabled={bankState.status === 'loading' || !bankHasNextPage}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 font-bold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    Next
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
+          </>
+        )}
       </SectionShell>
 
+      {/* 5. Opening Cash Allocation History */}
       {/* 7. Individual Cash Transactions */}
       <SectionShell
         title="Individual Cash Transactions"
@@ -1734,6 +1862,38 @@ export default function AccountantDailyCashDashboard({ staffData = {}, onRefresh
           </div>
         }
       >
+        <div className="mb-4 rounded-xl border border-teal-200/80 bg-teal-50/30 p-3.5">
+          <p className="mb-2.5 text-[11px] font-black uppercase tracking-wider text-teal-800">
+            Expected Closing Formula
+          </p>
+          <dl className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-lg border border-slate-200/80 bg-white px-3 py-2.5">
+              <dt className="text-[11px] font-semibold text-slate-500">Total Accepted Opening Cash</dt>
+              <dd className="mt-1 text-sm font-black tabular-nums text-slate-900">
+                {formatCurrency(displayedTotalAcceptedOpeningCash)}
+              </dd>
+            </div>
+            <div className="rounded-lg border border-emerald-200/80 bg-emerald-50/40 px-3 py-2.5">
+              <dt className="text-[11px] font-semibold text-emerald-700">+ Total Cash Received</dt>
+              <dd className="mt-1 text-sm font-black tabular-nums text-emerald-700">
+                {formatCurrency(totalCashReceivedAmount)}
+              </dd>
+            </div>
+            <div className="rounded-lg border border-rose-200/80 bg-rose-50/40 px-3 py-2.5">
+              <dt className="text-[11px] font-semibold text-rose-700">- Total Cash Withdrawn</dt>
+              <dd className="mt-1 text-sm font-black tabular-nums text-rose-700">
+                {formatCurrency(totalCashWithdrawalAmount)}
+              </dd>
+            </div>
+            <div className="rounded-lg border border-teal-300 bg-teal-50/70 px-3 py-2.5">
+              <dt className="text-[11px] font-bold text-teal-900">= Expected Closing Amount</dt>
+              <dd className="mt-1 text-base font-black tabular-nums text-teal-900">
+                {formatCurrency(expectedClosingAmount)}
+              </dd>
+            </div>
+          </dl>
+        </div>
+
         <p className="mb-3 text-xs font-semibold text-slate-500">
           Showing transactions for:{' '}
           <span className="text-slate-800">
@@ -1869,71 +2029,6 @@ export default function AccountantDailyCashDashboard({ staffData = {}, onRefresh
             )}
           </>
         )}
-      </SectionShell>
-
-      {/* 8. Cash Day Status & Workflow */}
-      <SectionShell
-        title="Cash Day Status & Workflow"
-        subtitle="Current cash day lifecycle statuses and period-level approval counts."
-        icon={BadgeCheck}
-      >
-        <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
-          {[
-            {
-              label: 'Cash Day Status',
-              value: liveTodayStatusDay?.status || 'Not Opened',
-              icon: String(liveTodayStatusDay?.status || '').toLowerCase() === 'open' ? Unlock : Lock,
-            },
-            {
-              label: 'Accountant Approval',
-              value: liveTodayStatusDay?.accountant_approval_status || 'Not Submitted',
-            },
-            {
-              label: 'Opening Cash Allocation',
-              value: liveTodayStatusDay?.opening_accepted_at
-                ? 'Accepted'
-                : liveTodayStatusDay?.opening_submitted_at
-                  ? 'Pending Cashier'
-                  : 'Not Submitted',
-            },
-            {
-              label: 'Closing Submission',
-              value: isClosingSubmitted ? 'Submitted' : 'Not Submitted',
-            },
-            {
-              label: 'Closing Approval',
-              value: liveTodayStatusDay?.closing_approved_at
-                ? 'Approved'
-                : isClosingSubmitted
-                  ? 'Pending Review'
-                  : 'Not Submitted',
-            },
-          ].map((step) => (
-            <div key={step.label} className="rounded-xl border border-slate-200 bg-slate-50/50 p-3.5">
-              <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">{step.label}</p>
-              <div className="mt-2">
-                <StatusBadge value={step.value} />
-              </div>
-            </div>
-          ))}
-        </div>
-
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-          {[
-            { label: 'Total Cash Days', key: 'total_cash_days', tone: 'border-teal-200 bg-teal-50/50 text-teal-900' },
-            { label: 'Accountant Approved Days', key: 'total_accountant_approved_days', tone: 'border-emerald-200 bg-emerald-50/40 text-emerald-900' },
-            { label: 'Accountant Pending Days', key: 'total_accountant_pending_days', tone: 'border-amber-200 bg-amber-50/40 text-amber-900' },
-            { label: 'Not Submitted Days', key: 'total_accountant_not_submitted_days', tone: 'border-slate-200 bg-slate-50 text-slate-900' },
-            { label: 'Returned Days', key: 'total_accountant_returned_days', tone: 'border-rose-200 bg-rose-50/40 text-rose-900' },
-          ].map((stat) => (
-            <div key={stat.key} className={`rounded-xl border p-3.5 ${stat.tone}`}>
-              <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">{stat.label}</p>
-              <p className="mt-1.5 text-xl font-black tabular-nums">
-                {formatCount(getSummaryValue(report, stat.key))}
-              </p>
-            </div>
-          ))}
-        </div>
       </SectionShell>
 
       {/* 9. Cash Days Awaiting Closing Review */}
@@ -2174,7 +2269,7 @@ export default function AccountantDailyCashDashboard({ staffData = {}, onRefresh
                   </p>
                 </div>
                 <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3">
-                  <p className="text-xs font-bold text-slate-600">Super Admin Credited</p>
+                  <p className="text-xs font-bold text-slate-600">Head Office Credited</p>
                   <p className="mt-1.5 text-sm font-black tabular-nums text-emerald-700">
                     {formatCurrency(superAdminCredited)}
                   </p>
@@ -2558,6 +2653,18 @@ export default function AccountantDailyCashDashboard({ staffData = {}, onRefresh
             </button>
           </section>
         </div>
+      )}
+
+      {showScrollTop && (
+        <button
+          type="button"
+          onClick={handleScrollToTop}
+          aria-label="Scroll to top"
+          title="Back to top"
+          className="fixed bottom-6 right-6 z-40 flex h-11 w-11 items-center justify-center rounded-full border border-teal-200 bg-teal-700 text-white shadow-lg transition hover:bg-teal-800 focus:outline-none focus:ring-2 focus:ring-teal-500/50"
+        >
+          <ArrowUp className="h-5 w-5" />
+        </button>
       )}
     </div>
   );

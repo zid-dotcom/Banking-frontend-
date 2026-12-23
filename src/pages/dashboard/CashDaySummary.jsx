@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowDownLeft,
@@ -12,6 +13,7 @@ import {
   Clock3,
   Coins,
   CreditCard,
+  Eye,
   Landmark,
   Loader2,
   RefreshCw,
@@ -20,6 +22,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import DashboardLayout from '../../components/dashboard/DashboardLayout';
+import StaffCashDayTabs from '../../components/dashboard/StaffCashDayTabs';
 import SuperAdminBranchFilter from '../../components/dashboard/SuperAdminBranchFilter';
 import useSuperAdminBranchSelection from '../../hooks/useSuperAdminBranchSelection';
 import {
@@ -453,6 +456,7 @@ export default function CashDaySummary({ audience = 'accountant', portalRole }) 
   return (
     <DashboardLayout role={layoutRole} user={user} activeTab="cash_day_summary">
       <div className="space-y-5">
+        {audience === 'accountant' && <StaffCashDayTabs />}
         {audience === 'super_admin' && (
           <SuperAdminBranchFilter
             branches={superAdminBranches.branches}
@@ -616,19 +620,19 @@ export default function CashDaySummary({ audience = 'accountant', portalRole }) 
               }
 
               return (
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-teal-200 bg-teal-50/70 px-5 py-4 text-teal-900 shadow-2xs">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-rose-900 shadow-2xs">
                   <div className="flex items-center gap-3">
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-teal-100 text-teal-700">
-                      <BadgeCheck className="h-5 w-5" />
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-100 text-rose-700">
+                      <AlertCircle className="h-5 w-5" />
                     </span>
                     <div>
-                      <p className="text-sm font-black text-teal-900">Cash Day Status is Closed</p>
-                      <p className="text-xs font-medium text-teal-700">
+                      <p className="text-sm font-black text-rose-800">Cash Day Status is Closed</p>
+                      <p className="text-xs font-medium text-rose-700">
                         All cash days in the selected reporting period are closed.
                       </p>
                     </div>
                   </div>
-                  <span className="inline-flex items-center rounded-full border border-teal-300 bg-white px-3 py-1 text-xs font-bold text-teal-700">
+                  <span className="inline-flex items-center rounded-full border border-rose-300 bg-white px-3 py-1 text-xs font-bold text-rose-700">
                     Status: Closed
                   </span>
                 </div>
@@ -641,41 +645,19 @@ export default function CashDaySummary({ audience = 'accountant', portalRole }) 
               subtitle="Branch bank account positions and key physical cash movement."
               icon={Landmark}
             >
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="rounded-xl border border-slate-200 bg-slate-50/50 p-3.5">
                   <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Bank Balance at Start</p>
                   <p className="mt-1.5 text-lg font-black tabular-nums text-slate-900">
                     {formatCurrency(summary.bank_balance_at_start)}
                   </p>
                 </div>
-                <div className="rounded-xl border border-slate-200 bg-slate-50/50 p-3.5">
-                  <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Bank Balance at End</p>
+                <div className="rounded-xl border border-teal-200 bg-teal-50/40 p-3.5">
+                  <p className="text-[10px] font-bold uppercase tracking-wide text-teal-700">Current Bank Balance</p>
                   <p className="mt-1.5 text-lg font-black tabular-nums text-slate-900">
-                    {formatCurrency(summary.bank_balance_at_end)}
-                  </p>
-                </div>
-                <div
-                  className={`rounded-xl border p-3.5 ${
-                    bankBalanceChange === null
-                      ? 'border-slate-200 bg-slate-50/50'
-                      : bankBalanceChange >= 0
-                        ? 'border-emerald-200 bg-emerald-50/40'
-                        : 'border-rose-200 bg-rose-50/40'
-                  }`}
-                >
-                  <p className="text-[10px] font-bold uppercase tracking-wide text-slate-600">Bank Balance Change</p>
-                  <p
-                    className={`mt-1.5 text-lg font-black tabular-nums ${
-                      bankBalanceChange === null
-                        ? 'text-slate-600'
-                        : bankBalanceChange >= 0
-                          ? 'text-emerald-700'
-                          : 'text-rose-700'
-                    }`}
-                  >
-                    {bankBalanceChange === null
-                      ? '—'
-                      : `${bankBalanceChange > 0 ? '+' : ''}${formatCurrency(bankBalanceChange)}`}
+                    {formatCurrency(
+                      summary.current_bank_balance ?? summary.current_balance ?? summary.bank_balance_at_end,
+                    )}
                   </p>
                 </div>
                 <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/40 p-3.5">
@@ -775,6 +757,23 @@ export default function CashDaySummary({ audience = 'accountant', portalRole }) 
                       </p>
                     </div>
                   </div>
+                  <div className="pt-2">
+                    <Link
+                      to={
+                        audience === 'super_admin'
+                          ? '/super-admin/cash-day-reports#individual-transactions'
+                          : audience === 'branch_manager' && portalRole === 'staff'
+                            ? '/staff/branch-manager/cash-day-reports#individual-transactions'
+                            : audience === 'branch_manager'
+                              ? '/branch-manager/cash-day-reports#individual-transactions'
+                              : '/staff/cash-day-reports#individual-transactions'
+                      }
+                      className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-teal-700 px-4 py-2.5 text-xs font-bold text-white shadow-2xs transition hover:bg-teal-800 sm:text-sm"
+                    >
+                      <Eye className="h-4 w-4" />
+                      View Transaction Details
+                    </Link>
+                  </div>
                 </div>
               </SectionCard>
 
@@ -844,7 +843,7 @@ export default function CashDaySummary({ audience = 'accountant', portalRole }) 
 
             {/* G. Super Admin Credit Details */}
             <SectionCard
-              title="Super Admin Credit Details"
+              title="Head Office Credit Details"
               subtitle="Head-office credits received into the branch bank account."
               icon={Wallet}
             >
@@ -864,7 +863,7 @@ export default function CashDaySummary({ audience = 'accountant', portalRole }) 
               </div>
               <BankLedgerTable
                 rows={superAdminCredits}
-                emptyMessage="No Super Admin credits recorded in this period."
+                emptyMessage="No Head Office credits recorded in this period."
                 amountTone="text-emerald-700"
               />
               {(saOffset > 0 || saTotal > saLimit) && (
@@ -895,21 +894,25 @@ export default function CashDaySummary({ audience = 'accountant', portalRole }) 
               )}
             </SectionCard>
 
-            {/* H. Bank Outflow Details */}
+            {/* H. Head Office Fund Transfer Details */}
             <SectionCard
-              title="Bank Outflow Details"
+              title="Head Office Fund Transfer Details"
               subtitle="Bank-level debits and cash allocations issued from the branch bank account."
               icon={ArrowUpRight}
             >
               <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="rounded-xl border border-slate-200 bg-slate-50/50 p-3">
-                  <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Outflow Count</p>
+                  <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                    Head Office Fund Transfer Count
+                  </p>
                   <p className="mt-1 text-base font-black tabular-nums text-slate-900">
                     {formatCount(summary.total_bank_outflow_count, '0')}
                   </p>
                 </div>
                 <div className="rounded-xl border border-rose-200 bg-rose-50/40 p-3">
-                  <p className="text-[10px] font-bold uppercase tracking-wide text-rose-700">Total Outflow Amount</p>
+                  <p className="text-[10px] font-bold uppercase tracking-wide text-rose-700">
+                    Total Head Office Fund Transfer Amount
+                  </p>
                   <p className="mt-1 text-base font-black tabular-nums text-rose-800">
                     {formatCurrency(summary.total_bank_outflow_amount)}
                   </p>
@@ -918,7 +921,7 @@ export default function CashDaySummary({ audience = 'accountant', portalRole }) 
               <BankOutflowTable
                 rows={bankOutflows}
                 onViewDetails={setSelectedOutflow}
-                emptyMessage="No bank outflows recorded in this period."
+                emptyMessage="No head office fund transfers recorded in this period."
               />
               {(boOffset > 0 || boTotal > boLimit) && (
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">

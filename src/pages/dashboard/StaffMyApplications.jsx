@@ -15,7 +15,6 @@ import cooperativeSavingsGrowthBanner from '../../assets/Cooperative Savings Ban
 import glossyBankGrowthIllustration from '../../assets/Glossy Bank Growth Illustration.png';
 
 const APPLICATION_TYPES = [
-  { id: 'member', label: 'Member Registrations', icon: UserPlus, path: 'member-registrations' },
   { id: 'savings', label: 'Savings Applications', icon: PiggyBank, path: 'savings' },
   { id: 'shares', label: 'Share Application', icon: Coins, path: 'shares' },
   { id: 'investment', label: 'Investment Enrollments', icon: TrendingUp, path: 'investments' },

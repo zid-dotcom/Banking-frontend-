@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Building2, FileText, Landmark, PiggyBank } from 'lucide-react';
 import DashboardLayout from '../../components/dashboard/DashboardLayout';
 import StaffPageBanner from '../../components/dashboard/StaffPageBanner';
+import StaffReviewTabs from '../../components/dashboard/StaffReviewTabs';
 import cooperativeBankSavingsGrowth from '../../assets/Cooperative Bank Savings Growth.webp';
 import mintFdMisGrowth from '../../assets/Mint FD & MIS Investment Growth.webp';
 import StaffAccountApplicationsReviewSection from '../../components/dashboard/StaffAccountApplicationsReviewSection';
@@ -64,6 +65,7 @@ export default function StaffAccountApplicationsPage({ reviewer, accountType, po
   return (
     <DashboardLayout role={portal === 'branch_manager' ? 'branch_manager' : 'staff'} user={user} activeTab={activeTab}>
       <div className="space-y-6">
+        {portal !== 'branch_manager' && <StaffReviewTabs reviewer={reviewer} />}
         <StaffPageBanner
           portalLabel={`${reviewerLabel} Portal`}
           moduleLabel={accountType === 'fd' ? 'Term Deposit Desk' : 'Savings Desk'}

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertCircle, Building2, CheckCircle2, Eye, FileText, Loader2, Send, ShieldCheck, X } from 'lucide-react';
 import DashboardLayout from '../../components/dashboard/DashboardLayout';
 import StaffPageBanner from '../../components/dashboard/StaffPageBanner';
+import StaffReviewTabs from '../../components/dashboard/StaffReviewTabs';
 import loanDocumentReviewIllustration from '../../assets/Loan Document Review Illustration.png';
 import ApprovedMembersSection from '../../components/dashboard/ApprovedMembersSection';
 import FeedbackModal from '../../components/dashboard/FeedbackModal';
@@ -621,6 +622,11 @@ export default function MemberRegistrationPaymentReview({ portal = 'staff' }) {
       activeTab={isManager ? 'member_registration_review' : 'member_registration_review'}
     >
       <div className="space-y-6">
+        {portal !== 'branch_manager' && (
+          <StaffReviewTabs
+            reviewer={isManager ? 'branch_manager' : isDistrictAccountant ? 'district_accountant' : 'accountant'}
+          />
+        )}
         <StaffPageBanner
           portalLabel={isManager ? 'Branch Manager Portal' : isDistrictAccountant ? 'District Accountant Portal' : 'Branch Accountant Portal'}
           moduleLabel="Registration Payment Review"

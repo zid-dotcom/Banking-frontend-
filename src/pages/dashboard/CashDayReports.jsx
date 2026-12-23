@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import DashboardLayout from '../../components/dashboard/DashboardLayout';
 import StaffPageBanner from '../../components/dashboard/StaffPageBanner';
+import StaffCashDayTabs from '../../components/dashboard/StaffCashDayTabs';
 import SuperAdminBranchFilter from '../../components/dashboard/SuperAdminBranchFilter';
 import useSuperAdminBranchSelection from '../../hooks/useSuperAdminBranchSelection';
 import {
@@ -177,7 +178,12 @@ function humanizeKey(key) {
 }
 
 function getTransactionTypeLabel(value) {
-  return value ? humanizeKey(value) : 'Not Available';
+  if (!value) return 'Not Available';
+  const norm = String(value).trim().toLowerCase().replace(/[\s-]+/g, '_');
+  if (norm === 'super_admin_credit' || norm === 'admin_credit') {
+    return 'Head Office Credit';
+  }
+  return humanizeKey(value);
 }
 
 function getTransactionStatusDisplay(transaction, sourceKind = 'cash') {
@@ -550,13 +556,13 @@ function OpeningAllocationTable({ rows }) {
   );
 }
 
-function BankTransactionTable({ rows }) {
+function BankTransactionTable({ rows, initialBankBalance = null }) {
   if (!rows.length) {
     return <p className="rounded-xl border border-dashed border-slate-200 p-5 text-center text-sm text-slate-500">No bank transactions are available.</p>;
   }
   return (
     <div className="overflow-x-auto rounded-xl border border-slate-200">
-      <table className="w-full min-w-[68rem] text-left text-xs sm:text-sm">
+      <table className="w-full min-w-[74rem] text-left text-xs sm:text-sm">
         <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wide text-slate-500 sm:text-xs">
           <tr>
             {['Business Date', 'Transaction Type', 'Direction', 'Amount', 'Balance After', 'Performed By', 'Transaction Date & Time', 'Note'].map((heading) => <th key={heading} className="border-b border-slate-200 px-3 py-3">{heading}</th>)}
@@ -565,13 +571,43 @@ function BankTransactionTable({ rows }) {
         <tbody className="divide-y divide-slate-100">
           {rows.map(({ day, record }, index) => {
             const direction = formatDirection(getValue(record, 'direction', 'transaction_direction'));
+            const txTypeNorm = String(getValue(record, 'transaction_type') || '')
+              .trim()
+              .toLowerCase()
+              .replace(/[\s-]+/g, '_');
+            const isOpeningRow = txTypeNorm === 'cash_day_opening' || txTypeNorm === 'opening';
+            const balanceAfterRaw = getValue(record, 'balance_after');
+            const amountRaw = getValue(record, 'amount');
+            let rowInitialBalance =
+              getValue(record, 'balance_before', 'initial_bank_balance', 'initial_balance', 'opening_balance') ??
+              getValue(day, 'bank_balance_before_opening', 'bank_balance_at_start') ??
+              initialBankBalance;
+            if ((rowInitialBalance === null || rowInitialBalance === undefined || rowInitialBalance === '') && isOpeningRow) {
+              const afterNum = Number(String(balanceAfterRaw ?? '').replace(/[₹,\s]/g, ''));
+              const amtNum = Number(String(amountRaw ?? '').replace(/[₹,\s]/g, ''));
+              if (Number.isFinite(afterNum) && Number.isFinite(amtNum)) {
+                rowInitialBalance = direction === 'Credit' ? afterNum - Math.abs(amtNum) : afterNum + Math.abs(amtNum);
+              }
+            }
+            const hasRowInitial =
+              isOpeningRow &&
+              rowInitialBalance !== null &&
+              rowInitialBalance !== undefined &&
+              rowInitialBalance !== '';
             return (
               <tr key={getValue(record, 'id', 'transaction_id') ?? `bank-${index}`}>
                 <td className="whitespace-nowrap px-3 py-3 text-slate-600">{formatDate(getValue(record, 'business_date') ?? getValue(day, 'business_date'))}</td>
                 <td className="px-3 py-3 text-slate-700">{getTransactionTypeLabel(getValue(record, 'transaction_type'))}</td>
                 <td className="px-3 py-3"><span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-bold ${direction === 'Credit' ? 'bg-emerald-50 text-emerald-700' : direction === 'Debit' ? 'bg-rose-50 text-rose-700' : 'bg-slate-100 text-slate-600'}`}>{direction}</span></td>
-                <td className="whitespace-nowrap px-3 py-3 font-semibold tabular-nums"><SignedAmount amount={getValue(record, 'amount')} direction={getValue(record, 'direction', 'transaction_direction')} /></td>
-                <td className="whitespace-nowrap px-3 py-3 tabular-nums text-slate-700">{formatCurrency(getValue(record, 'balance_after'))}</td>
+                <td className="whitespace-nowrap px-3 py-3 font-semibold tabular-nums">
+                  <SignedAmount amount={amountRaw} direction={getValue(record, 'direction', 'transaction_direction')} />
+                  {hasRowInitial && (
+                    <span className="mt-1 block text-xs font-semibold text-slate-600">
+                      (Initial bank balance : {formatCurrency(rowInitialBalance)})
+                    </span>
+                  )}
+                </td>
+                <td className="whitespace-nowrap px-3 py-3 tabular-nums text-slate-700">{formatCurrency(balanceAfterRaw)}</td>
                 <td className="px-3 py-3 text-slate-600">{getValue(record, 'actor_name', 'performed_by_name') || 'Not Available'}</td>
                 <td className="whitespace-nowrap px-3 py-3 text-slate-600">{formatDate(getValue(record, 'occurred_at', 'transaction_date'), true)}</td>
                 <td className="px-3 py-3 text-slate-600">{getValue(record, 'note') || '—'}</td>
@@ -919,7 +955,13 @@ function CashDayDetailModal({ selected, onClose }) {
                 Bank Transaction History ({bankTransactions.length})
                 <ChevronDown aria-hidden="true" className="h-5 w-5 shrink-0 text-slate-500 transition-transform group-open:rotate-180" />
               </summary>
-              <div className="mt-3"><BankTransactionTable rows={bankTransactions.map((record) => ({ day, record }))} /></div>
+              <div className="mt-3">
+                <BankTransactionTable
+                  rows={bankTransactions.map((record) => ({ day, record }))}
+                  initialBankBalance={getValue(day, 'bank_balance_before_opening') ?? getValue(day, 'bank_balance_at_start')}
+                  initialBusinessDate={getValue(day, 'business_date')}
+                />
+              </div>
             </details>
 
           </div>
@@ -1026,6 +1068,25 @@ export default function CashDayReports({ audience: requestedAudience, portalRole
   const branchCode = audience === 'super_admin' ? superAdminBranches.branchCode : '';
   const [todayDate, setTodayDate] = useState(getTodayISO);
   const lastAutoLoadedToday = useRef(todayDate);
+  const bankHistoryRef = useRef(null);
+
+  const handleNavigateToBankHistory = () => {
+    const el = bankHistoryRef.current;
+    if (!el) return;
+    el.open = true;
+    window.requestAnimationFrame(() => {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  };
+
+  useEffect(() => {
+    if (window.location.hash !== '#individual-transactions') return;
+    const timer = window.setTimeout(() => {
+      const target = document.getElementById('individual-transactions');
+      if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 150);
+    return () => window.clearTimeout(timer);
+  }, []);
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [query, setQuery] = useState({
@@ -1244,7 +1305,19 @@ export default function CashDayReports({ audience: requestedAudience, portalRole
   const combinedTxRows = useMemo(() => sortRowsLatestFirst(
     [
       ...transactionRows.map((entry) => ({ ...entry, sourceKind: 'cash' })),
-      ...bankTransactionRows.map(({ day, record }) => ({ day, transaction: record, sourceKind: 'bank' })),
+      ...bankTransactionRows
+        .filter(({ record }) => {
+          const typeNorm = String(getValue(record, 'transaction_type') || '')
+            .trim()
+            .toLowerCase()
+            .replace(/[\s-]+/g, '_');
+          return (
+            typeNorm !== 'head_office_transfer' &&
+            typeNorm !== 'super_admin_credit' &&
+            typeNorm !== 'admin_credit'
+          );
+        })
+        .map(({ day, record }) => ({ day, transaction: record, sourceKind: 'bank' })),
     ],
     (e) => e.transaction,
     (e) => e.day,
@@ -1363,6 +1436,9 @@ export default function CashDayReports({ audience: requestedAudience, portalRole
   return (
     <DashboardLayout role={layoutRole} user={user} activeTab="cash_day_reports">
       <div className="space-y-5">
+        {(audience === 'accountant' || audience === 'cashier') && (
+          <StaffCashDayTabs includeAccountantTabs={audience === 'accountant'} />
+        )}
         {banner}
         {audience === 'super_admin' && (
           <SuperAdminBranchFilter
@@ -1556,7 +1632,7 @@ export default function CashDayReports({ audience: requestedAudience, portalRole
                   valueClass: 'text-slate-900',
                 },
                 {
-                  label: '2. Super Admin Credited Amount (+)',
+                  label: '2. Head Office Credited Amount (+)',
                   subtitle: 'Head-office bank credits',
                   value: saCreditNum,
                   prefix: '+ ',
@@ -1622,7 +1698,7 @@ export default function CashDayReports({ audience: requestedAudience, portalRole
                   valueClass: 'text-rose-700',
                 },
                 {
-                  label: 'Bank Outflow Count',
+                  label: 'Head Office Transfer Count',
                   value: getSummaryValue(report, 'total_bank_outflow_count'),
                   isCount: true,
                   cardClass: 'border-slate-200 bg-white',
@@ -1637,7 +1713,13 @@ export default function CashDayReports({ audience: requestedAudience, portalRole
                 },
               ];
             })().map(({ label, subtitle, value, prefix = '', isCount, emptyText = 'Not Available', cardClass, valueClass }) => (
-              <article key={label} className={`rounded-xl border p-3.5 shadow-sm ${cardClass}`}>
+              <button
+                key={label}
+                type="button"
+                onClick={handleNavigateToBankHistory}
+                title="View in Bank Transaction History"
+                className={`w-full cursor-pointer rounded-xl border p-3.5 text-left shadow-sm transition hover:shadow-md focus:outline-none focus:ring-2 focus:ring-teal-500/40 ${cardClass}`}
+              >
                 <p className="text-xs font-bold text-slate-700">{label}</p>
                 <p className={`mt-2 break-words text-base font-black tabular-nums ${valueClass}`}>
                   {value === null || value === undefined || value === ''
@@ -1645,9 +1727,19 @@ export default function CashDayReports({ audience: requestedAudience, portalRole
                     : isCount ? formatCount(value) : `${prefix}${formatCurrency(value)}`}
                 </p>
                 {subtitle && <p className="mt-1 text-[11px] text-slate-500">{subtitle}</p>}
-              </article>
+              </button>
             ))}
           </div>
+        </section>
+
+        <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+          <header>
+            <h2 className="text-lg font-black text-slate-900">Transaction Breakdown</h2>
+            <p className="mt-1 text-sm text-slate-500">Aggregated amounts and counts by transaction category.</p>
+          </header>
+          {loading && !report
+            ? <p className="flex items-center gap-2 py-4 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin text-teal-700" />Loading transaction breakdown...</p>
+            : <TransactionBreakdown categories={transactionsByType} />}
         </section>
 
         <details className="group rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
@@ -1661,10 +1753,12 @@ export default function CashDayReports({ audience: requestedAudience, portalRole
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                 <input type="search" value={allocSearch} onChange={(e) => setAllocSearch(e.target.value)} placeholder="Search type, staff, status, note..." className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm font-normal text-slate-800 outline-none focus:border-teal-500" />
               </div>
-              <div className="rounded-xl border border-teal-200/80 bg-teal-50/40 px-4 py-2.5 shadow-sm">
+              <div className="rounded-xl border border-rose-200/80 bg-rose-50/40 px-4 py-2.5 shadow-sm">
                 <p className="text-xs font-bold text-slate-600">Total Accepted Opening Cash</p>
-                <p className="mt-1 text-base font-black tabular-nums text-teal-900">
-                  {displayedAllocTotalAccepted === null ? 'Not Available' : formatCurrency(displayedAllocTotalAccepted)}
+                <p className="mt-1 text-base font-black tabular-nums text-rose-700">
+                  {displayedAllocTotalAccepted === null
+                    ? 'Not Available'
+                    : `- ${formatCurrency(displayedAllocTotalAccepted)}`}
                 </p>
               </div>
             </div>
@@ -1672,7 +1766,7 @@ export default function CashDayReports({ audience: requestedAudience, portalRole
           </div>
         </details>
 
-        <details className="group rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+        <details ref={bankHistoryRef} className="group scroll-mt-6 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
           <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-lg font-black text-slate-900">
             Bank Transaction History ({formatCount(displayedBankTotal || visibleBankTransactionRows.length)})
             <ChevronDown aria-hidden="true" className="h-5 w-5 shrink-0 text-slate-500 transition-transform group-open:rotate-180" />
@@ -1684,7 +1778,15 @@ export default function CashDayReports({ audience: requestedAudience, portalRole
             </div>
             {loading ? <p className="flex items-center gap-2 py-4 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin text-teal-700" />Loading bank transactions...</p> : (
               <>
-                <BankTransactionTable rows={visibleBankTransactionRows} />
+                <BankTransactionTable
+                  rows={visibleBankTransactionRows}
+                  initialBankBalance={
+                    getSummaryValue(report, 'bank_balance_before_opening') ??
+                    getSummaryValue(report, 'bank_balance_at_start') ??
+                    getLatestDayValue(items, 'bank_balance_before_opening')
+                  }
+                  initialBusinessDate={getLatestDayValue(items, 'business_date') ?? query.from_date}
+                />
                 {(displayedBankOffset > 0 || visibleBankTransactionRows.length >= displayedBankLimit || (Number.isFinite(displayedBankTotal) && displayedBankTotal > displayedBankLimit)) && (
                   <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
                     <span>
@@ -1722,16 +1824,6 @@ export default function CashDayReports({ audience: requestedAudience, portalRole
           </div>
         </details>
 
-        <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-          <header>
-            <h2 className="text-lg font-black text-slate-900">Transaction Breakdown</h2>
-            <p className="mt-1 text-sm text-slate-500">Aggregated amounts and counts by transaction category.</p>
-          </header>
-          {loading && !report
-            ? <p className="flex items-center gap-2 py-4 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin text-teal-700" />Loading transaction breakdown...</p>
-            : <TransactionBreakdown categories={transactionsByType} />}
-        </section>
-
         {error && (
           <div role="alert" className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
@@ -1740,7 +1832,7 @@ export default function CashDayReports({ audience: requestedAudience, portalRole
           </div>
         )}
 
-        <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+        <section id="individual-transactions" className="scroll-mt-6 space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
           <header className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-lg font-black text-slate-900">Individual Transactions</h2>
@@ -1776,6 +1868,38 @@ export default function CashDayReports({ audience: requestedAudience, portalRole
               {!loading && <p className="text-xs font-semibold text-slate-500">{formatCount(filteredTxRows.length)} transactions</p>}
             </div>
           </header>
+
+          <div className="rounded-xl border border-teal-200/80 bg-teal-50/30 p-3.5">
+            <p className="mb-2.5 text-[11px] font-black uppercase tracking-wider text-teal-800">
+              Expected Closing Formula
+            </p>
+            <dl className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="rounded-lg border border-slate-200/80 bg-white px-3 py-2.5">
+                <dt className="text-[11px] font-semibold text-slate-500">Total Accepted Opening Cash</dt>
+                <dd className="mt-1 text-sm font-black tabular-nums text-slate-900">
+                  {formatCurrency(totalAcceptedOpeningCash)}
+                </dd>
+              </div>
+              <div className="rounded-lg border border-emerald-200/80 bg-emerald-50/40 px-3 py-2.5">
+                <dt className="text-[11px] font-semibold text-emerald-700">+ Total Cash Received</dt>
+                <dd className="mt-1 text-sm font-black tabular-nums text-emerald-700">
+                  {formatCurrency(getReportTotal(report, items, 'total_cash_received_amount'))}
+                </dd>
+              </div>
+              <div className="rounded-lg border border-rose-200/80 bg-rose-50/40 px-3 py-2.5">
+                <dt className="text-[11px] font-semibold text-rose-700">- Total Cash Withdrawn</dt>
+                <dd className="mt-1 text-sm font-black tabular-nums text-rose-700">
+                  {formatCurrency(getReportTotal(report, items, 'total_cash_withdrawal_amount'))}
+                </dd>
+              </div>
+              <div className="rounded-lg border border-teal-300 bg-teal-50/70 px-3 py-2.5">
+                <dt className="text-[11px] font-bold text-teal-900">= Expected Closing Amount</dt>
+                <dd className="mt-1 text-base font-black tabular-nums text-teal-900">
+                  {formatCurrency(getReportTotal(report, items, 'expected_closing_amount'))}
+                </dd>
+              </div>
+            </dl>
+          </div>
           {loading ? (
             <p className="flex items-center justify-center gap-2 py-8 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin text-teal-700" />Loading transactions...</p>
           ) : !error ? (

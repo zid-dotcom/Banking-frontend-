@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Building2, Coins, Eye, FileText, Loader2, Search, Send, X } from 'lucide-react';
 import DashboardLayout from '../../components/dashboard/DashboardLayout';
 import StaffPageBanner from '../../components/dashboard/StaffPageBanner';
+import StaffReviewTabs from '../../components/dashboard/StaffReviewTabs';
 import bankingVerificationIllustration from '../../assets/Banking Verification and Secure Transactions.png';
 import FeedbackModal from '../../components/dashboard/FeedbackModal';
 import WorkflowAuditTimeline from '../../components/dashboard/WorkflowAuditTimeline';
@@ -722,6 +723,19 @@ export default function StaffShareWorkflowPage({
       activeTab={isCashier ? 'share_cash_receipts' : isManager ? 'share_approvals' : 'share_verification'}
     >
       <div className="space-y-6">
+        {portal !== 'branch_manager' && (
+          <StaffReviewTabs
+            reviewer={
+              isCashier
+                ? 'cashier'
+                : isManager
+                  ? 'branch_manager'
+                  : isDistrictAccountant
+                    ? 'district_accountant'
+                    : 'accountant'
+            }
+          />
+        )}
         <StaffPageBanner
           portalLabel={
             isCashier

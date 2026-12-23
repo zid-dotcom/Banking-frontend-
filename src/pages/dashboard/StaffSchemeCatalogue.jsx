@@ -197,7 +197,23 @@ export default function StaffSchemeCatalogue({ type: routeType, portal = 'staff'
   const [statusFilter, setStatusFilter] = useState('all');
   const [applicationScheme, setApplicationScheme] = useState(null);
   const [detailsScheme, setDetailsScheme] = useState(null);
-  const supportsApplications = type === 'savings' || type === 'fd' || type === 'investment';
+  const roleStr = [
+    user?.staff_role?.name,
+    user?.role_name,
+    user?.account_role,
+    user?.role,
+    user?.staff_role_name,
+    user?.role_code,
+    user?.staff_role?.code,
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase();
+  const isCollectionAgent =
+    portal === 'staff' &&
+    (roleStr.includes('collection') || (roleStr.includes('agent') && !roleStr.includes('customer')));
+  const supportsApplications =
+    isCollectionAgent && (type === 'savings' || type === 'fd' || type === 'investment');
   const displayedSchemes = useMemo(
     () => type === 'fd' ? schemes.filter(isSchemeActive) : schemes,
     [schemes, type],

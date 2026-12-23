@@ -104,14 +104,14 @@ const SIDEBAR_MESSAGES = {
   schemes: { id: 'sidebar.schemes', message: 'Schemes' },
   memberRegistrationSettings: { id: 'sidebar.memberRegistrationSettings', message: 'Member Registration Settings' },
   memberRegistrationApplications: { id: 'sidebar.memberRegistrationApplications', message: 'Member Registration' },
-  memberRegistrationReview: { id: 'sidebar.memberRegistrationReview', message: 'Registration Payment Review' },
-  cashPaymentReview: { id: 'sidebar.cashPaymentReview', message: 'Registration Payment Review' },
+  memberRegistrationReview: { id: 'sidebar.memberRegistrationReview', message: 'Registration Applications' },
+  cashPaymentReview: { id: 'sidebar.cashPaymentReview', message: 'Registration Applications' },
   myApplications: { id: 'sidebar.myApplications', message: 'My Applications' },
   myMemberRegistrations: { id: 'sidebar.myMemberRegistrations', message: 'Member Registrations' },
   mySavingsApplications: { id: 'sidebar.mySavingsApplications', message: 'Savings Applications' },
   myShareApplications: { id: 'sidebar.myShareApplications', message: 'Share Application' },
   myInvestmentEnrollments: { id: 'sidebar.myInvestmentEnrollments', message: 'Investment Enrollments' },
-  dailyCashManagement: { id: 'sidebar.dailyCashManagement', message: 'Daily Cash Management' },
+  dailyCashManagement: { id: 'sidebar.dailyCashManagement', message: 'Daily Cash Operations' },
   branchHoliday: { id: 'sidebar.branchHoliday', message: 'Branch Holiday' },
   onlineTransactionReports: { id: 'sidebar.onlineTransactionReports', message: 'Online Transaction Reports' },
 };
@@ -161,8 +161,6 @@ export default function DashboardSidebar({
       password_update: 'passwordUpdate',
       members: role === 'branch_manager' ? 'branchMembers' : 'branchMembers',
       membership_settings: 'membershipFeeSettings',
-      member_registration_review: 'memberRegistrationReview',
-      cash_payment_review: 'cashPaymentReview',
       staff: role === 'super_admin' ? 'staffMembers' : 'branchStaff',
       monthly_targets: 'monthlyTargets',
       service_requests: 'serviceRequests',
@@ -234,7 +232,7 @@ export default function DashboardSidebar({
       { id: 'branch_holiday', label: 'Branch Holidays', icon: CalendarDays, path: '/branch-manager/branch-holidays' },
       { id: 'cash_day_reports', label: 'Cash Day Reports', icon: FileText, path: '/branch-manager/cash-day-reports' },
       { id: 'cash_day_summary', label: 'Cash Day Summary', icon: BarChart3, path: '/branch-manager/cash-day-summary' },
-      { id: 'bank_outflows', label: 'Bank Outflows', icon: ArrowUpRight, path: '/branch-manager/bank-outflows' },
+      { id: 'bank_outflows', label: 'Head Office Transfer', icon: ArrowUpRight, path: '/branch-manager/bank-outflows' },
       { id: 'online_transaction_reports', label: 'Online Transaction Reports', icon: FileText, path: '/branch-manager/online-transaction-reports' },
       { id: 'member_registration_review', label: t("sidebar.memberRegistrationReview", "Registration Payment Review"), icon: Receipt, path: '/branch-manager/member-registration-review' },
       { id: 'member_registration_applications', label: t("sidebar.memberRegistrationApplications", "Member Registration"), icon: UserPlus, path: '/branch-manager/member-registration' },
@@ -247,17 +245,21 @@ export default function DashboardSidebar({
     super_admin: [
       { id: 'overview', label: t("sidebar.dashboard", "Dashboard"), icon: LayoutDashboard, path: '/super-admin/dashboard' },
       { id: 'offices', label: t("sidebar.offices", "Offices"), icon: Building2, path: '/super-admin/offices' },
+      { id: 'section_sa_org', isSectionHeader: true, label: 'ORGANIZATION & ACCESS' },
+      { id: 'roles', label: t("sidebar.roles", "Roles"), icon: ShieldCheck, path: '/super-admin/roles' },
+      { id: 'employees', label: t("sidebar.employees", "Employees"), icon: Users, path: '/super-admin/employees' },
+      { id: 'section_sa_settings', isSectionHeader: true, label: 'SETTINGS & CONFIGURATION' },
       { id: 'account_product_codes', label: t("sidebar.accountProductCodes", "Account Product Codes"), icon: CreditCard, path: '/super-admin/account-product-codes' },
       { id: 'share_settings', label: t("sidebar.shareSettings", "Share Settings"), icon: Coins, path: '/super-admin/share-settings' },
+      { id: 'member_registration_settings', label: t("sidebar.memberRegistrationSettings", "Member Registration Settings"), icon: QrCode, path: '/super-admin/member-registration-settings' },
+      { id: 'section_sa_schemes', isSectionHeader: true, label: 'SCHEMES MANAGEMENT' },
       { id: 'schemes', label: t("sidebar.schemes", "Schemes"), icon: Landmark, path: '/super-admin/schemes' },
       { id: 'loan_schemes', label: t("sidebar.loanSchemes", "Loan Schemes"), icon: Landmark, path: '/super-admin/loan-schemes' },
       { id: 'investment_schemes', label: t("sidebar.investmentSchemes", "Investment Schemes"), icon: TrendingUp, path: '/super-admin/investment-schemes' },
       { id: 'deposit_schemes', label: t("sidebar.fdMisSchemes", "FD / MIS Schemes"), icon: Coins, path: '/super-admin/deposit-schemes' },
       { id: 'savings_schemes', label: t("sidebar.savingsSchemes", "Savings Schemes"), icon: PiggyBank, path: '/super-admin/savings-schemes' },
-      { id: 'member_registration_settings', label: t("sidebar.memberRegistrationSettings", "Member Registration Settings"), icon: QrCode, path: '/super-admin/member-registration-settings' },
-      { id: 'roles', label: t("sidebar.roles", "Roles"), icon: ShieldCheck, path: '/super-admin/roles' },
-      { id: 'employees', label: t("sidebar.employees", "Employees"), icon: Users, path: '/super-admin/employees' },
-      { id: 'cash_day_reports', label: 'Cash Day Reports', icon: FileText, path: '/super-admin/cash-day-reports' },
+      { id: 'section_sa_reports', isSectionHeader: true, label: 'REPORTS' },
+      { id: 'cash_day_reports', label: 'Daily Cash Reports', icon: FileText, path: '/super-admin/cash-day-reports' },
       { id: 'cash_day_summary', label: 'Cash Day Summary', icon: BarChart3, path: '/super-admin/cash-day-summary' },
       { id: 'online_transaction_reports', label: 'Online Transaction Reports', icon: FileText, path: '/super-admin/online-transaction-reports' },
     ],
@@ -288,19 +290,19 @@ export default function DashboardSidebar({
         roleStr.includes('field assistant');
       const registrationReviewItem = {
         id: 'member_registration_review',
-        label: i18n.t("sidebar.memberRegistrationReview", "Registration Payment Review"),
+        label: 'Registration Applications',
         icon: Receipt,
         path: '/staff/member-registration-review',
       };
       const savingsAccountApplicationsItem = {
         id: 'savings_account_applications',
-        label: i18n.t("sidebar.savingsAccountApplication", "Savings Account Application"),
+        label: 'Savings Account Applications',
         icon: PiggyBank,
         path: '/staff/account-applications/savings',
       };
       const fdAccountApplicationsItem = {
         id: 'fd_account_applications',
-        label: i18n.t("sidebar.fdMisApplications", "FD/MIS Applications"),
+        label: 'FD / MIS Applications',
         icon: Coins,
         path: '/staff/account-applications/fd-mis',
       };
@@ -331,25 +333,25 @@ export default function DashboardSidebar({
       };
       const cashierInvestmentEnrollmentsItem = {
         id: 'investment_enrollments',
-        label: 'Investment Enrollments',
+        label: 'Investment Applications',
         icon: TrendingUp,
         path: '/staff/investment-enrollments/cashier',
       };
       const accountantInvestmentEnrollmentsItem = {
         id: 'investment_enrollments',
-        label: 'Investment Enrollments',
+        label: 'Investment Applications',
         icon: TrendingUp,
         path: '/staff/investment-enrollments/accountant',
       };
       const managerInvestmentEnrollmentsItem = {
         id: 'investment_enrollments',
-        label: 'Investment Enrollments',
+        label: 'Investment Applications',
         icon: TrendingUp,
         path: '/staff/investment-enrollments/manager',
       };
       const districtInvestmentApprovalsItem = {
         id: 'district_investment_approvals',
-        label: 'Investment Pending Approvals',
+        label: 'Investment Applications',
         icon: TrendingUp,
         path: '/staff/investment-enrollments/district-accountant',
       };
@@ -361,31 +363,31 @@ export default function DashboardSidebar({
       };
       const workflowHistoryItem = {
         id: 'workflow_history',
-        label: 'History',
+        label: 'Activity Log',
         icon: History,
         path: '/staff/workflow-history',
       };
       const branchCashDayItem = {
         id: 'cash_day',
-        label: i18n.t("sidebar.dailyCashManagement", "Daily Cash Management"),
+        label: 'Daily Cash Operations',
         icon: Scale,
         path: '/staff/cash-day',
       };
       const cashDayReportsItem = {
         id: 'cash_day_reports',
-        label: 'Cash Day Reports',
+        label: 'Daily Cash Reports',
         icon: FileText,
         path: '/staff/cash-day-reports',
       };
       const branchHolidayItem = {
         id: 'branch_holiday',
-        label: i18n.t("sidebar.branchHoliday", "Branch Holiday"),
+        label: 'Branch Calendar',
         icon: CalendarDays,
         path: '/staff/branch-holiday',
       };
       const branchManagerHolidayItem = {
         id: 'branch_holiday',
-        label: i18n.t("sidebar.branchHoliday", "Branch Holidays"),
+        label: 'Branch Calendar',
         icon: CalendarDays,
         path: '/staff/branch-manager-holidays',
       };
@@ -407,7 +409,7 @@ export default function DashboardSidebar({
       };
       const accountantBankOutflowsItem = {
         id: 'bank_outflows',
-        label: 'Bank Outflows',
+        label: 'Head Office Fund Transfer',
         icon: ArrowUpRight,
         path: '/staff/bank-outflows',
       };
@@ -419,7 +421,7 @@ export default function DashboardSidebar({
       };
       const branchManagerBankOutflowsItem = {
         id: 'bank_outflows',
-        label: 'Bank Outflows',
+        label: 'Head Office Fund Transfer',
         icon: ArrowUpRight,
         path: '/staff/branch-manager/bank-outflows',
       };
@@ -435,13 +437,13 @@ export default function DashboardSidebar({
       };
       const cashierBranchHolidayItem = {
         id: 'branch_holiday',
-        label: i18n.t("sidebar.branchHoliday", "Branch Holiday"),
+        label: 'Branch Calendar',
         icon: CalendarDays,
         path: '/staff/cashier-holidays',
       };
       const cashPaymentReviewItem = {
         id: 'cash_payment_review',
-        label: i18n.t("sidebar.cashPaymentReview", "Registration Payment Review"),
+        label: 'Registration Applications',
         icon: Receipt,
         path: '/staff/cash-payment-review',
       };
@@ -453,7 +455,7 @@ export default function DashboardSidebar({
       };
       const allMembersItem = {
         id: 'all_members',
-        label: 'All Members',
+        label: 'Member Directory',
         icon: Users,
         path: '/staff/all-members',
       };
@@ -467,21 +469,46 @@ export default function DashboardSidebar({
       };
       const shareVerificationItem = {
         id: 'share_verification',
-        label: 'Share Verification',
+        label: 'Share Applications',
         icon: Coins,
         path: '/staff/share-verification',
       };
       const shareApprovalsItem = {
         id: 'share_approvals',
-        label: 'Share Approvals',
+        label: 'Share Applications',
         icon: Coins,
         path: '/staff/share-approvals',
       };
       const shareCashReceiptsItem = {
         id: 'share_cash_receipts',
-        label: 'Share Cash Verification',
+        label: 'Share Applications',
         icon: Coins,
         path: '/staff/share-cash-receipts',
+      };
+      const memberManagementHeader = {
+        id: 'section_member_management',
+        isSectionHeader: true,
+        label: 'MEMBER MANAGEMENT',
+      };
+      const cashManagementHeader = {
+        id: 'section_cash_management',
+        isSectionHeader: true,
+        label: 'CASH MANAGEMENT',
+      };
+      const reportsHeader = {
+        id: 'section_reports',
+        isSectionHeader: true,
+        label: 'REPORTS',
+      };
+      const myActivitiesHeader = {
+        id: 'section_my_activities',
+        isSectionHeader: true,
+        label: 'MY ACTIVITIES',
+      };
+      const applicationManagementHeader = {
+        id: 'section_application_management',
+        isSectionHeader: true,
+        label: 'APPLICATION MANAGEMENT',
       };
 
       if (isItAdmin) {
@@ -513,19 +540,24 @@ export default function DashboardSidebar({
       if (isBranchManager) {
         return [
           { id: 'overview', label: i18n.t("sidebar.staffDashboard", "Staff Dashboard"), icon: LayoutDashboard, path: '/staff/dashboard' },
-          allMembersItem,
           branchManagerWithdrawalLimitItem,
           branchManagerHolidayItem,
-          branchManagerCashDayReportsItem,
-          branchManagerCashDaySummaryItem,
+          cashManagementHeader,
           branchManagerBankOutflowsItem,
-          branchManagerOnlineTransactionReportsItem,
+          memberManagementHeader,
           memberRegistrationItem,
+          allMembersItem,
+          applicationManagementHeader,
           registrationReviewItem,
-          shareApprovalsItem,
           branchManagerSavingsApplicationsItem,
+          shareApprovalsItem,
           branchManagerFdApplicationsItem,
           managerInvestmentEnrollmentsItem,
+          reportsHeader,
+          branchManagerCashDayReportsItem,
+          branchManagerCashDaySummaryItem,
+          branchManagerOnlineTransactionReportsItem,
+          myActivitiesHeader,
           workflowHistoryItem,
         ];
       }
@@ -571,17 +603,35 @@ export default function DashboardSidebar({
       if (isAccountant) {
         return [
           { id: 'overview', label: i18n.t("sidebar.staffDashboard", "Staff Dashboard"), icon: LayoutDashboard, path: '/staff/dashboard' },
-          ...(isBranchAccountant ? [branchCashDayItem, branchHolidayItem, cashDayReportsItem, accountantCashDaySummaryItem, accountantBankOutflowsItem, onlineTransactionReportsItem] : []),
-          memberRegistrationItem,
-          registrationReviewItem,
-          ...(isBranchAccountant ? [branchAccountantAllMembersItem] : []),
-          ...(isBranchAccountant || isDistrictAccountant ? [shareVerificationItem] : []),
-          ...(isDistrictAccountant ? [districtAccountantAllMembersItem] : []),
+          ...(isBranchAccountant ? [branchHolidayItem] : []),
           ...(isBranchAccountant
-            ? [onlineSavingsAccountApplicationsItem, accountantFdAccountApplicationsItem, accountantInvestmentEnrollmentsItem, workflowHistoryItem]
+            ? [
+                cashManagementHeader,
+                branchCashDayItem,
+                accountantBankOutflowsItem,
+              ]
+            : []),
+          memberManagementHeader,
+          memberRegistrationItem,
+          ...(isBranchAccountant ? [branchAccountantAllMembersItem] : []),
+          ...(isDistrictAccountant ? [districtAccountantAllMembersItem] : []),
+          applicationManagementHeader,
+          registrationReviewItem,
+          ...(isBranchAccountant
+            ? [onlineSavingsAccountApplicationsItem, shareVerificationItem, accountantFdAccountApplicationsItem, accountantInvestmentEnrollmentsItem]
             : isDistrictAccountant
-              ? [districtSavingsAccountApplicationsItem, districtFdAccountApplicationsItem, districtInvestmentApprovalsItem, workflowHistoryItem]
+              ? [districtSavingsAccountApplicationsItem, shareVerificationItem, districtFdAccountApplicationsItem, districtInvestmentApprovalsItem]
               : []),
+          ...(isBranchAccountant
+            ? [
+                reportsHeader,
+                cashDayReportsItem,
+                accountantCashDaySummaryItem,
+                onlineTransactionReportsItem,
+              ]
+            : []),
+          myActivitiesHeader,
+          workflowHistoryItem,
         ];
       }
       // Dedicated sidebar menu for Collection Agent
@@ -590,20 +640,26 @@ export default function DashboardSidebar({
           { id: 'overview', label: i18n.t("sidebar.staffDashboard", "Staff Dashboard"), icon: LayoutDashboard, path: '/staff/dashboard' },
           collectionAgentCollectionsItem,
           memberRegistrationItem,
+          { id: 'share_applications', label: 'Shares', icon: Coins, path: '/staff/shares' },
         ];
       }
       if (isCashier) {
         return [
           { id: 'overview', label: i18n.t("sidebar.staffDashboard", "Staff Dashboard"), icon: LayoutDashboard, path: '/staff/dashboard' },
-          branchCashDayItem,
           cashierBranchHolidayItem,
-          cashDayReportsItem,
+          cashManagementHeader,
+          branchCashDayItem,
+          memberManagementHeader,
           memberRegistrationItem,
+          applicationManagementHeader,
           cashPaymentReviewItem,
-          shareCashReceiptsItem,
           savingsAccountApplicationsItem,
+          shareCashReceiptsItem,
           fdAccountApplicationsItem,
           cashierInvestmentEnrollmentsItem,
+          reportsHeader,
+          cashDayReportsItem,
+          myActivitiesHeader,
           workflowHistoryItem,
         ];
       }
@@ -615,16 +671,7 @@ export default function DashboardSidebar({
     })()
   };
 
-  const baseNavItems = roleNavItems[role] || roleNavItems.member;
-  const cashDayReportsIndex = baseNavItems.findIndex((item) => item.id === 'cash_day_reports');
-  const shareApplicationsIndex = cashDayReportsIndex >= 0 ? cashDayReportsIndex + 1 : 2;
-  const currentNavItems = role === 'staff'
-    ? [
-        ...baseNavItems.slice(0, shareApplicationsIndex),
-        { id: 'share_applications', label: 'Shares', icon: Coins, path: '/staff/shares' },
-        ...baseNavItems.slice(shareApplicationsIndex),
-      ]
-    : baseNavItems;
+  const currentNavItems = roleNavItems[role] || roleNavItems.member;
   const canIssueMemberActivationCode = role === 'super_admin' || role === 'branch_manager' || isBranchManagerStaff;
   const memberActivationPath = role === 'super_admin'
     ? '/super-admin/member-activation'
@@ -664,6 +711,10 @@ export default function DashboardSidebar({
     effectiveUser?.role_code,
     effectiveUser?.staff_role?.code,
   ].filter(Boolean).join(' ').toLowerCase();
+  const isCollectionAgentStaff = role === 'staff' && (
+    currentStaffRoleName.includes('collection')
+    || (currentStaffRoleName.includes('agent') && !currentStaffRoleName.includes('customer'))
+  );
   const hasMemberRegistrationReview = role === 'branch_manager'
     || (role === 'staff' && (
       currentStaffRoleName.includes('accountant')
@@ -910,6 +961,16 @@ export default function DashboardSidebar({
           </div>
 
           {currentNavItems.map((item) => {
+            if (item.isSectionHeader) {
+              return (
+                <div
+                  key={item.id}
+                  className="mt-4 border-t border-slate-100 px-3 pb-1 pt-3 text-[10px] font-bold uppercase tracking-wider text-slate-400"
+                >
+                  {item.label}
+                </div>
+              );
+            }
             const Icon = item.icon;
             const isActive = activeTab === item.id || (item.path && location.pathname === item.path);
             return (
@@ -1037,7 +1098,7 @@ export default function DashboardSidebar({
             </div>
           )}
 
-          {(role === 'staff' || role === 'branch_manager') && (
+          {isCollectionAgentStaff && (
             <div className="mt-4 border-t border-slate-100 pt-4">
               <div className="px-3 pb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
                 {t(SIDEBAR_MESSAGES.myApplications.id, SIDEBAR_MESSAGES.myApplications.message)}
@@ -1163,7 +1224,7 @@ export default function DashboardSidebar({
           {showApprovedMembersSection && (
             <div className="mt-4 border-t border-slate-100 pt-4">
               <div className="px-3 pb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                {t("sidebar.memberApprovals", "MEMBER APPROVALS")}
+                APPROVED MEMBERS
               </div>
               <button
                 type="button"
@@ -1188,24 +1249,30 @@ export default function DashboardSidebar({
                     ? 'text-white'
                     : 'text-slate-400'
                 }`} />
-                <span className="min-w-0 flex-1 truncate whitespace-nowrap text-left">
+                <span className="min-w-0 flex-1 text-left leading-snug">
                   {role === 'super_admin'
-                    ? 'Approved Members'
+                    ? 'Registration Approved Members'
                     : t("sidebar.approvedMembers", "Branch Manager Approved Members")}
                 </span>
               </button>
               {role === 'super_admin' && [
                 {
                   id: 'approved_savings_applications',
-                  label: 'Approved Savings',
+                  label: 'Savings Approved Members',
                   icon: PiggyBank,
                   path: '/super-admin/approved-savings-applications',
                 },
                 {
                   id: 'approved_shares',
-                  label: t("sidebar.approvedShares", "Approved Shares"),
+                  label: 'Shares Approved Members',
                   icon: Coins,
                   path: '/super-admin/approved-shares',
+                },
+                {
+                  id: 'approved_fd_accounts',
+                  label: 'FD/MIS Approved Members',
+                  icon: Coins,
+                  path: '/super-admin/approved-fd-accounts',
                 },
               ].map((item) => {
                 const Icon = item.icon;
@@ -1226,39 +1293,10 @@ export default function DashboardSidebar({
                     }`}
                   >
                     <Icon className={`w-4 h-4 flex-shrink-0 ${isActive ? 'text-white' : 'text-slate-400'}`} />
-                    <span className="min-w-0 flex-1 truncate whitespace-nowrap text-left">{item.label}</span>
+                    <span className="min-w-0 flex-1 text-left leading-snug">{item.label}</span>
                   </button>
                 );
               })}
-            </div>
-          )}
-
-          {role === 'super_admin' && (
-            <div className="mt-4 border-t border-slate-100 pt-4">
-              <div className="px-3 pb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                Approved FD/MIS
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  const path = '/super-admin/approved-fd-accounts';
-                  if (location.pathname !== path) navigate(path);
-                  if (onTabChange) onTabChange('approved_fd_accounts');
-                  if (onClose) onClose();
-                }}
-                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200 cursor-pointer ${
-                  activeTab === 'approved_fd_accounts' || location.pathname === '/super-admin/approved-fd-accounts'
-                    ? 'bg-gradient-to-r from-[#14b8a6] to-[#2dd4bf] text-white shadow-md shadow-teal-500/20'
-                    : 'text-slate-600 hover:bg-teal-50/70 hover:text-[#0f766e]'
-                }`}
-              >
-                <Coins className={`h-4 w-4 flex-shrink-0 ${
-                  activeTab === 'approved_fd_accounts' || location.pathname === '/super-admin/approved-fd-accounts'
-                    ? 'text-white'
-                    : 'text-slate-400'
-                }`} />
-                <span className="min-w-0 flex-1 truncate whitespace-nowrap text-left">Approved FD/MIS Accounts</span>
-              </button>
             </div>
           )}
 

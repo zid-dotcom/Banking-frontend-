@@ -42,6 +42,7 @@ import {
   CashierBranchCashDayPanel,
 } from '../../components/dashboard/BranchCashDayWorkflowSections';
 import ReconciliationReceiptsModal from '../../components/dashboard/ReconciliationReceiptsModal';
+import StaffCashDayTabs from '../../components/dashboard/StaffCashDayTabs';
 
 function formatCurrency(val) {
   if (val === undefined || val === null || val === '' || isNaN(val)) return '₹0.00';
@@ -313,7 +314,10 @@ export default function StaffCashReconciliation() {
   if (!isAccountant && !isCustomerService) {
     return (
       <DashboardLayout role="staff" user={staffData} activeTab="cash_day">
-        <CashierBranchCashDayPanel />
+        <div className="space-y-5">
+          <StaffCashDayTabs includeAccountantTabs={false} />
+          <CashierBranchCashDayPanel />
+        </div>
       </DashboardLayout>
     );
   }
@@ -321,10 +325,13 @@ export default function StaffCashReconciliation() {
   if (isAccountant) {
     return (
       <DashboardLayout role="staff" user={staffData} activeTab="cash_day">
-        <AccountantDailyCashDashboard
-          staffData={staffData}
-          onRefreshProfile={() => fetchStaffProfile(true)}
-        />
+        <div className="space-y-5">
+          <StaffCashDayTabs includeAccountantTabs />
+          <AccountantDailyCashDashboard
+            staffData={staffData}
+            onRefreshProfile={() => fetchStaffProfile(true)}
+          />
+        </div>
       </DashboardLayout>
     );
   }

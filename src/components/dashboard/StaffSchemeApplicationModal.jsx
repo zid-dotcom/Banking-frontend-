@@ -52,6 +52,7 @@ export default function StaffSchemeApplicationModal({ scheme, type, onClose }) {
   const [viewingNomineeDocument, setViewingNomineeDocument] = useState(null);
   const [autoRenewalRequested, setAutoRenewalRequested] = useState(false);
   const [transactionId, setTransactionId] = useState('');
+  const [savingsAccountNumber, setSavingsAccountNumber] = useState('');
   const [paymentReceipt, setPaymentReceipt] = useState(null);
   const [paymentSettings, setPaymentSettings] = useState(null);
   const [settingsLoading, setSettingsLoading] = useState(true);
@@ -156,6 +157,14 @@ export default function StaffSchemeApplicationModal({ scheme, type, onClose }) {
         payment_frequency: paymentFrequency,
         payment_method: paymentMethod,
       };
+      if (paymentMethod === 'savings_transfer') {
+        const trimmedSavingsAcc = savingsAccountNumber.trim();
+        if (!trimmedSavingsAcc) {
+          setError('Savings account number is required for a Savings-to-FD transfer.');
+          return;
+        }
+        payload.append('savings_account_number', trimmedSavingsAcc);
+      }
       if (paymentMethod === 'online') {
         if (!qrImageUrl) {
           setError(settingsError || 'Online payment QR is unavailable. Please contact an administrator.');
@@ -258,6 +267,14 @@ export default function StaffSchemeApplicationModal({ scheme, type, onClose }) {
         payload.append('nominee_aadhaar_front', nomineeAadhaarFront);
         payload.append('nominee_aadhaar_back', nomineeAadhaarBack);
         if (nomineePanNumber.trim()) payload.append('nominee_pan_number', nomineePanNumber.trim().toUpperCase());
+      }
+      if (paymentMethod === 'savings_transfer') {
+        const trimmedSavingsAcc = savingsAccountNumber.trim();
+        if (!trimmedSavingsAcc) {
+          setError('Savings account number is required for a Savings-to-FD transfer.');
+          return;
+        }
+        payload.append('savings_account_number', trimmedSavingsAcc);
       }
       if (paymentMethod === 'online') {
         const trimmedTransactionId = transactionId.trim();
@@ -527,8 +544,24 @@ export default function StaffSchemeApplicationModal({ scheme, type, onClose }) {
                     <option value="" disabled>Please select a payment method</option>
                     <option value="online">Online Payment</option>
                     <option value="cash">Cash Payment</option>
+                    {type === 'fd' && <option value="savings_transfer">Savings to FD Transfer</option>}
                   </select>
                 </label>
+
+                {paymentMethod === 'savings_transfer' && (
+                  <label className="block text-sm font-bold text-slate-700">
+                    Savings account number *
+                    <input
+                      type="text"
+                      name="savings_account_number"
+                      required
+                      value={savingsAccountNumber}
+                      onChange={(e) => setSavingsAccountNumber(e.target.value)}
+                      placeholder="Enter member's savings account number"
+                      className={INPUT_CLASS}
+                    />
+                  </label>
+                )}
               </>
             ) : (
               <>
@@ -739,8 +772,24 @@ export default function StaffSchemeApplicationModal({ scheme, type, onClose }) {
                     <option value="" disabled>Please select a payment method</option>
                     <option value="online">Online Payment</option>
                     <option value="cash">Cash Payment</option>
+                    {type === 'fd' && <option value="savings_transfer">Savings to FD Transfer</option>}
                   </select>
                 </label>
+
+                {paymentMethod === 'savings_transfer' && (
+                  <label className="block text-sm font-bold text-slate-700">
+                    Savings account number *
+                    <input
+                      type="text"
+                      name="savings_account_number"
+                      required
+                      value={savingsAccountNumber}
+                      onChange={(e) => setSavingsAccountNumber(e.target.value)}
+                      placeholder="Enter member's savings account number"
+                      className={INPUT_CLASS}
+                    />
+                  </label>
+                )}
               </>
             )}
 

@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import DashboardLayout from '../../components/dashboard/DashboardLayout';
+import StaffCashDayTabs from '../../components/dashboard/StaffCashDayTabs';
 import {
   BankOutflowDetailsModal,
   BankOutflowTable,
@@ -363,6 +364,7 @@ export default function AccountantBankOutflows() {
   return (
     <DashboardLayout role="staff" user={user} activeTab="bank_outflows">
       <div className="space-y-5">
+        <StaffCashDayTabs />
         {/* Header */}
         <header className="flex flex-col gap-4 rounded-2xl border border-teal-200/80 bg-gradient-to-r from-[#e6fbf6] to-[#d6f5ee] p-5 sm:flex-row sm:items-center sm:justify-between">
           <div>

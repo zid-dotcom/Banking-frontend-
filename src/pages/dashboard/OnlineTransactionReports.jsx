@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import DashboardLayout from '../../components/dashboard/DashboardLayout';
+import StaffCashDayTabs from '../../components/dashboard/StaffCashDayTabs';
 import StaffPageBanner from '../../components/dashboard/StaffPageBanner';
 import SuperAdminBranchFilter from '../../components/dashboard/SuperAdminBranchFilter';
 import useSuperAdminBranchSelection from '../../hooks/useSuperAdminBranchSelection';
@@ -400,6 +401,7 @@ export default function OnlineTransactionReports({ audience = 'accountant', port
   return (
     <DashboardLayout role={layoutRole} user={user} activeTab="online_transaction_reports">
       <div className="space-y-5">
+        {!isBranchManager && !isSuperAdmin && <StaffCashDayTabs />}
         {isSuperAdmin && (
           <SuperAdminBranchFilter
             branches={superAdminBranches.branches}

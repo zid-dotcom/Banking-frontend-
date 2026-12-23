@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Building2, FileText, TrendingUp } from 'lucide-react';
 import DashboardLayout from '../../components/dashboard/DashboardLayout';
 import StaffPageBanner from '../../components/dashboard/StaffPageBanner';
+import StaffReviewTabs from '../../components/dashboard/StaffReviewTabs';
 import InvestmentEnrollmentWorkflowReviewSection from '../../components/dashboard/InvestmentEnrollmentWorkflowReviewSection';
 import mintInvestmentGrowthIllustration from '../../assets/Mint Investment Growth Illustration.png';
 
@@ -63,6 +64,7 @@ export default function StaffInvestmentEnrollmentsPage({ reviewer = 'cashier', p
       activeTab={reviewer === 'district_accountant' ? 'district_investment_approvals' : 'investment_enrollments'}
     >
       <div className="space-y-6">
+        {portal !== 'branch_manager' && <StaffReviewTabs reviewer={reviewer} />}
         <StaffPageBanner
           portalLabel={`${reviewerLabel} Portal`}
           moduleLabel="Investment Enrollments"

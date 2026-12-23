@@ -317,6 +317,12 @@ function todayISO() {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
+function yesterdayISO() {
+  const date = new Date();
+  date.setDate(date.getDate() - 1);
+  return toLocalISODate(date);
+}
+
 function toISTDateKey(value) {
   if (!value) return '';
   const raw = String(value).trim();
@@ -1637,10 +1643,32 @@ export function CashierBranchCashDayPanel({ onCurrentDayChange }) {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [transactionDetails]);
 
+  const fetchCurrentBranchCashDay = useCallback(async () => {
+    try {
+      const day = unwrapObject(await getCashierCurrentBranchCashDay());
+      if (day?.id) return day;
+    } catch {
+      // Fall back to the report when the current-day endpoint has no register for today.
+    }
+
+    const report = unwrapObject(await getCashierBranchCashDayReport({
+      from_date: yesterdayISO(),
+      to_date: todayISO(),
+      limit: 50,
+      offset: 0,
+    }));
+    const openDays = unwrapList(report).filter((day) => (
+      String(day?.status || '').toLowerCase() === 'open'
+    ));
+    return openDays.sort((left, right) => (
+      String(right?.business_date || '').localeCompare(String(left?.business_date || ''))
+    ))[0] || null;
+  }, []);
+
   const loadCurrentDay = useCallback(async () => {
     setCurrentLoading(true);
     try {
-      const day = unwrapObject(await getCashierCurrentBranchCashDay());
+      const day = await fetchCurrentBranchCashDay();
       setCurrentDay(day);
       setCurrentError('');
       return day;
@@ -1651,7 +1679,7 @@ export function CashierBranchCashDayPanel({ onCurrentDayChange }) {
     } finally {
       setCurrentLoading(false);
     }
-  }, []);
+  }, [fetchCurrentBranchCashDay]);
 
   const loadPendingOpenings = useCallback(async () => {
     try {
@@ -1703,9 +1731,8 @@ export function CashierBranchCashDayPanel({ onCurrentDayChange }) {
 
   useEffect(() => {
     let active = true;
-    getCashierCurrentBranchCashDay()
-      .then((response) => {
-        const day = unwrapObject(response);
+    fetchCurrentBranchCashDay()
+      .then((day) => {
         if (active) {
           setCurrentDay(day);
           setCurrentError('');
@@ -1765,7 +1792,7 @@ export function CashierBranchCashDayPanel({ onCurrentDayChange }) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [fetchCurrentBranchCashDay]);
 
   useEffect(() => {
     if (onCurrentDayChange) onCurrentDayChange(currentDay, currentLoading, currentError);

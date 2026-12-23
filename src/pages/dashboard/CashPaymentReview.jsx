@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Banknote, Building2, Eye, FileText, Loader2, X } from 'lucide-react';
 import DashboardLayout from '../../components/dashboard/DashboardLayout';
 import StaffPageBanner from '../../components/dashboard/StaffPageBanner';
+import StaffReviewTabs from '../../components/dashboard/StaffReviewTabs';
 import loanDocumentReviewIllustration from '../../assets/Loan Document Review Illustration.png';
 import ApprovedMembersSection from '../../components/dashboard/ApprovedMembersSection';
 import FeedbackModal from '../../components/dashboard/FeedbackModal';
@@ -343,6 +344,7 @@ export default function CashPaymentReview() {
   return (
     <DashboardLayout role="staff" user={user} activeTab="cash_payment_review">
       <div className="space-y-6">
+        <StaffReviewTabs reviewer="cashier" />
         <StaffPageBanner
           portalLabel="Cashier Portal"
           moduleLabel="Registration Cash Review"

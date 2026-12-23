@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Building2, CreditCard, FileText, Loader2, QrCode, RefreshCw, ShieldCheck, Upload, UserPlus } from 'lucide-react';
 import DashboardLayout from '../../components/dashboard/DashboardLayout';
 import FeedbackModal from '../../components/dashboard/FeedbackModal';
+import StaffSubmittedMemberRegistrations from '../../components/dashboard/StaffSubmittedMemberRegistrations';
 import branchMemberRegistryIllustration from '../../assets/Branch Member Registry Illustration.png';
 import {
   getPublicMemberRegistrationSettings,
@@ -124,6 +125,7 @@ export default function StaffMemberRegistrationApplication({ portal = 'staff' })
   const [documentErrors, setDocumentErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState(null);
+  const [activeSubTab, setActiveSubTab] = useState('new');
   const [registrationSettings, setRegistrationSettings] = useState(null);
   const [settingsLoading, setSettingsLoading] = useState(true);
   const [settingsError, setSettingsError] = useState('');
@@ -417,6 +419,34 @@ export default function StaffMemberRegistrationApplication({ portal = 'staff' })
           <div className="absolute -left-16 -bottom-16 w-64 h-64 rounded-full bg-emerald-200/30 blur-3xl pointer-events-none" />
         </section>
 
+        <div className="inline-flex flex-wrap gap-1.5 rounded-2xl border border-teal-200/80 bg-white p-1.5 shadow-sm">
+          <button
+            type="button"
+            onClick={() => setActiveSubTab('new')}
+            className={`rounded-xl px-4 py-2 text-xs font-bold transition sm:text-sm ${
+              activeSubTab === 'new'
+                ? 'bg-teal-700 text-white shadow-sm'
+                : 'text-slate-600 hover:bg-teal-50 hover:text-teal-800'
+            }`}
+          >
+            New Member Application
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveSubTab('submitted')}
+            className={`rounded-xl px-4 py-2 text-xs font-bold transition sm:text-sm ${
+              activeSubTab === 'submitted'
+                ? 'bg-teal-700 text-white shadow-sm'
+                : 'text-slate-600 hover:bg-teal-50 hover:text-teal-800'
+            }`}
+          >
+            Submitted Member Registrations
+          </button>
+        </div>
+
+        {activeSubTab === 'submitted' ? (
+          <StaffSubmittedMemberRegistrations />
+        ) : (
         <form ref={formRef} noValidate onSubmit={handleSubmit} className="space-y-6 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8">
           <section>
             <h2 className="mb-4 text-lg font-black text-slate-900">Applicant information</h2>
@@ -638,6 +668,7 @@ export default function StaffMemberRegistrationApplication({ portal = 'staff' })
             </button>
           </div>
         </form>
+        )}
       </div>
       {feedback && (
         <FeedbackModal
