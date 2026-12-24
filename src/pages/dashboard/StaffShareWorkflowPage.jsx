@@ -203,7 +203,7 @@ export default function StaffShareWorkflowPage({
   const [busyShareId, setBusyShareId] = useState(null);
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState('');
-  const [activePaymentTab, setActivePaymentTab] = useState('online');
+  const [activePaymentTab, setActivePaymentTab] = useState(isDistrictAccountant ? 'online' : 'cash');
   const [activeDistrictTab, setActiveDistrictTab] = useState('pending');
   const [branches, setBranches] = useState([]);
   const [branchesLoading, setBranchesLoading] = useState(isDistrictAccountant);
@@ -336,8 +336,8 @@ export default function StaffShareWorkflowPage({
   const onlineShareCount = isApprovedTab ? undefined : shares.filter((share) => !isCashShare(share)).length;
   const cashShareCount = isApprovedTab ? undefined : shares.filter(isCashShare).length;
   const paymentTabs = [
-    { id: 'online', label: 'Online Payment', count: onlineShareCount },
-    { id: 'cash', label: 'Cash Payment', count: cashShareCount },
+    { id: 'cash', label: 'Pending Cash Verification', count: cashShareCount },
+    { id: 'online', label: 'Pending Online Verification', count: onlineShareCount },
     ...(isBranchAccountant || isManager
       ? [{ id: 'approved', label: 'Share Application Approved' }]
       : []),

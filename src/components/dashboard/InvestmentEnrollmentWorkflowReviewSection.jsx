@@ -532,13 +532,13 @@ export default function InvestmentEnrollmentWorkflowReviewSection({ reviewer = '
         <div className="flex flex-wrap gap-2 rounded-2xl border border-slate-200 bg-white p-2" role="tablist">
           {(isManager
             ? [
-                { id: 'pending', label: 'Pending Approval' },
-                { id: 'online_pending', label: 'Pending Online Approval' },
+                { id: 'pending', label: 'Pending Cash Verification' },
+                { id: 'online_pending', label: 'Pending Online Verification' },
                 { id: 'approved', label: 'Approved Enrollments' },
               ]
             : [
-                { id: 'pending', label: 'Pending Cash Approval' },
-                { id: 'online', label: 'Pending Online Approval' },
+                { id: 'pending', label: 'Pending Cash Verification' },
+                { id: 'online', label: 'Pending Online Verification' },
                 { id: 'approved', label: 'Approved Enrollments' },
               ]).map((tab) => (
             <button

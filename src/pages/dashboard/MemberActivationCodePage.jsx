@@ -362,28 +362,33 @@ export default function MemberActivationCodePage({ portal = 'super_admin' }) {
                 <label htmlFor="activation-approved-members-branch" className="text-sm font-bold text-slate-700">
                   Filter by branch office
                 </label>
-                <select
-                  id="activation-approved-members-branch"
-                  value={selectedBranchCode}
-                  onChange={(event) => {
-                    setSelectedBranchCode(event.target.value);
-                    setSuperAdminPage(1);
-                    setSuperAdminLoading(true);
-                  }}
-                  disabled={branchLoading || Boolean(branchError)}
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none focus:border-teal-500 sm:max-w-sm"
-                >
-                  <option value="">All Branch Offices</option>
-                  {branches.map((branch) => (
-                    <option key={branch.code} value={branch.code}>
-                      {branch.name || branch.code} ({branch.code})
-                    </option>
-                  ))}
-                </select>
-                {branchLoading && <span className="text-xs text-slate-500">Loading branch offices...</span>}
-                {branchError && (
-                  <span role="alert" className="text-xs font-medium text-rose-700">{branchError}</span>
-                )}
+                <div className="w-full sm:max-w-sm">
+                  {branchLoading ? (
+                    <div className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-500">
+                      Loading branch offices...
+                    </div>
+                  ) : branchError ? (
+                    <span role="alert" className="block text-xs font-medium text-rose-700 sm:text-right">{branchError}</span>
+                  ) : (
+                    <select
+                      id="activation-approved-members-branch"
+                      value={selectedBranchCode}
+                      onChange={(event) => {
+                        setSelectedBranchCode(event.target.value);
+                        setSuperAdminPage(1);
+                        setSuperAdminLoading(true);
+                      }}
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none focus:border-teal-500"
+                    >
+                      <option value="">All Branch Offices</option>
+                      {branches.map((branch) => (
+                        <option key={branch.code} value={branch.code}>
+                          {branch.name || branch.code} ({branch.code})
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
               </section>
             )}
             <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">

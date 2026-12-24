@@ -1088,6 +1088,258 @@ function SavingsDossier({ records }) {
   );
 }
 
+function FixedDepositCard({ account, onViewDetails }) {
+  const status = firstValue(account.application_status, account.status);
+  const principal = firstValue(account.principal_amount, account.deposit_amount, account.amount);
+  const rate = firstValue(account.annual_interest_rate, account.interest_rate);
+  const term = firstValue(account.term_months, account.tenure_months);
+  return (
+    <article className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h3 className="break-words text-base font-black text-slate-900">
+            {displayValue(firstValue(account.scheme_name, account.scheme?.name, 'Fixed Deposit Account'))}
+          </h3>
+          <p className="mt-1 font-mono text-xs font-semibold text-teal-800">
+            {displayValue(firstValue(account.application_code, account.account_number))}
+          </p>
+        </div>
+        <StatusBadge value={status} />
+      </div>
+      <dl className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Detail label="Account Number" value={maskIdentifier(account.account_number)} />
+        <Detail label="Principal Amount" value={formatCurrency(principal)} />
+        <Detail label="Interest Rate" value={rate !== null && rate !== undefined && rate !== '' ? `${rate}%` : '—'} />
+        <Detail label="Term" value={term !== null && term !== undefined && term !== '' ? `${term} Months` : '—'} />
+      </dl>
+      <div className="mt-4 flex justify-end border-t border-slate-100 pt-4">
+        <button
+          type="button"
+          onClick={() => onViewDetails(account)}
+          className="inline-flex items-center gap-2 rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-teal-800 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:ring-offset-2"
+        >
+          <Eye className="h-4 w-4" /> View Details
+        </button>
+      </div>
+    </article>
+  );
+}
+
+function FixedDepositDetailsModal({ account, onClose }) {
+  const principal = firstValue(account.principal_amount, account.deposit_amount, account.amount);
+  const rate = firstValue(account.annual_interest_rate, account.interest_rate);
+  const term = firstValue(account.term_months, account.tenure_months);
+  const penalty = firstValue(account.early_withdrawal_penalty_percent, account.penalty_percent);
+  const paymentProof = getSafeExternalUrl(firstValue(account.payment_proof_url, account.payment_screenshot_url));
+  const nomineeAadhaarFront = getSafeExternalUrl(account.nominee_aadhaar_front_url);
+  const nomineeAadhaarBack = getSafeExternalUrl(account.nominee_aadhaar_back_url);
+  const formatBool = (val) => (val === true ? 'Yes' : val === false ? 'No' : displayValue(val));
+
+  return createPortal((
+    <div className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/60 p-3 sm:p-6">
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="fd-account-details-title"
+        className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-3xl bg-slate-50 shadow-2xl"
+      >
+        <header className="flex items-start justify-between gap-4 border-b border-slate-200 bg-white px-5 py-4 sm:px-7">
+          <div className="min-w-0">
+            <p className="text-xs font-bold uppercase tracking-wide text-teal-700">Fixed Deposit Details</p>
+            <h2 id="fd-account-details-title" className="mt-1 break-words text-lg font-black text-slate-900">
+              {displayValue(firstValue(account.scheme_name, account.scheme?.name, 'Fixed Deposit Account'))}
+            </h2>
+            <p className="mt-1 font-mono text-xs text-slate-500">
+              {displayValue(firstValue(account.application_code, account.account_number))}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close fixed deposit details"
+            className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </header>
+
+        <div className="space-y-5 overflow-y-auto p-4 sm:p-6">
+          <Section title="Account Overview">
+            <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <Detail label="Application Code" value={account.application_code} />
+              <Detail label="Account Number" value={maskIdentifier(account.account_number)} />
+              <Detail label="Principal Amount" value={formatCurrency(principal)} />
+              <Detail label="Application Status" value={formatLabel(firstValue(account.application_status, account.status))} />
+              <Detail label="Payment Status" value={formatLabel(account.payment_status)} />
+              <Detail label="Opened At" value={formatDate(firstValue(account.opened_at, account.opened_date, account.created_at), true)} />
+              {account.application_created_at && (
+                <Detail label="Application Created At" value={formatDate(account.application_created_at, true)} />
+              )}
+              {(account.branch_name || account.branch_code) && (
+                <Detail
+                  label="Branch"
+                  value={account.branch_name && account.branch_code
+                    ? `${account.branch_name} (${account.branch_code})`
+                    : firstValue(account.branch_name, account.branch_code)}
+                />
+              )}
+              {account.maturity_date && (
+                <Detail label="Maturity Date" value={formatDate(account.maturity_date)} />
+              )}
+              {account.maturity_amount !== null && account.maturity_amount !== undefined && (
+                <Detail label="Maturity Amount" value={formatCurrency(account.maturity_amount)} />
+              )}
+            </dl>
+          </Section>
+
+          <Section title="Scheme & Interest Terms">
+            <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <Detail label="Scheme Name" value={firstValue(account.scheme_name, account.scheme?.name)} />
+              <Detail label="Scheme Code" value={firstValue(account.scheme_code, account.scheme?.code)} />
+              <Detail label="Term Months" value={term !== null && term !== undefined && term !== '' ? `${term} Months` : '—'} />
+              <Detail label="Annual Interest Rate" value={rate !== null && rate !== undefined && rate !== '' ? `${rate}%` : '—'} />
+              <Detail label="Interest Method" value={formatLabel(account.interest_method)} />
+              <Detail label="Interest Payout Frequency" value={formatLabel(account.interest_payout_frequency)} />
+              <Detail label="Scheme Description" value={firstValue(account.scheme_description, account.scheme?.description)} wide />
+            </dl>
+          </Section>
+
+          <Section title="Withdrawal, Renewal & Loan Rules">
+            <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <Detail label="Early Withdrawal Allowed" value={formatBool(account.early_withdrawal_allowed)} />
+              <Detail label="Early Withdrawal Penalty" value={penalty !== null && penalty !== undefined && penalty !== '' ? `${penalty}%` : '—'} />
+              <Detail label="Auto Renewal Requested" value={formatBool(account.auto_renewal_requested)} />
+              <Detail label="Auto Renewal Allowed" value={formatBool(account.auto_renewal_allowed)} />
+              <Detail label="Loan Against Deposit Allowed" value={formatBool(account.loan_against_deposit_allowed)} />
+            </dl>
+          </Section>
+
+          <Section title="Nominee Details">
+            <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <Detail label="Nominee Name" value={account.nominee_name} />
+              <Detail label="Nominee Relationship" value={account.nominee_relationship} />
+              <Detail label="Nominee Date of Birth" value={formatDate(account.nominee_date_of_birth)} />
+              <Detail label="Nominee Aadhaar Last 4" value={account.nominee_aadhaar_last4} />
+              <Detail label="Nominee Aadhaar Front">
+                {nomineeAadhaarFront ? (
+                  <a href={nomineeAadhaarFront} target="_blank" rel="noopener noreferrer" className="font-bold text-teal-700 underline decoration-teal-300 underline-offset-2">
+                    View Aadhaar Front
+                  </a>
+                ) : (
+                  <span className="font-medium text-slate-500">Not available</span>
+                )}
+              </Detail>
+              <Detail label="Nominee Aadhaar Back">
+                {nomineeAadhaarBack ? (
+                  <a href={nomineeAadhaarBack} target="_blank" rel="noopener noreferrer" className="font-bold text-teal-700 underline decoration-teal-300 underline-offset-2">
+                    View Aadhaar Back
+                  </a>
+                ) : (
+                  <span className="font-medium text-slate-500">Not available</span>
+                )}
+              </Detail>
+            </dl>
+          </Section>
+
+          {(account.payment_method || account.source_savings_account_number || account.payment_transaction_id || paymentProof) && (
+            <Section title="Payment Details">
+              <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {account.payment_method && <Detail label="Payment Method" value={formatLabel(account.payment_method)} />}
+                {account.source_savings_account_number && (
+                  <Detail label="Source Savings Account Number" value={account.source_savings_account_number} />
+                )}
+                {account.payment_transaction_id && <Detail label="Payment Transaction ID" value={account.payment_transaction_id} />}
+                {paymentProof && (
+                  <Detail label="Payment Proof">
+                    <a href={paymentProof} target="_blank" rel="noopener noreferrer" className="font-bold text-teal-700 underline decoration-teal-300 underline-offset-2">
+                      View Payment Proof
+                    </a>
+                  </Detail>
+                )}
+              </dl>
+            </Section>
+          )}
+
+          {(account.workflow_audit || account.workflowAudit) && (
+            <Section title="Approval History">
+              <WorkflowAuditTimeline
+                value={account.workflow_audit || account.workflowAudit}
+                fallbackCreatedAt={account.created_at}
+              />
+            </Section>
+          )}
+        </div>
+      </section>
+    </div>
+  ), document.body);
+}
+
+function FixedDepositDossier({ records }) {
+  const [selectedAccount, setSelectedAccount] = useState(null);
+  const summary = [
+    { label: 'Total FD/MIS Accounts', value: records.length, icon: WalletCards, tone: 'bg-teal-50 text-teal-700 ring-teal-100' },
+    {
+      label: 'Approved Accounts',
+      value: records.filter((record) => ['approved', 'active'].includes(String(firstValue(record.application_status, record.status) || '').toLowerCase())).length,
+      icon: BadgeCheck,
+      tone: 'bg-emerald-50 text-emerald-700 ring-emerald-100',
+    },
+    {
+      label: 'Pending Accounts',
+      value: records.filter((record) => String(firstValue(record.application_status, record.status) || '').toLowerCase().includes('pending')).length,
+      icon: Clock3,
+      tone: 'bg-amber-50 text-amber-700 ring-amber-100',
+    },
+    {
+      label: 'Total Principal Amount',
+      value: formatCurrency(records.reduce((total, record) => {
+        const raw = firstValue(record.principal_amount, record.deposit_amount, record.amount);
+        const amount = Number(String(raw ?? '').replace(/[₹,\s]/g, ''));
+        return Number.isFinite(amount) ? total + amount : total;
+      }, 0)),
+      icon: IndianRupee,
+      tone: 'bg-indigo-50 text-indigo-700 ring-indigo-100',
+    },
+  ];
+  return (
+    <>
+      <div className="space-y-5">
+        <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {summary.map(({ label, value, icon: Icon, tone }) => (
+            <article key={label} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-xs font-bold leading-5 text-slate-500">{label}</p>
+                <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ring-1 ring-inset ${tone}`}>
+                  <Icon className="h-5 w-5" />
+                </span>
+              </div>
+              <p className="mt-3 break-words text-2xl font-black text-slate-900">{value}</p>
+            </article>
+          ))}
+        </section>
+        {records.length ? (
+          <div className="space-y-4">
+            {records.map((account, index) => (
+              <FixedDepositCard
+                key={`${account.application_code || account.account_number || 'fd-account'}-${index}`}
+                account={account}
+                onViewDetails={setSelectedAccount}
+              />
+            ))}
+          </div>
+        ) : (
+          <p className="rounded-2xl border border-dashed border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
+            No fixed deposit accounts are available for this member.
+          </p>
+        )}
+      </div>
+      {selectedAccount && (
+        <FixedDepositDetailsModal account={selectedAccount} onClose={() => setSelectedAccount(null)} />
+      )}
+    </>
+  );
+}
+
 function CollectionDossier({ response, activeSection }) {
   const collection = normalizeCollectionResponse(response, activeSection.collectionKeys, activeSection.label);
   if (activeSection.id === 'investments') {
@@ -1095,6 +1347,9 @@ function CollectionDossier({ response, activeSection }) {
   }
   if (activeSection.id === 'savings') {
     return <SavingsDossier records={collection.records} />;
+  }
+  if (activeSection.id === 'fixed_deposits') {
+    return <FixedDepositDossier records={collection.records} />;
   }
   const summaryFields = getNestedFields(
     Object.fromEntries(Object.entries(collection).filter(([key, value]) => (

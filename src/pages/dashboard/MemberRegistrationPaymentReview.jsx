@@ -196,7 +196,6 @@ export default function MemberRegistrationPaymentReview({ portal = 'staff' }) {
   const [busyCode, setBusyCode] = useState('');
   const [feedback, setFeedback] = useState(null);
   const [noteModal, setNoteModal] = useState(null);
-  const [paymentTab, setPaymentTab] = useState('online');
   const [detailsApplication, setDetailsApplication] = useState(null);
 
   const roleName = [
@@ -212,16 +211,17 @@ export default function MemberRegistrationPaymentReview({ portal = 'staff' }) {
   const isBranchAccountant = portal === 'staff' && !isDistrictAccountant && roleName.includes('accountant');
   const isManager = portal === 'branch_manager'
     || (portal === 'staff' && normalizedRoleName.includes('branch manager'));
+  const [paymentTab, setPaymentTab] = useState(isDistrictAccountant ? 'online' : 'cash');
   const reviewTabs = isManager
     ? [
-        { id: 'online', label: 'Online Payment Pending Reviews' },
-        { id: 'cash', label: 'Cash Payment Pending Reviews' },
+        { id: 'cash', label: 'Pending Cash Verification' },
+        { id: 'online', label: 'Pending Online Verification' },
         { id: 'approved', label: 'Approved Members' },
       ]
     : isBranchAccountant
       ? [
-          { id: 'online', label: 'Online Payment Pending Reviews' },
-          { id: 'cash', label: 'Cash Payment Pending Reviews' },
+          { id: 'cash', label: 'Pending Cash Verification' },
+          { id: 'online', label: 'Pending Online Verification' },
           { id: 'approved', label: 'Branch Manager Approved Members' },
         ]
       : isDistrictAccountant

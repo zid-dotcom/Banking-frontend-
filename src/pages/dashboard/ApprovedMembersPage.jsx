@@ -29,11 +29,18 @@ export default function ApprovedMembersPage({ role = 'staff' }) {
       try {
         const offices = await getOffices({ office_type: 'branch' });
         if (active) {
-          setBranches(
-            offices
-              .filter((office) => office.code)
-              .sort((first, second) => String(first.name || '').localeCompare(String(second.name || ''))),
-          );
+          const sortedBranches = offices
+            .filter((office) => office.code)
+            .sort((first, second) => String(first.name || '').localeCompare(String(second.name || '')));
+          setBranches(sortedBranches);
+          const defaultBranch =
+            sortedBranches.find((office) =>
+              String(office.name || office.office_name || '').toLowerCase().includes('vadakara')
+              || String(office.code || '').toLowerCase().includes('vad'),
+            ) || sortedBranches[0];
+          if (defaultBranch) {
+            setSelectedBranchCode((prev) => prev || defaultBranch.code);
+          }
         }
       } catch (requestError) {
         if (active) setBranchError(requestError.message || 'Unable to load branch offices.');
@@ -66,26 +73,34 @@ export default function ApprovedMembersPage({ role = 'staff' }) {
             <label htmlFor="approved-members-branch" className="text-sm font-bold text-slate-700">
               Filter by branch office
             </label>
-            <select
-              id="approved-members-branch"
-              value={selectedBranchCode}
-              onChange={(event) => setSelectedBranchCode(event.target.value)}
-              disabled={branchLoading || Boolean(branchError)}
-              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none focus:border-teal-500 sm:max-w-sm"
-            >
-              <option value="">All Branch Offices</option>
-              {branches.map((branch) => (
-                <option key={branch.code} value={branch.code}>
-                  {branch.name || branch.code} ({branch.code})
-                </option>
-              ))}
-            </select>
-            {branchLoading && <span className="text-xs text-slate-500">Loading branch offices...</span>}
-            {branchError && <span role="alert" className="text-xs font-medium text-rose-700">{branchError}</span>}
+            <div className="w-full sm:max-w-sm">
+              {branchLoading ? (
+                <div className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-500">
+                  Loading branch offices...
+                </div>
+              ) : branchError ? (
+                <span role="alert" className="block text-xs font-medium text-rose-700 sm:text-right">{branchError}</span>
+              ) : (
+                <select
+                  id="approved-members-branch"
+                  value={selectedBranchCode}
+                  onChange={(event) => setSelectedBranchCode(event.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none focus:border-teal-500"
+                >
+                  {branches.map((branch) => (
+                    <option key={branch.code} value={branch.code}>
+                      {branch.name || branch.code} ({branch.code})
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
           </section>
         )}
         {role === 'super_admin' ? (
-          <SuperAdminApprovedMembersSection key={selectedBranchCode} branchCode={selectedBranchCode} />
+          (!branchLoading || selectedBranchCode) && (
+            <SuperAdminApprovedMembersSection key={selectedBranchCode} branchCode={selectedBranchCode} />
+          )
         ) : (
           <ApprovedMembersSection />
         )}

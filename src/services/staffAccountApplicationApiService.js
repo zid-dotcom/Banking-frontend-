@@ -63,6 +63,13 @@ export function decideBranchManagerFdApplication(applicationCode, status, note =
   );
 }
 
+export function decideBranchManagerFdSavingsTransferApplication(applicationCode, status, note = '') {
+  return request(
+    `/branch-manager${FD_APPLICATION_PATH}/${encodeURIComponent(applicationCode)}/savings-transfer-decision`,
+    { method: 'PATCH', body: { status, ...(note.trim() ? { note: note.trim() } : {}) } },
+  );
+}
+
 export function getAccountantPendingFdCashApplications() {
   return request(`/accountant${FD_APPLICATION_PATH}/pending-cash`);
 }

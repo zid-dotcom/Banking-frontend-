@@ -38,19 +38,19 @@ const CASHIER_SUMMARY_FIELDS = [
 
 const VIEW_CONFIG = {
   cashier: [
-    { id: 'pending', label: 'Cash Payment Pending Review' },
+    { id: 'pending', label: 'Pending Cash Verification' },
   ],
   accountant: [
-    { id: 'online', label: 'Online Payment Pending Reviews' },
-    { id: 'cash', label: 'Cash Payment Pending Reviews' },
+    { id: 'cash', label: 'Pending Cash Verification' },
+    { id: 'online', label: 'Pending Online Verification' },
     { id: 'approved', label: 'Approved Savings Account Applications' },
   ],
   district_accountant: [
     { id: 'online', label: 'Online Payment Pending Reviews' },
   ],
   branch_manager: [
-    { id: 'pending', label: 'Cash Pending Approval' },
-    { id: 'online_pending', label: 'Online Payment Pending Approval' },
+    { id: 'pending', label: 'Pending Cash Verification' },
+    { id: 'online_pending', label: 'Pending Online Verification' },
     { id: 'approved', label: 'Approved Savings Applications' },
   ],
 };

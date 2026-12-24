@@ -289,16 +289,13 @@ export default function SuperAdminApprovedMembersSection({ branchCode = '' }) {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[1180px] border-separate border-spacing-0 text-left text-sm">
+            <table className="w-full min-w-[780px] border-separate border-spacing-0 text-left text-sm">
               <thead className="bg-slate-100 text-xs font-bold uppercase tracking-wide text-slate-600">
                 <tr>
                   {[
                     'Member ID',
                     'Full Name',
                     'Phone',
-                    'Branch',
-                    'Current Referrer',
-                    'Original Submitted By',
                     'Approved At',
                   ].map((heading) => (
                     <th key={heading} className="border-b border-r border-slate-200 px-4 py-3 last:border-r-0">
@@ -313,8 +310,6 @@ export default function SuperAdminApprovedMembersSection({ branchCode = '' }) {
                   const memberCode = getMemberCode(member);
                   const memberName = member.full_name || member.member_name || member.name;
                   const memberPhone = member.phone || member.phone_number || member.mobile;
-                  const currentReferral = getCurrentReferral(member);
-                  const originalSubmitter = getOriginalSubmittingStaff(member);
                   return (
                     <tr key={getMemberId(member) || memberCode || member.application_code || index} className={index % 2 ? 'bg-slate-50/70' : 'bg-white'}>
                       <td className="max-w-40 truncate border-b border-r border-slate-200 px-4 py-3 font-mono text-xs font-bold text-teal-800" title={memberCode || ''}>
@@ -325,22 +320,6 @@ export default function SuperAdminApprovedMembersSection({ branchCode = '' }) {
                       </td>
                       <td className="border-b border-r border-slate-200 px-4 py-3 text-slate-700">
                         {memberPhone || '—'}
-                      </td>
-                      <td className="border-b border-r border-slate-200 px-4 py-3 text-slate-700">
-                        <span className="font-semibold">{member.branch_name || member.office_name || '—'}</span>
-                        {member.branch_code && <span className="ml-1 text-xs text-slate-500">({member.branch_code})</span>}
-                      </td>
-                      <td className="border-b border-r border-slate-200 px-4 py-3 text-slate-700">
-                        <div className="font-semibold">{currentReferral.name || currentReferral.code || '—'}</div>
-                        {currentReferral.name && currentReferral.code && (
-                          <div className="mt-0.5 font-mono text-xs text-slate-500">{currentReferral.code}</div>
-                        )}
-                      </td>
-                      <td className="border-b border-r border-slate-200 px-4 py-3 text-slate-700">
-                        <div className="font-semibold">{originalSubmitter.name || originalSubmitter.code || '—'}</div>
-                        {originalSubmitter.name && originalSubmitter.code && (
-                          <div className="mt-0.5 font-mono text-xs text-slate-500">{originalSubmitter.code}</div>
-                        )}
                       </td>
                       <td className="border-b border-r border-slate-200 px-4 py-3 text-slate-700">
                         {member.approved_at || member.approval_date

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import DashboardLayout from '../../components/dashboard/DashboardLayout';
 import * as superadminApi from '../../services/superadminApiService';
+import { updateHrEmployeeStatus } from '../../services/itHrApiService';
 import {
   Users,
   PlusCircle,
@@ -22,6 +23,7 @@ import {
   EyeOff,
   CreditCard,
   MapPin,
+  Pencil,
 } from 'lucide-react';
 
 const OFFICE_FILTER_TYPES = [
@@ -59,6 +61,22 @@ export default function SuperAdminEmployees() {
     aadhaar_number: '',
     joining_date: new Date().toISOString().split('T')[0],
     password: '',
+  });
+
+  // Edit Employee Modal & Status Toggle
+  const [editModalOpen, setEditModalOpen] = useState(false);
+  const [editingEmployee, setEditingEmployee] = useState(null);
+  const [isUpdating, setIsUpdating] = useState(false);
+  const [statusLoadingCode, setStatusLoadingCode] = useState(null);
+  const [editFormData, setEditFormData] = useState({
+    full_name: '',
+    role_code: '',
+    office_code: '',
+    phone: '',
+    email: '',
+    address: '',
+    aadhaar_number: '',
+    joining_date: '',
   });
 
   const storedUser = useMemo(() => {
@@ -200,6 +218,74 @@ export default function SuperAdminEmployees() {
       alert(`Error creating employee: ${err.message}`);
     } finally {
       setIsCreating(false);
+    }
+  };
+
+  const openEditModal = (emp) => {
+    setEditingEmployee(emp);
+    setEditFormData({
+      full_name: emp.full_name || '',
+      role_code: emp.role_code || '',
+      office_code: emp.office_code || '',
+      phone: emp.phone || '',
+      email: emp.email || '',
+      address: emp.address || '',
+      aadhaar_number: emp.aadhaar_number || '',
+      joining_date: emp.joining_date || '',
+    });
+    setEditModalOpen(true);
+  };
+
+  const handleEditSubmit = async (e) => {
+    e.preventDefault();
+    if (!editingEmployee) return;
+    if (!editFormData.full_name.trim() || !editFormData.role_code || !editFormData.office_code) {
+      showToast('Full name, role, and office are required.', 'error');
+      return;
+    }
+
+    setIsUpdating(true);
+    try {
+      await superadminApi.updateEmployee(editingEmployee.employee_code, {
+        full_name: editFormData.full_name.trim(),
+        role_code: editFormData.role_code,
+        office_code: editFormData.office_code,
+        phone: editFormData.phone.trim() || null,
+        email: editFormData.email.trim() || null,
+        address: editFormData.address.trim() || null,
+        aadhaar_number: editFormData.aadhaar_number.trim() || null,
+        joining_date: editFormData.joining_date || null,
+      });
+      showToast(`Updated employee ${editingEmployee.employee_code}.`, 'success');
+      setEditModalOpen(false);
+      setEditingEmployee(null);
+      loadData();
+    } catch (err) {
+      showToast(err.message || 'Failed to update employee.', 'error');
+    } finally {
+      setIsUpdating(false);
+    }
+  };
+
+  const handleToggleStatus = async (emp) => {
+    const isActive = String(emp.status || 'active').toLowerCase() === 'active';
+    const nextStatus = isActive ? 'inactive' : 'active';
+    setStatusLoadingCode(emp.employee_code);
+    try {
+      await updateHrEmployeeStatus(emp.employee_code, { status: nextStatus });
+      setEmployees((prev) =>
+        prev.map((item) =>
+          item.employee_code === emp.employee_code
+            ? { ...item, status: nextStatus }
+            : item
+        )
+      );
+      showToast(`Employee ${emp.employee_code} marked ${nextStatus}.`, 'success');
+      await loadData();
+    } catch (err) {
+      showToast(err.message || 'Failed to update employee status.', 'error');
+    } finally {
+      setStatusLoadingCode(null);
     }
   };
 
@@ -381,7 +467,7 @@ export default function SuperAdminEmployees() {
             </select>
           </div>
         </div>
-
+   
         {/* Error notice */}
         {error && (
           <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs sm:text-sm flex items-center justify-between">
@@ -410,19 +496,20 @@ export default function SuperAdminEmployees() {
                   <th className="py-4 px-5">Address</th>
                   <th className="py-4 px-5">Joining Date</th>
                   <th className="py-4 px-5">Status</th>
+                  <th className="py-4 px-5 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs sm:text-sm text-slate-700">
                 {isLoading ? (
                   <tr>
-                    <td colSpan="9" className="py-12 text-center text-slate-400 font-medium">
+                    <td colSpan="10" className="py-12 text-center text-slate-400 font-medium">
                       <RefreshCw className="w-6 h-6 animate-spin mx-auto text-teal-500 mb-2" />
                       Loading employees from central database...
                     </td>
                   </tr>
                 ) : filteredEmployees.length === 0 ? (
                   <tr>
-                    <td colSpan="9" className="py-12 text-center text-slate-400 font-medium">
+                    <td colSpan="10" className="py-12 text-center text-slate-400 font-medium">
                       No matching employee records found.
                     </td>
                   </tr>
@@ -488,18 +575,40 @@ export default function SuperAdminEmployees() {
                         {emp.joining_date || '—'}
                       </td>
                       <td className="py-4 px-5">
-                        <span className={`inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${
-                          emp.status === 'active' || emp.status === 'ACTIVE'
-                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                            : 'bg-slate-100 text-slate-700 border-slate-200'
-                        }`}>
-                          {emp.status === 'active' || emp.status === 'ACTIVE' ? (
-                            <UserCheck className="w-3 h-3" />
-                          ) : (
-                            <UserX className="w-3 h-3" />
-                          )}
-                          <span className="capitalize">{emp.status || 'Active'}</span>
-                        </span>
+                        {(() => {
+                          const isActive = String(emp.status || 'active').toLowerCase() === 'active';
+                          const isToggling = statusLoadingCode === emp.employee_code;
+                          return (
+                            <button
+                              type="button"
+                              disabled={isToggling}
+                              onClick={() => handleToggleStatus(emp)}
+                              role="switch"
+                              aria-checked={isActive}
+                              title={isActive ? 'Deactivate employee' : 'Activate employee'}
+                              className="inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                            >
+                              <span className={`relative inline-flex h-6 w-11 flex-shrink-0 rounded-full transition-colors ${isActive ? 'bg-emerald-500' : 'bg-slate-300'}`}>
+                                <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${isActive ? 'translate-x-5' : 'translate-x-0.5'}`} />
+                              </span>
+                              <span className={`text-[11px] font-bold ${isActive ? 'text-emerald-700' : 'text-slate-500'}`}>
+                                {isToggling ? 'Updating...' : isActive ? 'Active' : 'Inactive'}
+                              </span>
+                            </button>
+                          );
+                        })()}
+                      </td>
+                      <td className="py-4 px-5">
+                        <div className="flex items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(emp)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                            <span>Edit</span>
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))
@@ -675,6 +784,157 @@ export default function SuperAdminEmployees() {
                   >
                     {isCreating ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : null}
                     <span>{isCreating ? 'Adding...' : 'Add Employee'}</span>
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {/* =====================================================================
+            MODAL: EDIT EMPLOYEE (PATCH /superadmin/employees/{employee_code})
+           ===================================================================== */}
+        {editModalOpen && editingEmployee && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fadeIn">
+            <div className="relative w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-slate-100 p-6 sm:p-8 animate-scaleUp">
+              <div className="flex items-center justify-between pb-4 border-b border-slate-100">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center">
+                    <Pencil className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-base sm:text-lg font-bold text-slate-900">Edit Employee Record</h3>
+                    <p className="text-xs font-mono text-slate-500">{editingEmployee.employee_code}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditModalOpen(false);
+                    setEditingEmployee(null);
+                  }}
+                  className="w-8 h-8 rounded-full hover:bg-slate-100 text-slate-400 hover:text-slate-700 flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <form onSubmit={handleEditSubmit} className="mt-5 space-y-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Full Legal Name *</label>
+                  <input
+                    type="text"
+                    required
+                    value={editFormData.full_name}
+                    onChange={(e) => setEditFormData({ ...editFormData, full_name: e.target.value })}
+                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-800 focus:outline-none focus:border-teal-500 focus:bg-white"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Office Posting *</label>
+                    <select
+                      required
+                      value={editFormData.office_code}
+                      onChange={(e) => setEditFormData({ ...editFormData, office_code: e.target.value })}
+                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-800 font-semibold focus:outline-none focus:border-teal-500 cursor-pointer"
+                    >
+                      <option value="" disabled>Select Office...</option>
+                      {offices.map((o) => (
+                        <option key={o.code} value={o.code}>{o.name} ({o.code})</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Role Designation *</label>
+                    <select
+                      required
+                      value={editFormData.role_code}
+                      onChange={(e) => setEditFormData({ ...editFormData, role_code: e.target.value })}
+                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-800 font-semibold focus:outline-none focus:border-teal-500 cursor-pointer"
+                    >
+                      <option value="" disabled>Select Role...</option>
+                      {roles.map((r) => (
+                        <option key={r.code} value={r.code}>{r.name} ({r.code})</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Phone Number</label>
+                    <input
+                      type="tel"
+                      value={editFormData.phone}
+                      onChange={(e) => setEditFormData({ ...editFormData, phone: e.target.value })}
+                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-mono text-slate-800 focus:outline-none focus:border-teal-500 focus:bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Email Address</label>
+                    <input
+                      type="email"
+                      value={editFormData.email}
+                      onChange={(e) => setEditFormData({ ...editFormData, email: e.target.value })}
+                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-800 focus:outline-none focus:border-teal-500 focus:bg-white"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Aadhaar Number</label>
+                    <input
+                      type="text"
+                      maxLength={14}
+                      placeholder="Leave blank to keep existing"
+                      value={editFormData.aadhaar_number}
+                      onChange={(e) => setEditFormData({ ...editFormData, aadhaar_number: e.target.value })}
+                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-mono text-slate-800 focus:outline-none focus:border-teal-500 focus:bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Joining Date</label>
+                    <input
+                      type="date"
+                      value={editFormData.joining_date}
+                      onChange={(e) => setEditFormData({ ...editFormData, joining_date: e.target.value })}
+                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-mono text-slate-800 focus:outline-none focus:border-teal-500 focus:bg-white"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Residential / Postal Address</label>
+                  <textarea
+                    rows={2}
+                    value={editFormData.address}
+                    onChange={(e) => setEditFormData({ ...editFormData, address: e.target.value })}
+                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-800 focus:outline-none focus:border-teal-500 focus:bg-white resize-none"
+                  />
+                </div>
+
+                <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditModalOpen(false);
+                      setEditingEmployee(null);
+                    }}
+                    className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition-colors cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isUpdating}
+                    className="px-5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs shadow-md shadow-teal-600/25 transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    {isUpdating ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : null}
+                    <span>{isUpdating ? 'Saving...' : 'Save Changes'}</span>
                   </button>
                 </div>
               </form>

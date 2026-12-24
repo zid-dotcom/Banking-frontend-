@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   AlertCircle,
+  ArrowDown,
   Building2,
   CalendarDays,
   Coins,
@@ -226,6 +227,7 @@ function formatTransactionType(value) {
     cash_day_additional_opening: 'Additional Opening Cash',
     cash_day_closing: 'Closing Cash',
     collection_agent: 'Collection Agent',
+    super_admin_credit: 'Head Office Credit',
   };
   return labels[normalized] || normalized
     .split('_')
@@ -1571,7 +1573,7 @@ export function AccountantBranchHolidayPanel() {
 }
 
 export function CashierBranchCashDayPanel({ onCurrentDayChange }) {
-  const [activeTab, setActiveTab] = useState('overview');
+  const [activeTab, setActiveTab] = useState('opening');
   const [recentTransactionSearch, setRecentTransactionSearch] = useState('');
   const [transactionDetails, setTransactionDetails] = useState(null);
   const [currentDay, setCurrentDay] = useState(null);
@@ -2292,14 +2294,28 @@ export function CashierBranchCashDayPanel({ onCurrentDayChange }) {
     ['Source Type', formatTransactionType(transactionDetailRecord.source_type)],
   ] : [];
   const tabs = [
-    { id: 'overview', label: 'Overview', icon: Building2 },
-    { id: 'opening', label: 'Opening Cash', icon: Wallet },
+    { id: 'opening', label: 'Cash Day Opening & Closing', icon: Wallet },
     { id: 'savings', label: 'Savings Transactions', icon: Search },
-    { id: 'collections', label: 'Agent Collections', icon: FileCheck2 },
-    { id: 'closing', label: 'Day Closing', icon: CalendarDays },
+    { id: 'collections', label: 'Agent Collection Verification', icon: FileCheck2 },
+    { id: 'overview', label: 'Cash Overview', icon: Building2 },
   ];
   const renderOpeningCashPanel = () => (
-    <SectionCard title="Opening Cash" icon={Clock3}>
+    <SectionCard title="Cash Day Opening & Closing" icon={Clock3}>
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-teal-200/80 bg-teal-50/60 px-4 py-3">
+        <p className="text-xs font-medium text-teal-900 sm:text-sm">
+          Ready to close today&apos;s cash register? Scroll down or click the button to jump directly to the <span className="font-bold">Day Closing</span> section.
+        </p>
+        <button
+          type="button"
+          onClick={() => {
+            document.getElementById('cashier-day-closing-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }}
+          className="inline-flex items-center gap-1.5 rounded-xl bg-teal-700 px-3.5 py-2 text-xs font-bold text-white shadow-2xs transition-colors hover:bg-teal-800 cursor-pointer"
+        >
+          <span>Go to Day Closing</span>
+          <ArrowDown className="h-3.5 w-3.5" />
+        </button>
+      </div>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {[
           {
@@ -2559,7 +2575,14 @@ export function CashierBranchCashDayPanel({ onCurrentDayChange }) {
                       <td className="px-3 py-3"><span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-bold capitalize ${isCredit ? 'bg-emerald-50 text-emerald-700' : isDebit ? 'bg-rose-50 text-rose-700' : 'bg-slate-100 text-slate-600'}`}>{direction || '—'}</span></td>
                       <td className="px-3 py-3 font-semibold tabular-nums"><AmountValue amount={transaction.amount} direction={transaction.direction} /></td>
                       <td className="px-3 py-3 tabular-nums text-slate-700">{formatCurrency(transaction.balance_after)}</td>
-                      <td className="px-3 py-3 text-slate-600">{transaction.actor_name || transaction.actor_user_id || '—'}</td>
+                      <td className="px-3 py-3 text-slate-600">
+                        {(() => {
+                          const rawActor = transaction.actor_name || transaction.actor_user_id;
+                          return rawActor && String(rawActor).trim().toLowerCase() === 'super admin'
+                            ? 'Head Officer'
+                            : rawActor || '—';
+                        })()}
+                      </td>
                       <td className="whitespace-nowrap px-3 py-3 text-slate-600">{formatDate(transaction.occurred_at || transaction.transaction_date, true)}</td>
                       <td className="px-3 py-3 text-slate-600">{transaction.note || '—'}</td>
                     </tr>
@@ -2572,6 +2595,117 @@ export function CashierBranchCashDayPanel({ onCurrentDayChange }) {
           </div>
         ) : <p className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500">No bank transactions are available for this cash register.</p>}
       </SectionCard>
+
+      <div id="cashier-day-closing-section">
+        <SectionCard title="Day Closing" icon={FileCheck2}>
+        {currentError && <ErrorMessage onRetry={() => void refresh()}>{currentError}</ErrorMessage>}
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {[
+            {
+              label: 'Expected Closing Amount',
+              value: currentDay ? formatCurrency(currentDay.expected_closing_amount) : '—',
+              cardClass: 'border-sky-200/80 bg-sky-50/40',
+              valueClass: 'text-sky-900',
+            },
+            {
+              label: 'Actual Closing Amount',
+              value: closingSubmitted ? formatCurrency(currentDay?.closing_amount) : 'Not Submitted',
+              cardClass: closingSubmitted ? 'border-emerald-200 bg-emerald-50/50' : 'border-slate-200 bg-white',
+              valueClass: closingSubmitted ? 'text-emerald-700' : 'text-slate-900',
+            },
+            {
+              label: 'Closing Difference',
+              value: closingSubmitted ? formatCurrency(currentDay?.closing_difference) : '—',
+              cardClass: closingSubmitted && hasClosingDifference
+                ? closingDifference < 0
+                  ? 'border-rose-200 bg-rose-50/50'
+                  : closingDifference > 0
+                    ? 'border-emerald-200 bg-emerald-50/50'
+                    : 'border-slate-200 bg-white'
+                : 'border-slate-200 bg-white',
+              valueClass: closingSubmitted && hasClosingDifference
+                ? closingDifference < 0
+                  ? 'text-rose-700'
+                  : closingDifference > 0
+                    ? 'text-emerald-700'
+                    : 'text-slate-900'
+                : 'text-slate-900',
+            },
+          ].map(({ label, value, cardClass, valueClass }) => (
+            <div key={label} className={`rounded-xl border p-3 shadow-sm ${cardClass}`}>
+              <p className="text-xs font-bold text-slate-600">{label}</p>
+              <p className={`mt-2 text-base font-extrabold tabular-nums ${valueClass}`}>
+                {currentLoading ? <Loader2 className="h-4 w-4 animate-spin text-teal-700" /> : value}
+              </p>
+            </div>
+          ))}
+          <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
+            <p className="text-xs font-bold text-slate-600">Accountant Approval Status</p>
+            <div className="mt-2">
+              {currentLoading ? <Loader2 className="h-4 w-4 animate-spin text-teal-700" /> : (
+                <StatusBadge value={closingSubmitted
+                  ? currentDay?.accountant_approval_status || (currentDay?.closing_approved_at ? 'approved' : 'pending approval')
+                  : 'Not Submitted'} />
+              )}
+            </div>
+          </div>
+        </div>
+        {closingSubmitted ? (
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-sm font-bold text-slate-900">Closing Information</p>
+                <p className="mt-1 text-xs text-slate-500">
+                  {!hasClosingDifference
+                    ? 'Closing difference is not available.'
+                    : closingDifference > 0
+                    ? 'Physical closing is above the expected amount.'
+                    : closingDifference < 0
+                      ? 'Physical closing is below the expected amount.'
+                      : 'Physical closing matches the expected amount.'}
+                </p>
+              </div>
+              <StatusBadge value={currentDay?.accountant_approval_status || (currentDay?.closing_approved_at ? 'approved' : 'pending approval')} />
+            </div>
+            <dl className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              <Field label="Physical Closing Amount" value={formatCurrency(currentDay?.closing_amount)} />
+              <Field label="Closing Difference" value={formatCurrency(currentDay?.closing_difference)} />
+              <Field label="Closing Submitted By" value={currentDay?.closing_submitted_by_user_id} />
+              <Field label="Closing Submitted At" value={formatDate(currentDay?.closing_submitted_at, true)} />
+              <Field label="Closing Approved By" value={currentDay?.closing_approved_by_user_id} />
+              <Field label="Closing Approved At" value={formatDate(currentDay?.closing_approved_at, true)} />
+              <Field label="Bank Balance After Closing" value={formatCurrency(currentDay?.bank_balance_after_closing)} />
+            </dl>
+          </div>
+        ) : (
+          <>
+            <form onSubmit={handleSubmitClosing} className="grid gap-3 sm:grid-cols-[1fr_2fr_auto]">
+              <label className="grid gap-1 text-xs font-bold text-slate-600">
+                Physical Closing Amount
+                <input type="number" min="0" step="0.01" value={closingAmount} onChange={(event) => setClosingAmount(event.target.value)} disabled={closingBusy || !canSubmitClosing} required className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-normal outline-none focus:border-teal-500 disabled:cursor-not-allowed disabled:bg-slate-50" placeholder="0.00" />
+              </label>
+              <label className="grid gap-1 text-xs font-bold text-slate-600">
+                Note (optional)
+                <input value={closingNote} onChange={(event) => setClosingNote(event.target.value)} maxLength="1000" disabled={closingBusy || !canSubmitClosing} className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-normal outline-none focus:border-teal-500 disabled:cursor-not-allowed disabled:bg-slate-50" placeholder="Optional closing note" />
+              </label>
+              <button type="submit" disabled={closingBusy || !canSubmitClosing} className="self-end rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-50">
+                {closingBusy ? 'Submitting...' : 'Submit Closing'}
+              </button>
+            </form>
+            {!canSubmitClosing && (
+              <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                {currentLoading
+                  ? 'Checking the current cash register...'
+                  : currentError
+                    ? 'Refresh to check the current cash register before submitting closing.'
+                    : 'Closing cash can be submitted after opening cash has been accepted and the register is open.'}
+              </p>
+            )}
+            <ErrorMessage>{closingError}</ErrorMessage>
+          </>
+        )}
+        </SectionCard>
+      </div>
     </SectionCard>
   );
 
@@ -3211,114 +3345,6 @@ export function CashierBranchCashDayPanel({ onCurrentDayChange }) {
           )}
         </SectionCard>
       )}
-      {activeTab === 'closing' && <SectionCard title="Day Closing" icon={FileCheck2}>
-        {currentError && <ErrorMessage onRetry={() => void refresh()}>{currentError}</ErrorMessage>}
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          {[
-            {
-              label: 'Expected Closing Amount',
-              value: currentDay ? formatCurrency(currentDay.expected_closing_amount) : '—',
-              cardClass: 'border-sky-200/80 bg-sky-50/40',
-              valueClass: 'text-sky-900',
-            },
-            {
-              label: 'Actual Closing Amount',
-              value: closingSubmitted ? formatCurrency(currentDay?.closing_amount) : 'Not Submitted',
-              cardClass: closingSubmitted ? 'border-emerald-200 bg-emerald-50/50' : 'border-slate-200 bg-white',
-              valueClass: closingSubmitted ? 'text-emerald-700' : 'text-slate-900',
-            },
-            {
-              label: 'Closing Difference',
-              value: closingSubmitted ? formatCurrency(currentDay?.closing_difference) : '—',
-              cardClass: closingSubmitted && hasClosingDifference
-                ? closingDifference < 0
-                  ? 'border-rose-200 bg-rose-50/50'
-                  : closingDifference > 0
-                    ? 'border-emerald-200 bg-emerald-50/50'
-                    : 'border-slate-200 bg-white'
-                : 'border-slate-200 bg-white',
-              valueClass: closingSubmitted && hasClosingDifference
-                ? closingDifference < 0
-                  ? 'text-rose-700'
-                  : closingDifference > 0
-                    ? 'text-emerald-700'
-                    : 'text-slate-900'
-                : 'text-slate-900',
-            },
-          ].map(({ label, value, cardClass, valueClass }) => (
-            <div key={label} className={`rounded-xl border p-3 shadow-sm ${cardClass}`}>
-              <p className="text-xs font-bold text-slate-600">{label}</p>
-              <p className={`mt-2 text-base font-extrabold tabular-nums ${valueClass}`}>
-                {currentLoading ? <Loader2 className="h-4 w-4 animate-spin text-teal-700" /> : value}
-              </p>
-            </div>
-          ))}
-          <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
-            <p className="text-xs font-bold text-slate-600">Accountant Approval Status</p>
-            <div className="mt-2">
-              {currentLoading ? <Loader2 className="h-4 w-4 animate-spin text-teal-700" /> : (
-                <StatusBadge value={closingSubmitted
-                  ? currentDay?.accountant_approval_status || (currentDay?.closing_approved_at ? 'approved' : 'pending approval')
-                  : 'Not Submitted'} />
-              )}
-            </div>
-          </div>
-        </div>
-        {closingSubmitted ? (
-          <div className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <p className="text-sm font-bold text-slate-900">Closing Information</p>
-                <p className="mt-1 text-xs text-slate-500">
-                  {!hasClosingDifference
-                    ? 'Closing difference is not available.'
-                    : closingDifference > 0
-                    ? 'Physical closing is above the expected amount.'
-                    : closingDifference < 0
-                      ? 'Physical closing is below the expected amount.'
-                      : 'Physical closing matches the expected amount.'}
-                </p>
-              </div>
-              <StatusBadge value={currentDay?.accountant_approval_status || (currentDay?.closing_approved_at ? 'approved' : 'pending approval')} />
-            </div>
-            <dl className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              <Field label="Physical Closing Amount" value={formatCurrency(currentDay?.closing_amount)} />
-              <Field label="Closing Difference" value={formatCurrency(currentDay?.closing_difference)} />
-              <Field label="Closing Submitted By" value={currentDay?.closing_submitted_by_user_id} />
-              <Field label="Closing Submitted At" value={formatDate(currentDay?.closing_submitted_at, true)} />
-              <Field label="Closing Approved By" value={currentDay?.closing_approved_by_user_id} />
-              <Field label="Closing Approved At" value={formatDate(currentDay?.closing_approved_at, true)} />
-              <Field label="Bank Balance After Closing" value={formatCurrency(currentDay?.bank_balance_after_closing)} />
-            </dl>
-          </div>
-        ) : (
-          <>
-            <form onSubmit={handleSubmitClosing} className="grid gap-3 sm:grid-cols-[1fr_2fr_auto]">
-              <label className="grid gap-1 text-xs font-bold text-slate-600">
-                Physical Closing Amount
-                <input type="number" min="0" step="0.01" value={closingAmount} onChange={(event) => setClosingAmount(event.target.value)} disabled={closingBusy || !canSubmitClosing} required className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-normal outline-none focus:border-teal-500 disabled:cursor-not-allowed disabled:bg-slate-50" placeholder="0.00" />
-              </label>
-              <label className="grid gap-1 text-xs font-bold text-slate-600">
-                Note (optional)
-                <input value={closingNote} onChange={(event) => setClosingNote(event.target.value)} maxLength="1000" disabled={closingBusy || !canSubmitClosing} className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-normal outline-none focus:border-teal-500 disabled:cursor-not-allowed disabled:bg-slate-50" placeholder="Optional closing note" />
-              </label>
-              <button type="submit" disabled={closingBusy || !canSubmitClosing} className="self-end rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-50">
-                {closingBusy ? 'Submitting...' : 'Submit Closing'}
-              </button>
-            </form>
-            {!canSubmitClosing && (
-              <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-                {currentLoading
-                  ? 'Checking the current cash register...'
-                  : currentError
-                    ? 'Refresh to check the current cash register before submitting closing.'
-                    : 'Closing cash can be submitted after opening cash has been accepted and the register is open.'}
-              </p>
-            )}
-            <ErrorMessage>{closingError}</ErrorMessage>
-          </>
-        )}
-      </SectionCard>}
       </div>
       {transactionDetailRecord && (
         <div

@@ -478,6 +478,53 @@ export async function createEmployee({
   return data;
 }
 
+/**
+ * Edit an employee record
+ * Endpoint: PATCH /superadmin/employees/{employee_code}
+ */
+export async function updateEmployee(
+  employeeCode,
+  {
+    full_name = null,
+    role_code = null,
+    office_code = null,
+    phone = null,
+    email = null,
+    address = null,
+    aadhaar_number = null,
+    joining_date = null,
+  }
+) {
+  const body = {
+    full_name: full_name ? full_name.trim() : null,
+    role_code: role_code || null,
+    office_code: office_code || null,
+    phone: phone ? phone.trim() : null,
+    email: email ? email.trim() : null,
+    address: address ? address.trim() : null,
+    aadhaar_number: aadhaar_number ? aadhaar_number.trim() : null,
+    joining_date: joining_date || null,
+  };
+
+  const response = await fetch(`${API_BASE_URL}/superadmin/employees/${encodeURIComponent(employeeCode)}`, {
+    method: 'PATCH',
+    headers: {
+      ...getAuthHeaders(),
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(body),
+  });
+
+  const data = await response.json().catch(() => null);
+
+  if (!response.ok) {
+    const errorMsg = parseApiError(data, response.status, 'Failed to update employee');
+    throw new Error(errorMsg);
+  }
+
+  return data;
+}
+
 /* =====================================================================
    6. USERS APIs (/superadmin/users)
    ===================================================================== */

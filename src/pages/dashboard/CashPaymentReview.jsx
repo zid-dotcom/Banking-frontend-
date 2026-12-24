@@ -363,7 +363,7 @@ export default function CashPaymentReview() {
 
         <div className="flex flex-wrap gap-2 rounded-2xl border border-slate-200 bg-white p-2" role="tablist" aria-label="Cashier member registration">
           {[
-            { id: 'cash', label: 'Cash Payment Pending Review', count: applications.length },
+            { id: 'cash', label: 'Pending Cash Verification', count: applications.length },
             { id: 'approved', label: 'Branch Manager Approved Members' },
           ].map((tab) => {
             const isSelected = reviewTab === tab.id;

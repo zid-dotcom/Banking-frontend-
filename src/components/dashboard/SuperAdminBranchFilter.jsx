@@ -12,22 +12,29 @@ export default function SuperAdminBranchFilter({
       <label htmlFor="super-admin-report-branch" className="text-sm font-bold text-slate-700">
         Branch Office
       </label>
-      <select
-        id="super-admin-report-branch"
-        value={branchCode}
-        onChange={(event) => onBranchCodeChange(event.target.value)}
-        disabled={branchLoading || Boolean(branchError)}
-        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none focus:border-teal-500 sm:max-w-sm"
-      >
-        <option value="">Select a branch office</option>
-        {branches.map((branch) => (
-          <option key={branch.code} value={branch.code}>
-            {branch.name || branch.code} ({branch.code})
-          </option>
-        ))}
-      </select>
-      {branchLoading && <span className="text-xs text-slate-500">Loading branch offices...</span>}
-      {branchError && <span role="alert" className="text-xs font-medium text-rose-700">{branchError}</span>}
+      <div className="w-full sm:max-w-sm">
+        {branchLoading ? (
+          <div className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-500">
+            Loading branch offices...
+          </div>
+        ) : branchError ? (
+          <span role="alert" className="block text-xs font-medium text-rose-700 sm:text-right">{branchError}</span>
+        ) : (
+          <select
+            id="super-admin-report-branch"
+            value={branchCode}
+            onChange={(event) => onBranchCodeChange(event.target.value)}
+            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none focus:border-teal-500"
+          >
+            <option value="">Select a branch office</option>
+            {branches.map((branch) => (
+              <option key={branch.code} value={branch.code}>
+                {branch.name || branch.code} ({branch.code})
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
     </section>
   );
 }

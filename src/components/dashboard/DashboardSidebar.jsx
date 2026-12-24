@@ -117,11 +117,11 @@ const SIDEBAR_MESSAGES = {
 };
 
 const BRANCH_MANAGER_SCHEME_ITEMS = [
-  { id: 'schemes', label: 'Schemes', icon: Landmark, path: '/branch-manager/schemes' },
-  { id: 'loan_schemes', label: 'Loan Schemes', icon: Landmark, path: '/branch-manager/loan-schemes' },
-  { id: 'investment_schemes', label: 'Investment Schemes', icon: TrendingUp, path: '/branch-manager/investment-schemes' },
-  { id: 'fd_mis_schemes', label: 'FD / MIS Schemes', icon: Coins, path: '/branch-manager/fd-mis-schemes' },
+  { id: 'schemes', label: 'All Schemes', icon: Landmark, path: '/branch-manager/schemes' },
   { id: 'savings_schemes', label: 'Savings Schemes', icon: PiggyBank, path: '/branch-manager/savings-schemes' },
+  { id: 'fd_mis_schemes', label: 'FD / MIS Schemes', icon: Coins, path: '/branch-manager/fd-mis-schemes' },
+  { id: 'investment_schemes', label: 'Investment Schemes', icon: TrendingUp, path: '/branch-manager/investment-schemes' },
+  { id: 'loan_schemes', label: 'Loan Schemes', icon: Landmark, path: '/branch-manager/loan-schemes' },
 ];
 
 const BRANCH_MANAGER_APPLICATION_ITEMS = [
@@ -149,7 +149,6 @@ export default function DashboardSidebar({
       nominee: 'nomineeDetails',
       nominees: 'branchNominees',
       cash_day: 'dailyCashManagement',
-      branch_holiday: 'branchHoliday',
       online_transaction_reports: 'onlineTransactionReports',
       savings_schemes: 'savingsSchemes',
       fd_mis_schemes: 'fdMisSchemes',
@@ -227,20 +226,25 @@ export default function DashboardSidebar({
     ],
     branch_manager: [
       { id: 'overview', label: t("sidebar.branchDashboard", "Branch Dashboard"), icon: LayoutDashboard, path: '/branch-manager/dashboard' },
-      { id: 'all_members', label: 'All Members', icon: Users, path: '/branch-manager/all-members' },
       { id: 'withdrawal_limit', label: 'Withdrawal Limit', icon: Scale, path: '/branch-manager/withdrawal-limit' },
-      { id: 'branch_holiday', label: 'Branch Holidays', icon: CalendarDays, path: '/branch-manager/branch-holidays' },
-      { id: 'cash_day_reports', label: 'Cash Day Reports', icon: FileText, path: '/branch-manager/cash-day-reports' },
-      { id: 'cash_day_summary', label: 'Cash Day Summary', icon: BarChart3, path: '/branch-manager/cash-day-summary' },
-      { id: 'bank_outflows', label: 'Head Office Transfer', icon: ArrowUpRight, path: '/branch-manager/bank-outflows' },
-      { id: 'online_transaction_reports', label: 'Online Transaction Reports', icon: FileText, path: '/branch-manager/online-transaction-reports' },
-      { id: 'member_registration_review', label: t("sidebar.memberRegistrationReview", "Registration Payment Review"), icon: Receipt, path: '/branch-manager/member-registration-review' },
+      { id: 'branch_holiday', label: 'Branch Calendar', icon: CalendarDays, path: '/branch-manager/branch-holidays' },
+      { id: 'section_bm_cash', isSectionHeader: true, label: 'CASH MANAGEMENT' },
+      { id: 'bank_outflows', label: 'Head Office Fund Transfer', icon: ArrowUpRight, path: '/branch-manager/bank-outflows' },
+      { id: 'section_bm_members', isSectionHeader: true, label: 'MEMBER MANAGEMENT' },
       { id: 'member_registration_applications', label: t("sidebar.memberRegistrationApplications", "Member Registration"), icon: UserPlus, path: '/branch-manager/member-registration' },
-      { id: 'share_applications', label: 'Shares', icon: Coins, path: '/branch-manager/shares' },
-      { id: 'share_approvals', label: 'Share Approvals', icon: Coins, path: '/branch-manager/share-approvals' },
+      { id: 'all_members', label: 'Member Directory', icon: Users, path: '/branch-manager/all-members' },
+      { id: 'section_bm_apps', isSectionHeader: true, label: 'APPLICATION MANAGEMENT' },
+      { id: 'member_registration_review', label: 'Registration Applications', icon: Receipt, path: '/branch-manager/member-registration-review' },
       { id: 'savings_account_applications', label: 'Savings Account Applications', icon: PiggyBank, path: '/branch-manager/savings-account-applications' },
-      { id: 'investment_enrollments', label: 'Investment Enrollments', icon: TrendingUp, path: '/branch-manager/investment-enrollments' },
-      { id: 'workflow_history', label: 'History', icon: History, path: '/branch-manager/workflow-history' },
+      { id: 'share_approvals', label: 'Share Applications', icon: Coins, path: '/branch-manager/share-approvals' },
+      { id: 'fd_account_applications', label: 'FD / MIS Applications', icon: Coins, path: '/branch-manager/fd-mis-applications' },
+      { id: 'investment_enrollments', label: 'Investment Applications', icon: TrendingUp, path: '/branch-manager/investment-enrollments' },
+      { id: 'section_bm_reports', isSectionHeader: true, label: 'REPORTS' },
+      { id: 'cash_day_reports', label: 'Daily Cash Reports', icon: FileText, path: '/branch-manager/cash-day-reports' },
+      { id: 'cash_day_summary', label: 'Cash Day Summary', icon: BarChart3, path: '/branch-manager/cash-day-summary' },
+      { id: 'online_transaction_reports', label: 'Online Transaction Reports', icon: FileText, path: '/branch-manager/online-transaction-reports' },
+      { id: 'section_bm_activities', isSectionHeader: true, label: 'MY ACTIVITIES' },
+      { id: 'workflow_history', label: 'Activity Log', icon: History, path: '/branch-manager/workflow-history' },
     ],
     super_admin: [
       { id: 'overview', label: t("sidebar.dashboard", "Dashboard"), icon: LayoutDashboard, path: '/super-admin/dashboard' },
@@ -679,11 +683,11 @@ export default function DashboardSidebar({
       ? '/branch-manager/member-activation'
       : '/staff/member-activation';
   const staffSchemeItems = [
-    { id: 'schemes', label: 'Schemes', icon: Landmark, path: '/staff/schemes' },
-    { id: 'loan_schemes', label: 'Loan Schemes', icon: Landmark, path: '/staff/loan-schemes' },
-    { id: 'investment_schemes', label: 'Investment Schemes', icon: TrendingUp, path: '/staff/investment-schemes' },
-    { id: 'fd_mis_schemes', label: 'FD / MIS Schemes', icon: Coins, path: '/staff/fd-schemes' },
+    { id: 'schemes', label: 'All Schemes', icon: Landmark, path: '/staff/schemes' },
     { id: 'savings_schemes', label: 'Savings Schemes', icon: PiggyBank, path: '/staff/savings-schemes' },
+    { id: 'fd_mis_schemes', label: 'FD / MIS Schemes', icon: Coins, path: '/staff/fd-schemes' },
+    { id: 'investment_schemes', label: 'Investment Schemes', icon: TrendingUp, path: '/staff/investment-schemes' },
+    { id: 'loan_schemes', label: 'Loan Schemes', icon: Landmark, path: '/staff/loan-schemes' },
   ];
 
   const branchDisplayName =
@@ -1060,41 +1064,8 @@ export default function DashboardSidebar({
                     ? 'text-white'
                     : 'text-slate-400'
                 }`} />
-                <span className="min-w-0 flex-1 truncate whitespace-nowrap text-left">Issue Activation Code</span>
+                <span className="min-w-0 flex-1 truncate whitespace-nowrap text-left">Member Code Activation</span>
               </button>
-            </div>
-          )}
-
-          {role === 'branch_manager' && (
-            <div className="mt-4 border-t border-slate-100 pt-4">
-              <div className="px-3 pb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                Applications
-              </div>
-              {BRANCH_MANAGER_APPLICATION_ITEMS.map((item) => {
-                const Icon = item.icon;
-                const isActive = activeTab === item.id || location.pathname === item.path;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => {
-                      if (location.pathname !== item.path) navigate(item.path);
-                      if (onTabChange) onTabChange(item.id);
-                      if (onClose) onClose();
-                    }}
-                    className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200 cursor-pointer ${
-                      isActive
-                        ? 'bg-gradient-to-r from-[#14b8a6] to-[#2dd4bf] text-white shadow-md shadow-teal-500/20'
-                        : 'text-slate-600 hover:bg-teal-50/70 hover:text-[#0f766e]'
-                    }`}
-                  >
-                    <Icon className={`w-4 h-4 flex-shrink-0 ${isActive ? 'text-white' : 'text-slate-400'}`} />
-                    <span className="min-w-0 flex-1 truncate whitespace-nowrap text-left">
-                      {getTranslatedLabel(item)}
-                    </span>
-                  </button>
-                );
-              })}
             </div>
           )}
 
@@ -1158,7 +1129,7 @@ export default function DashboardSidebar({
           {(role === 'branch_manager' || isBranchManagerStaff) && (
             <div className="mt-4 border-t border-slate-100 pt-4">
               <div className="px-3 pb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                {t("sidebar.schemes", "SCHEMES")}
+                EXPLORE BANKING PRODUCTS
               </div>
               {BRANCH_MANAGER_SCHEME_ITEMS.map((item) => {
                 const Icon = item.icon;
@@ -1191,7 +1162,7 @@ export default function DashboardSidebar({
           {role === 'staff' && !isBranchManagerStaff && (
             <div className="mt-4 border-t border-slate-100 pt-4">
               <div className="px-3 pb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                {t("sidebar.schemes", "SCHEMES")}
+                EXPLORE BANKING PRODUCTS
               </div>
               {staffSchemeItems.map((item) => {
                 const Icon = item.icon;
@@ -1224,7 +1195,7 @@ export default function DashboardSidebar({
           {showApprovedMembersSection && (
             <div className="mt-4 border-t border-slate-100 pt-4">
               <div className="px-3 pb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                APPROVED MEMBERS
+                APPROVED RECORDS
               </div>
               <button
                 type="button"
@@ -1251,26 +1222,26 @@ export default function DashboardSidebar({
                 }`} />
                 <span className="min-w-0 flex-1 text-left leading-snug">
                   {role === 'super_admin'
-                    ? 'Registration Approved Members'
+                    ? 'Approved Member Registrations'
                     : t("sidebar.approvedMembers", "Branch Manager Approved Members")}
                 </span>
               </button>
               {role === 'super_admin' && [
                 {
                   id: 'approved_savings_applications',
-                  label: 'Savings Approved Members',
+                  label: 'Approved Savings Accounts',
                   icon: PiggyBank,
                   path: '/super-admin/approved-savings-applications',
                 },
                 {
                   id: 'approved_shares',
-                  label: 'Shares Approved Members',
+                  label: 'Approved Share Applications',
                   icon: Coins,
                   path: '/super-admin/approved-shares',
                 },
                 {
                   id: 'approved_fd_accounts',
-                  label: 'FD/MIS Approved Members',
+                  label: 'Approved FD/MIS Accounts',
                   icon: Coins,
                   path: '/super-admin/approved-fd-accounts',
                 },

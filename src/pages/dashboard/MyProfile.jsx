@@ -342,7 +342,53 @@ function SavingsAccount({ account }) {
   );
 }
 
-function FixedDepositAccount({ account }) {
+function FixedDepositAccount({ account, onViewDetails }) {
+  const scheme = account?.scheme && typeof account.scheme === 'object' ? account.scheme : {};
+  const schemeName = firstValue(
+    account?.scheme_name,
+    scheme?.scheme_name,
+    scheme?.name,
+    account?.product_name,
+  );
+  const principal = firstValue(account?.deposit_amount, account?.principal_amount, account?.amount);
+  const rate = firstValue(account?.annual_interest_rate, account?.interest_rate, scheme?.annual_interest_rate, scheme?.interest_rate);
+  const term = firstValue(account?.term_months, account?.tenure_months, account?.tenure, account?.duration, account?.term, scheme?.tenure, scheme?.duration);
+
+  return (
+    <article className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h3 className="break-words text-base font-black text-slate-900">{schemeName || 'Fixed Deposit Account'}</h3>
+          {hasDisplayValue(account?.application_code) && (
+            <p className="mt-1 font-mono text-xs font-semibold text-teal-800">{account.application_code}</p>
+          )}
+        </div>
+        <StatusBadge value={firstValue(account?.application_status, account?.account_status, account?.status)} />
+      </div>
+      <dl className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Detail label="Account Number" value={maskIdentifier(firstValue(account?.account_number, account?.fd_account_number, account?.account_no))} />
+        <Detail label="Principal Amount" value={formatCurrency(principal)} />
+        <Detail label="Annual Interest Rate" value={hasDisplayValue(rate) ? `${rate}%` : '—'} />
+        <Detail label="Term" value={hasDisplayValue(term) ? `${term} Months` : '—'} />
+      </dl>
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+        <p className="text-xs text-slate-500">
+          Opened: <span className="font-semibold text-slate-700">{formatDate(firstValue(account?.opened_at, account?.account_opened_at, account?.created_at), true)}</span>
+        </p>
+        <button
+          type="button"
+          onClick={() => onViewDetails?.(account)}
+          className="inline-flex items-center gap-2 rounded-xl bg-teal-700 px-4 py-2 text-sm font-bold text-white transition hover:bg-teal-800 cursor-pointer"
+        >
+          <Eye className="h-4 w-4" /> View Details
+        </button>
+      </div>
+    </article>
+  );
+}
+
+function FixedDepositDetailsModal({ account, onClose, onPreviewDocument }) {
+  if (!account) return null;
   const scheme = account?.scheme && typeof account.scheme === 'object' ? account.scheme : {};
   const payment = account?.payment_details && typeof account.payment_details === 'object'
     ? account.payment_details
@@ -356,66 +402,172 @@ function FixedDepositAccount({ account }) {
     payment?.payment_proof_url,
     payment?.proof_url,
   ));
+  const nomineeAadhaarFront = getDocumentUrl(firstValue(account?.nominee_aadhaar_front_url, account?.nominee_aadhar_front_url));
+  const nomineeAadhaarBack = getDocumentUrl(firstValue(account?.nominee_aadhaar_back_url, account?.nominee_aadhar_back_url));
   const schemeName = firstValue(
     account?.scheme_name,
     scheme?.scheme_name,
     scheme?.name,
     account?.product_name,
   );
-  const additionalDetails = Object.entries(account || {}).filter(([key, value]) => (
-    !FIXED_DEPOSIT_USED_FIELDS.has(key.toLowerCase())
-    && !CREDENTIAL_FIELD.test(key)
-    && !/(?:url|image|document|photo|path)$/i.test(key)
-    && hasDisplayValue(value)
-    && ['string', 'number', 'boolean'].includes(typeof value)
-  ));
+  const principal = firstValue(account?.deposit_amount, account?.principal_amount, account?.amount);
+  const rate = firstValue(account?.annual_interest_rate, account?.interest_rate, scheme?.annual_interest_rate, scheme?.interest_rate);
+  const term = firstValue(account?.term_months, account?.tenure_months, account?.tenure, account?.duration, account?.term, scheme?.tenure, scheme?.duration);
+  const penalty = firstValue(account?.early_withdrawal_penalty_percent, account?.penalty_percent);
+  const formatBool = (val) => (val === true ? 'Yes' : val === false ? 'No' : displayValue(val));
+  const hasNominee = [
+    account?.nominee_name,
+    account?.nominee_relationship,
+    account?.nominee_date_of_birth,
+    account?.nominee_aadhaar_last4,
+    nomineeAadhaarFront,
+    nomineeAadhaarBack,
+  ].some(hasDisplayValue);
+
   return (
-    <article className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4 sm:p-5">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-bold text-slate-900">{schemeName || 'Fixed Deposit Account'}</h3>
-        <StatusBadge value={firstValue(account?.application_status, account?.account_status, account?.status)} />
-      </div>
-      <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <Detail label="Account Number" value={maskIdentifier(firstValue(account?.account_number, account?.fd_account_number, account?.account_no))} />
-        <Detail label="Account Type" value={account?.account_type} />
-        <Detail label="Scheme Name" value={schemeName} />
-        <Detail label="Scheme Code" value={firstValue(account?.scheme_code, scheme?.scheme_code, scheme?.code)} />
-        <Detail label="Deposit Amount" value={formatCurrency(firstValue(account?.deposit_amount, account?.principal_amount, account?.amount))} />
-        <Detail label="Interest Rate" value={firstValue(account?.interest_rate, account?.annual_interest_rate, scheme?.interest_rate, scheme?.annual_interest_rate)} />
-        <Detail label="Tenure" value={firstValue(account?.tenure, account?.duration, account?.term, scheme?.tenure, scheme?.duration)} />
-        <Detail label="Maturity Date" value={formatDate(firstValue(account?.maturity_date, account?.matures_on), true)} />
-        <Detail label="Maturity Amount" value={formatCurrency(firstValue(account?.maturity_amount, account?.expected_maturity_amount))} />
-        <Detail label="Payment Method" value={firstValue(account?.payment_method, payment?.payment_method)} />
-        <Detail label="Payment Status"><StatusBadge value={firstValue(account?.payment_status, payment?.payment_status, payment?.status)} /></Detail>
-        <Detail label="Transaction ID" value={firstValue(account?.payment_transaction_id, account?.transaction_id, payment?.transaction_id)} />
-        <Detail label="Opened Date" value={formatDate(firstValue(account?.opened_at, account?.account_opened_at, account?.created_at), true)} />
-        {paymentProof && (
-          <Detail label="Payment Proof">
-            <a href={paymentProof} target="_blank" rel="noreferrer" className="font-bold text-teal-700 underline decoration-teal-300 underline-offset-2">
-              View payment proof
-            </a>
-          </Detail>
-        )}
-      </dl>
-      {additionalDetails.length > 0 && (
-        <div className="mt-4 rounded-xl border border-slate-200 bg-white p-4">
-          <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">Additional Fixed Deposit Details</h4>
-          <dl className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {additionalDetails.map(([field, value]) => (
-              <Detail
-                key={field}
-                label={formatLabel(field)}
-                value={/(?:_at|_on|date)$/i.test(field)
-                  ? formatDate(value, true)
-                  : /(?:amount|balance|principal|deposit)$/i.test(field)
-                    ? formatCurrency(value)
-                    : displayValue(value)}
-              />
-            ))}
-          </dl>
+    <div
+      className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/60 p-3 backdrop-blur-xs sm:p-6"
+      role="presentation"
+      onClick={onClose}
+    >
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="member-fd-details-title"
+        className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-3xl bg-slate-50 shadow-2xl"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <header className="flex items-start justify-between gap-4 border-b border-slate-200 bg-white px-5 py-4 sm:px-7">
+          <div className="min-w-0">
+            <p className="text-xs font-bold uppercase tracking-wide text-teal-700">Fixed Deposit Details</p>
+            <h2 id="member-fd-details-title" className="mt-1 break-words text-lg font-black text-slate-900">
+              {schemeName || 'Fixed Deposit Account'}
+            </h2>
+            {hasDisplayValue(account?.application_code) && (
+              <p className="mt-1 font-mono text-xs text-slate-500">{account.application_code}</p>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close fixed deposit details"
+            className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-800 cursor-pointer"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </header>
+
+        <div className="space-y-5 overflow-y-auto p-4 sm:p-6">
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+            <h3 className="text-sm font-black text-slate-900">Account Overview</h3>
+            <dl className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <Detail label="Application Code" value={account?.application_code} />
+              <Detail label="Account Number" value={maskIdentifier(firstValue(account?.account_number, account?.fd_account_number, account?.account_no))} />
+              <Detail label="Principal Amount" value={formatCurrency(principal)} />
+              <Detail label="Application Status" value={formatLabel(firstValue(account?.application_status, account?.account_status, account?.status))} />
+              <Detail label="Payment Status" value={formatLabel(firstValue(account?.payment_status, payment?.payment_status, payment?.status))} />
+              <Detail label="Opened Date" value={formatDate(firstValue(account?.opened_at, account?.account_opened_at, account?.created_at), true)} />
+              {hasDisplayValue(account?.account_type) && (
+                <Detail label="Account Type" value={formatLabel(account.account_type)} />
+              )}
+              {hasDisplayValue(firstValue(account?.maturity_date, account?.matures_on)) && (
+                <Detail label="Maturity Date" value={formatDate(firstValue(account?.maturity_date, account?.matures_on), true)} />
+              )}
+              {hasDisplayValue(firstValue(account?.maturity_amount, account?.expected_maturity_amount)) && (
+                <Detail label="Maturity Amount" value={formatCurrency(firstValue(account?.maturity_amount, account?.expected_maturity_amount))} />
+              )}
+            </dl>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+            <h3 className="text-sm font-black text-slate-900">Scheme & Interest Terms</h3>
+            <dl className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <Detail label="Scheme Name" value={schemeName} />
+              <Detail label="Scheme Code" value={firstValue(account?.scheme_code, scheme?.scheme_code, scheme?.code)} />
+              <Detail label="Term Months" value={hasDisplayValue(term) ? `${term} Months` : '—'} />
+              <Detail label="Annual Interest Rate" value={hasDisplayValue(rate) ? `${rate}%` : '—'} />
+              <Detail label="Interest Method" value={formatLabel(account?.interest_method)} />
+              <Detail label="Interest Payout Frequency" value={formatLabel(account?.interest_payout_frequency)} />
+              {hasDisplayValue(firstValue(account?.scheme_description, scheme?.description)) && (
+                <Detail label="Scheme Description" value={firstValue(account?.scheme_description, scheme?.description)} wide />
+              )}
+            </dl>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+            <h3 className="text-sm font-black text-slate-900">Withdrawal, Renewal & Loan Rules</h3>
+            <dl className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <Detail label="Early Withdrawal Allowed" value={formatBool(account?.early_withdrawal_allowed)} />
+              <Detail label="Early Withdrawal Penalty" value={hasDisplayValue(penalty) ? `${penalty}%` : '—'} />
+              <Detail label="Auto Renewal Requested" value={formatBool(account?.auto_renewal_requested)} />
+              <Detail label="Auto Renewal Allowed" value={formatBool(account?.auto_renewal_allowed)} />
+              <Detail label="Loan Against Deposit Allowed" value={formatBool(account?.loan_against_deposit_allowed)} />
+            </dl>
+          </div>
+
+          {hasNominee && (
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+              <h3 className="text-sm font-black text-slate-900">Nominee Details</h3>
+              <dl className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <Detail label="Nominee Name" value={account?.nominee_name} />
+                <Detail label="Nominee Relationship" value={account?.nominee_relationship} />
+                <Detail label="Nominee Date of Birth" value={formatDate(account?.nominee_date_of_birth)} />
+                <Detail label="Nominee Aadhaar Last 4" value={account?.nominee_aadhaar_last4} />
+                <Detail label="Nominee Aadhaar Front">
+                  {nomineeAadhaarFront ? (
+                    <button
+                      type="button"
+                      onClick={() => onPreviewDocument?.('Nominee Aadhaar Front', nomineeAadhaarFront)}
+                      className="inline-flex items-center gap-2 rounded-lg border border-teal-200 bg-white px-3 py-2 text-xs font-bold text-teal-700 transition hover:bg-teal-50 cursor-pointer"
+                    >
+                      <Eye className="h-4 w-4" /> View Document
+                    </button>
+                  ) : (
+                    <span className="font-medium text-slate-500">Not available</span>
+                  )}
+                </Detail>
+                <Detail label="Nominee Aadhaar Back">
+                  {nomineeAadhaarBack ? (
+                    <button
+                      type="button"
+                      onClick={() => onPreviewDocument?.('Nominee Aadhaar Back', nomineeAadhaarBack)}
+                      className="inline-flex items-center gap-2 rounded-lg border border-teal-200 bg-white px-3 py-2 text-xs font-bold text-teal-700 transition hover:bg-teal-50 cursor-pointer"
+                    >
+                      <Eye className="h-4 w-4" /> View Document
+                    </button>
+                  ) : (
+                    <span className="font-medium text-slate-500">Not available</span>
+                  )}
+                </Detail>
+              </dl>
+            </div>
+          )}
+
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+            <h3 className="text-sm font-black text-slate-900">Payment Details</h3>
+            <dl className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <Detail label="Payment Method" value={formatLabel(firstValue(account?.payment_method, payment?.payment_method))} />
+              <Detail label="Payment Status">
+                <StatusBadge value={firstValue(account?.payment_status, payment?.payment_status, payment?.status)} />
+              </Detail>
+              {hasDisplayValue(account?.source_savings_account_number) && (
+                <Detail label="Source Savings Account Number" value={account.source_savings_account_number} />
+              )}
+              {hasDisplayValue(firstValue(account?.payment_transaction_id, account?.transaction_id, payment?.transaction_id)) && (
+                <Detail label="Transaction ID" value={firstValue(account?.payment_transaction_id, account?.transaction_id, payment?.transaction_id)} />
+              )}
+              {paymentProof && (
+                <Detail label="Payment Proof">
+                  <a href={paymentProof} target="_blank" rel="noreferrer" className="font-bold text-teal-700 underline decoration-teal-300 underline-offset-2">
+                    View payment proof
+                  </a>
+                </Detail>
+              )}
+            </dl>
+          </div>
         </div>
-      )}
-    </article>
+      </section>
+    </div>
   );
 }
 
@@ -494,6 +646,7 @@ export default function MyProfile() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [documentPreview, setDocumentPreview] = useState(null);
+  const [selectedFixedDeposit, setSelectedFixedDeposit] = useState(null);
   const [activeTab, setActiveTab] = useState('profile');
   const requestSequence = useRef(0);
   const initialLoadSchedule = useRef(0);
@@ -634,12 +787,17 @@ export default function MyProfile() {
   const pan = firstValue(profile?.pan_last4, profile?.pan_last_4, profile?.pan_masked, profile?.pan_number);
   const frontUrl = getDocumentUrl(firstValue(profile?.aadhaar_front_url, profile?.aadhaar_front, profile?.aadhar_front_url, profile?.aadhar_front));
   const backUrl = getDocumentUrl(firstValue(profile?.aadhaar_back_url, profile?.aadhaar_back, profile?.aadhar_back_url, profile?.aadhar_back));
+  const memberPhotoUrl = getDocumentUrl(firstValue(profile?.member_photo_url, profile?.photo_url, profile?.avatar_url, profile?.profile_photo_url));
   const paymentScreenshot = getDocumentUrl(profile?.payment_screenshot_url);
   const nomineeName = firstValue(profile?.nominee_name, nominee?.nominee_name, nominee?.name);
   const nomineeRelationship = firstValue(profile?.nominee_relationship, profile?.relationship, profile?.relationship_type, nominee?.relationship_type, nominee?.relationship);
   const nomineePhone = firstValue(profile?.nominee_phone, profile?.nominee_mobile, nominee?.phone, nominee?.mobile);
+  const nomineeDob = firstValue(profile?.nominee_date_of_birth, nominee?.date_of_birth, nominee?.dob);
+  const nomineeAadhaarLast4 = firstValue(profile?.nominee_aadhaar_last4, profile?.nominee_aadhar_last4, nominee?.aadhaar_last4, nominee?.aadhar_last4);
+  const nomineeAadhaarFrontUrl = getDocumentUrl(firstValue(profile?.nominee_aadhaar_front_url, profile?.nominee_aadhar_front_url, nominee?.aadhaar_front_url, nominee?.aadhar_front_url));
+  const nomineeAadhaarBackUrl = getDocumentUrl(firstValue(profile?.nominee_aadhaar_back_url, profile?.nominee_aadhar_back_url, nominee?.aadhaar_back_url, nominee?.aadhar_back_url));
   const hasIdentityDetails = [aadhaarLastFour, aadhaar, pan, frontUrl, backUrl].some(hasDisplayValue);
-  const hasNomineeDetails = [nomineeName, nomineeRelationship, nomineePhone].some(hasDisplayValue);
+  const hasNomineeDetails = [nomineeName, nomineeRelationship, nomineePhone, nomineeDob, nomineeAadhaarLast4, nomineeAadhaarFrontUrl, nomineeAadhaarBackUrl].some(hasDisplayValue);
   const hasMembershipPaymentDetails = [
     profile?.payment_status,
     profile?.payment_method,
@@ -668,33 +826,64 @@ export default function MyProfile() {
     <DashboardLayout role="member" user={layoutUser} activeTab="profile">
       <main className="min-h-full bg-slate-50/70 px-4 py-6 sm:px-6 lg:px-8">
         <div className="w-full space-y-6">
-          <header className="flex flex-wrap items-center gap-4 rounded-3xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-7">
-            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-teal-50 text-teal-700">
-              <UserRound className="h-7 w-7" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-xs font-bold uppercase tracking-[0.16em] text-teal-700">{t('sidebar.myProfile', 'My Profile')}</p>
-              <h1 className="mt-1 break-words text-2xl font-black text-slate-900">{displayName}</h1>
-              <p className="mt-1 text-sm font-medium text-slate-500">
-                {t('memberProfile.memberCode', 'Member ID')}: {displayValue(memberCode)}
-              </p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {hasDisplayValue(applicationStatus) && (
-                  <span className="inline-flex items-center gap-2 text-xs font-semibold text-slate-500">
-                    Application <StatusBadge value={applicationStatus} />
-                  </span>
+          <header className="flex flex-col gap-5 rounded-3xl border border-teal-200/70 bg-gradient-to-r from-[#e3faf5] via-[#ecfcf8] to-[#d4f6ef] p-5 shadow-sm sm:p-7 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex flex-wrap items-center gap-5">
+              <div className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-2xl border-2 border-white bg-white text-teal-700 shadow-md sm:h-28 sm:w-28">
+                {memberPhotoUrl ? (
+                  <button
+                    type="button"
+                    onClick={() => openPreview('Member Photo', memberPhotoUrl)}
+                    className="h-full w-full cursor-pointer"
+                    title="View Member Photo"
+                  >
+                    <img src={memberPhotoUrl} alt={displayName} className="h-full w-full object-cover" />
+                  </button>
+                ) : (
+                  <UserRound className="h-11 w-11" />
                 )}
               </div>
+              <div className="min-w-0">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-teal-200/70 bg-white/90 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.14em] text-teal-800 shadow-2xs">
+                  {t('sidebar.myProfile', 'My Profile')}
+                </span>
+                <div className="mt-2 flex items-center gap-2.5">
+                  <span className="h-7 w-1.5 shrink-0 rounded-full bg-[#00b4a7]" />
+                  <h1 className="break-words text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">
+                    {displayName}
+                  </h1>
+                </div>
+                <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200/80 bg-white/90 px-3 py-1 text-xs font-bold text-slate-700">
+                    {t('memberProfile.memberCode', 'Member ID')}: <span className="font-mono text-teal-800">{displayValue(memberCode)}</span>
+                  </span>
+                </div>
+              </div>
             </div>
-            <button
-              type="button"
-              onClick={loadProfile}
-              disabled={loading}
-              className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
-              {t('common.refresh', 'Refresh')}
-            </button>
+
+            <div className="flex flex-wrap items-center gap-3 lg:justify-end">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {[
+                  { label: 'Savings', value: savingsAccounts.length },
+                  { label: 'Shares', value: shares.length },
+                  { label: 'Investments', value: investments.length },
+                  { label: 'FD / MIS', value: fixedDeposits.length },
+                ].map((stat) => (
+                  <div key={stat.label} className="min-w-[5.25rem] rounded-2xl border border-teal-200/60 bg-white/90 px-3.5 py-2.5 text-center shadow-2xs">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">{stat.label}</p>
+                    <p className="mt-0.5 text-lg font-black tabular-nums text-teal-800">{stat.value}</p>
+                  </div>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={loadProfile}
+                disabled={loading}
+                className="inline-flex items-center gap-2 rounded-xl border border-teal-200 bg-white px-4 py-2.5 text-sm font-bold text-teal-800 shadow-2xs transition hover:bg-teal-50 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
+              >
+                <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+                {t('common.refresh', 'Refresh')}
+              </button>
+            </div>
           </header>
 
           <nav
@@ -800,10 +989,26 @@ export default function MyProfile() {
                   </Section>}
 
                   {hasNomineeDetails && <Section title="Nominee Details" icon={UserRound}>
-                    <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                       <Detail label="Nominee Name" value={nomineeName} />
                       <Detail label="Relationship" value={nomineeRelationship} />
-                      <Detail label="Nominee Phone" value={nomineePhone} />
+                      {hasDisplayValue(nomineePhone) && <Detail label="Nominee Phone" value={nomineePhone} />}
+                      {hasDisplayValue(nomineeDob) && <Detail label="Nominee Date of Birth" value={formatDate(nomineeDob)} />}
+                      {hasDisplayValue(nomineeAadhaarLast4) && <Detail label="Nominee Aadhaar Last 4" value={nomineeAadhaarLast4} />}
+                      {nomineeAadhaarFrontUrl && (
+                        <Detail label="Nominee Aadhaar Front">
+                          <button type="button" onClick={() => openPreview('Nominee Aadhaar Front', nomineeAadhaarFrontUrl)} className="inline-flex items-center gap-2 rounded-lg border border-teal-200 bg-white px-3 py-2 text-xs font-bold text-teal-700 transition hover:bg-teal-50">
+                            <Eye className="h-4 w-4" /> View Document
+                          </button>
+                        </Detail>
+                      )}
+                      {nomineeAadhaarBackUrl && (
+                        <Detail label="Nominee Aadhaar Back">
+                          <button type="button" onClick={() => openPreview('Nominee Aadhaar Back', nomineeAadhaarBackUrl)} className="inline-flex items-center gap-2 rounded-lg border border-teal-200 bg-white px-3 py-2 text-xs font-bold text-teal-700 transition hover:bg-teal-50">
+                            <Eye className="h-4 w-4" /> View Document
+                          </button>
+                        </Detail>
+                      )}
                     </dl>
                   </Section>}
 
@@ -925,6 +1130,16 @@ export default function MyProfile() {
                   className="space-y-6"
                 >
                   <Section title="Fixed Deposit Accounts" icon={Landmark}>
+                    {fixedDeposits.length > 0 && (
+                      <div className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        <SummaryCard label="Total FD / MIS Accounts" value={fixedDeposits.length} icon={Landmark} />
+                        <SummaryCard
+                          label="Total Principal Amount"
+                          value={formatCurrency(sumRecordValues(fixedDeposits, ['principal_amount', 'deposit_amount', 'amount']))}
+                          icon={Wallet}
+                        />
+                      </div>
+                    )}
                     {sectionErrors.fixedDeposits ? (
                       <SectionError>{sectionErrors.fixedDeposits}</SectionError>
                     ) : fixedDeposits.length ? (
@@ -933,6 +1148,7 @@ export default function MyProfile() {
                           <FixedDepositAccount
                             key={account.id || account.account_number || account.fd_account_number || index}
                             account={account}
+                            onViewDetails={setSelectedFixedDeposit}
                           />
                         ))}
                       </div>
@@ -943,6 +1159,12 @@ export default function MyProfile() {
             </>
           )}
         </div>
+
+        <FixedDepositDetailsModal
+          account={selectedFixedDeposit}
+          onClose={() => setSelectedFixedDeposit(null)}
+          onPreviewDocument={openPreview}
+        />
 
         {documentPreview && (
           <div className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/75 p-3 backdrop-blur-sm sm:p-6" role="presentation" onClick={() => setDocumentPreview(null)}>
