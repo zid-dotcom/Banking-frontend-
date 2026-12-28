@@ -144,7 +144,7 @@ export default function AgroCooperative({ onOpenEnquiry }) {
   return (
     <div className="bg-white">
       {/* Full-Viewport Hero Section with agroimg5.png */}
-      <section className="relative min-h-[100dvh] w-full flex items-end pt-28 pb-16 sm:pb-20 overflow-hidden bg-slate-900">
+      <section className="relative min-h-[100dvh] w-full flex items-end pt-28 pb-24 sm:pb-32 lg:pb-36 overflow-hidden bg-slate-900">
         <img
           src={agroHeroImg}
           alt="AurumFX Agro Co-operative Society"
@@ -159,7 +159,7 @@ export default function AgroCooperative({ onOpenEnquiry }) {
               <span>{SOCIETY_INFO.shortName} • Agro Co-operative Initiative</span>
             </span>
 
-            <h1 className="mt-4 font-serif text-2xl sm:text-3xl lg:text-4xl font-bold text-white leading-[1.2] drop-shadow-sm">
+            <h1 className="mt-4 font-serif text-3xl sm:text-4xl lg:text-5xl font-bold text-white leading-[1.15] drop-shadow-sm">
               Warehouse Storage, Crop Credit &amp; Co-operative Support
             </h1>
 
