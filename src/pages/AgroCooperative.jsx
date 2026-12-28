@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
@@ -99,6 +99,47 @@ const WELFARE_INITIATIVES = [
   },
 ];
 
+// Pop-up reveal: scales and slides in once when scrolled into view.
+function Reveal({ children, delay = 0, className = '', as: Tag = 'div' }) {
+  const ref = useRef(null);
+  const [shown, setShown] = useState(false);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (
+      typeof IntersectionObserver === 'undefined' ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      setShown(true);
+      return;
+    }
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setShown(true);
+          io.disconnect();
+        }
+      },
+      { threshold: 0.12, rootMargin: '0px 0px -40px 0px' },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
+  return (
+    <Tag
+      ref={ref}
+      style={{ transitionDelay: `${delay}ms` }}
+      className={`transition-all duration-700 ease-[cubic-bezier(0.22,1.2,0.36,1)] will-change-transform ${
+        shown ? 'opacity-100 translate-y-0 scale-100' : 'opacity-0 translate-y-8 scale-95'
+      } ${className}`}
+    >
+      {children}
+    </Tag>
+  );
+}
+
 export default function AgroCooperative({ onOpenEnquiry }) {
   return (
     <div className="bg-white">
@@ -111,7 +152,7 @@ export default function AgroCooperative({ onOpenEnquiry }) {
         />
         <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-900/50 to-slate-900/30" />
 
-        <div className="relative z-10 max-w-screen-2xl mx-auto w-full px-5 sm:px-8 lg:px-10">
+        <div className="relative z-10 max-w-screen-2xl mx-auto w-full px-5 sm:px-8 md:pl-24 lg:pl-28 xl:pl-32 2xl:pl-10 lg:pr-10">
           <div className="max-w-3xl">
             <span className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/10 backdrop-blur-sm px-4 py-1.5 text-xs font-bold uppercase tracking-wider text-[#fccb34]">
               <Sprout className="w-3.5 h-3.5" />
@@ -145,7 +186,7 @@ export default function AgroCooperative({ onOpenEnquiry }) {
       {/* Split Content Section: Left Text + Right Agorimg3.png */}
       <section className="py-16 sm:py-20 bg-[#fafbfc] border-b border-slate-100">
         <div className="max-w-screen-2xl mx-auto px-5 sm:px-8 lg:px-10 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center">
-          <div className="lg:col-span-6">
+          <Reveal className="lg:col-span-6">
             <div className="flex items-center gap-2.5 text-xs font-semibold text-teal-700">
               <span className="h-[1.5px] w-7 bg-teal-600" />
               <span>Agro Co-operative Mission</span>
@@ -179,9 +220,9 @@ export default function AgroCooperative({ onOpenEnquiry }) {
                 <ArrowRight className="w-4 h-4" />
               </Link>
             </div>
-          </div>
+          </Reveal>
 
-          <div className="lg:col-span-6">
+          <Reveal delay={120} className="lg:col-span-6">
             <div className="overflow-hidden rounded-3xl border border-teal-100 bg-white shadow-xl">
               <img
                 src={agroShowcaseImg}
@@ -189,14 +230,14 @@ export default function AgroCooperative({ onOpenEnquiry }) {
                 className="h-full max-h-[440px] w-full object-cover"
               />
             </div>
-          </div>
+          </Reveal>
         </div>
       </section>
 
       {/* Section 1: Democratic governance & shared progress */}
       <section id="agro-governance" className="py-16 sm:py-24 bg-white">
         <div className="max-w-screen-2xl mx-auto px-5 sm:px-8 lg:px-10 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
-          <div className="lg:col-span-6">
+          <Reveal className="lg:col-span-6">
             <div className="flex items-center gap-2.5 text-xs font-semibold text-amber-700">
               <span className="h-[1.5px] w-7 bg-amber-500" />
               <span>Community foundation</span>
@@ -225,9 +266,9 @@ export default function AgroCooperative({ onOpenEnquiry }) {
                 </li>
               ))}
             </ul>
-          </div>
+          </Reveal>
 
-          <div className="lg:col-span-6">
+          <Reveal delay={120} className="lg:col-span-6">
             <div className="rounded-3xl border border-slate-200/80 bg-white p-6 sm:p-8 shadow-lg shadow-slate-200/50">
               <div className="flex items-center gap-3 pb-4 border-b border-slate-100">
                 <div className="w-10 h-10 rounded-full bg-slate-900 text-amber-400 flex items-center justify-center">
@@ -250,14 +291,14 @@ export default function AgroCooperative({ onOpenEnquiry }) {
                 ))}
               </div>
             </div>
-          </div>
+          </Reveal>
         </div>
       </section>
 
       {/* Section 3: Cooperative member benefits */}
       <section className="py-16 sm:py-24 bg-[#fafbfc] border-y border-slate-100">
         <div className="max-w-screen-2xl mx-auto px-5 sm:px-8 lg:px-10">
-          <div className="text-center max-w-2xl mx-auto">
+          <Reveal className="text-center max-w-2xl mx-auto">
             <div className="inline-flex items-center gap-3 text-xs font-semibold text-amber-700">
               <span className="h-[1.5px] w-7 bg-amber-400" />
               <span>Member advantages</span>
@@ -266,36 +307,35 @@ export default function AgroCooperative({ onOpenEnquiry }) {
             <h2 className="mt-3 font-serif text-3xl sm:text-4xl font-bold text-slate-900">
               Cooperative member benefits
             </h2>
-          </div>
+          </Reveal>
 
           <div className="mt-12 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            {MEMBER_BENEFITS.map((benefit) => {
+            {MEMBER_BENEFITS.map((benefit, idx) => {
               const Icon = benefit.icon;
               return (
-                <article
-                  key={benefit.title}
-                  className="group overflow-hidden rounded-2xl border border-teal-200/80 border-t-4 border-t-teal-600 bg-white shadow-xs transition-all duration-300 hover:-translate-y-1 hover:border-teal-400 hover:shadow-md"
-                >
-                  <div className="relative h-44 w-full overflow-hidden bg-slate-100">
-                    <img
-                      src={benefit.image}
-                      alt={benefit.title}
-                      className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                    />
-                    <div className="absolute top-3 left-3 w-9 h-9 rounded-full bg-slate-900/90 text-amber-400 flex items-center justify-center shadow-sm">
-                      <Icon className="w-4 h-4" />
+                <Reveal key={benefit.title} delay={idx * 90} className="h-full">
+                  <article className="group h-full overflow-hidden rounded-2xl border border-teal-200/80 border-t-4 border-t-teal-600 bg-white shadow-xs transition-all duration-300 hover:-translate-y-1 hover:border-teal-400 hover:shadow-md">
+                    <div className="relative h-44 w-full overflow-hidden bg-slate-100">
+                      <img
+                        src={benefit.image}
+                        alt={benefit.title}
+                        className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                      />
+                      <div className="absolute top-3 left-3 w-9 h-9 rounded-full bg-slate-900/90 text-amber-400 flex items-center justify-center shadow-sm">
+                        <Icon className="w-4 h-4" />
+                      </div>
                     </div>
-                  </div>
-                  <div className="p-5 sm:p-6">
-                    <div className="h-[2px] w-8 bg-teal-600/80" />
-                    <h3 className="mt-3.5 font-serif text-lg font-bold text-slate-900">
-                      {benefit.title}
-                    </h3>
-                    <p className="mt-2 text-xs sm:text-sm text-slate-600 leading-relaxed">
-                      {benefit.description}
-                    </p>
-                  </div>
-                </article>
+                    <div className="p-5 sm:p-6">
+                      <div className="h-[2px] w-8 bg-teal-600/80" />
+                      <h3 className="mt-3.5 font-serif text-lg font-bold text-slate-900">
+                        {benefit.title}
+                      </h3>
+                      <p className="mt-2 text-xs sm:text-sm text-slate-600 leading-relaxed">
+                        {benefit.description}
+                      </p>
+                    </div>
+                  </article>
+                </Reveal>
               );
             })}
           </div>
@@ -305,7 +345,7 @@ export default function AgroCooperative({ onOpenEnquiry }) {
       {/* Section 4: Society Activities */}
       <section className="py-16 sm:py-24 bg-white">
         <div className="max-w-screen-2xl mx-auto px-5 sm:px-8 lg:px-10">
-          <div className="text-center max-w-2xl mx-auto">
+          <Reveal className="text-center max-w-2xl mx-auto">
             <h2 className="font-serif text-3xl sm:text-4xl font-bold text-slate-900">
               Society Activities
             </h2>
@@ -315,28 +355,27 @@ export default function AgroCooperative({ onOpenEnquiry }) {
               operational launch, with a focus on agricultural development, farmer empowerment,
               member welfare, and sustainable community growth.
             </p>
-          </div>
+          </Reveal>
 
           <div className="mt-12 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {SOCIETY_ACTIVITIES.map((activity) => (
-              <article
-                key={activity.title}
-                className="group relative h-64 overflow-hidden rounded-2xl bg-slate-900 shadow-sm"
-              >
-                <img
-                  src={activity.image}
-                  alt={activity.title}
-                  className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/30 to-transparent" />
-                <div className="absolute inset-x-0 bottom-0 p-5">
-                  <h3 className="font-serif text-lg font-bold text-white">{activity.title}</h3>
-                  <span className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-amber-300/60 bg-slate-950/60 px-2.5 py-0.5 text-[11px] font-semibold text-amber-300">
-                    <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
-                    Planned
-                  </span>
-                </div>
-              </article>
+            {SOCIETY_ACTIVITIES.map((activity, idx) => (
+              <Reveal key={activity.title} delay={(idx % 3) * 100}>
+                <article className="group relative h-64 overflow-hidden rounded-2xl bg-slate-900 shadow-sm">
+                  <img
+                    src={activity.image}
+                    alt={activity.title}
+                    className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/30 to-transparent" />
+                  <div className="absolute inset-x-0 bottom-0 p-5">
+                    <h3 className="font-serif text-lg font-bold text-white">{activity.title}</h3>
+                    <span className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-amber-300/60 bg-slate-950/60 px-2.5 py-0.5 text-[11px] font-semibold text-amber-300">
+                      <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
+                      Planned
+                    </span>
+                  </div>
+                </article>
+              </Reveal>
             ))}
           </div>
         </div>
@@ -345,7 +384,7 @@ export default function AgroCooperative({ onOpenEnquiry }) {
       {/* Section 5: Community welfare initiatives */}
       <section className="py-16 sm:py-24 bg-[#fafbfc] border-t border-slate-100">
         <div className="max-w-screen-2xl mx-auto px-5 sm:px-8 lg:px-10">
-          <div className="text-center max-w-2xl mx-auto">
+          <Reveal className="text-center max-w-2xl mx-auto">
             <div className="inline-flex items-center gap-3 text-xs font-semibold text-amber-700">
               <span className="h-[1.5px] w-7 bg-amber-400" />
               <span>Social impact</span>
@@ -357,35 +396,34 @@ export default function AgroCooperative({ onOpenEnquiry }) {
             <p className="mt-3 text-xs sm:text-sm text-slate-500">
               Highlights of collective projects funded by society member contributions.
             </p>
-          </div>
+          </Reveal>
 
           <div className="mt-12 grid grid-cols-1 md:grid-cols-3 gap-6">
-            {WELFARE_INITIATIVES.map((item) => (
-              <article
-                key={item.title}
-                className="group overflow-hidden rounded-2xl border border-teal-200/80 border-b-4 border-b-teal-600 bg-white shadow-xs transition-all duration-300 hover:-translate-y-1 hover:border-teal-400 hover:shadow-md"
-              >
-                <div className="relative h-52 w-full overflow-hidden bg-slate-100">
-                  <img
-                    src={item.image}
-                    alt={item.title}
-                    className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                  />
-                </div>
-                <div className="p-6">
-                  <h3 className="font-serif text-lg font-bold text-slate-900">
-                    {item.title}
-                  </h3>
-                  <p className="mt-2 text-xs sm:text-sm text-slate-600 leading-relaxed">
-                    {item.description}
-                  </p>
-                </div>
-              </article>
+            {WELFARE_INITIATIVES.map((item, idx) => (
+              <Reveal key={item.title} delay={idx * 100} className="h-full">
+                <article className="group h-full overflow-hidden rounded-2xl border border-teal-200/80 border-b-4 border-b-teal-600 bg-white shadow-xs transition-all duration-300 hover:-translate-y-1 hover:border-teal-400 hover:shadow-md">
+                  <div className="relative h-52 w-full overflow-hidden bg-slate-100">
+                    <img
+                      src={item.image}
+                      alt={item.title}
+                      className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                    />
+                  </div>
+                  <div className="p-6">
+                    <h3 className="font-serif text-lg font-bold text-slate-900">
+                      {item.title}
+                    </h3>
+                    <p className="mt-2 text-xs sm:text-sm text-slate-600 leading-relaxed">
+                      {item.description}
+                    </p>
+                  </div>
+                </article>
+              </Reveal>
             ))}
           </div>
 
           {/* Become a Member */}
-          <div className="mt-20 text-center">
+          <Reveal className="mt-20 text-center">
             <p className="text-xs font-bold uppercase tracking-wider text-teal-700">
               Membership structure
             </p>
@@ -426,7 +464,7 @@ export default function AgroCooperative({ onOpenEnquiry }) {
               Membership eligibility, share subscription, voting rights and member benefits are
               subject to the society&apos;s approved bye-laws.
             </div>
-          </div>
+          </Reveal>
         </div>
       </section>
     </div>
