@@ -68,6 +68,7 @@ import SuperAdminApprovedRecordsPage from './pages/dashboard/SuperAdminApprovedR
 import SuperAdminRoles from './pages/dashboard/SuperAdminRoles';
 import SuperAdminEmployees from './pages/dashboard/SuperAdminEmployees';
 import SuperAdminUsers from './pages/dashboard/SuperAdminUsers';
+import AgricultureFarmersPage from './pages/dashboard/AgricultureFarmersPage';
 import ItAdminPendingLogins from './pages/dashboard/ItAdminPendingLogins';
 import ItAdminUsers from './pages/dashboard/ItAdminUsers';
 import HrHeadEmployees from './pages/dashboard/HrHeadEmployees';
@@ -235,6 +236,7 @@ function MainApp() {
         <Route path="/super-admin/member-registration-settings" element={<SuperAdminMemberRegistrationSettings />} />
         <Route path="/super-admin/member-activation" element={<MemberActivationCodePage portal="super_admin" />} />
         <Route path="/super-admin/approved-members" element={<ApprovedMembersPage role="super_admin" />} />
+        <Route path="/super-admin/agriculture/farmers" element={<AgricultureFarmersPage portal="super_admin" />} />
 
         {/* Super Admin Legacy Redirects */}
         <Route path="/super-admin/overview" element={<Navigate to="/super-admin/dashboard" replace />} />
@@ -474,6 +476,7 @@ function MainApp() {
         <Route path="/staff/reconciliation" element={<StaffCashReconciliation />} />
         <Route path="/staff/cash-operations" element={<StaffCashOperations />} />
         <Route path="/staff/collection-agent/collections" element={<CollectionAgentInvestmentCollections />} />
+        <Route path="/staff/agriculture/farmers" element={<AgricultureFarmersPage portal="staff" />} />
         <Route path="/staff/service-requests" element={<StaffServiceRequests />} />
         <Route path="/staff/helpdesk" element={<StaffServiceRequests />} />
         <Route path="/staff/customer-service" element={<StaffServiceRequests />} />

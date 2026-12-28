@@ -34,6 +34,7 @@ import {
   CalendarDays,
   BarChart3,
   ArrowUpRight,
+  Sprout,
 } from 'lucide-react';
 import {
   getMemberUnreadCount,
@@ -266,6 +267,8 @@ export default function DashboardSidebar({
       { id: 'cash_day_reports', label: 'Daily Cash Reports', icon: FileText, path: '/super-admin/cash-day-reports' },
       { id: 'cash_day_summary', label: 'Cash Day Summary', icon: BarChart3, path: '/super-admin/cash-day-summary' },
       { id: 'online_transaction_reports', label: 'Online Transaction Reports', icon: FileText, path: '/super-admin/online-transaction-reports' },
+      { id: 'section_sa_agriculture', isSectionHeader: true, label: 'AGRICULTURE' },
+      { id: 'agriculture_farmers', label: 'Farmers', icon: Sprout, path: '/super-admin/agriculture/farmers' },
     ],
     staff: (() => {
       const roleCode = String(effectiveUser?.role_code || '').toUpperCase();
@@ -1123,6 +1126,36 @@ export default function DashboardSidebar({
                   </button>
                 );
               })}
+
+              <div className="mt-4 border-t border-slate-100 pt-4">
+                <div className="px-3 pb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  AGRICULTURE
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (location.pathname !== '/staff/agriculture/farmers') {
+                      navigate('/staff/agriculture/farmers');
+                    }
+                    if (onTabChange) onTabChange('agriculture_farmers');
+                    if (onClose) onClose();
+                  }}
+                  className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200 cursor-pointer ${
+                    activeTab === 'agriculture_farmers' || location.pathname === '/staff/agriculture/farmers'
+                      ? 'bg-gradient-to-r from-[#14b8a6] to-[#2dd4bf] text-white shadow-md shadow-teal-500/20'
+                      : 'text-slate-600 hover:bg-teal-50/70 hover:text-[#0f766e]'
+                  }`}
+                >
+                  <Sprout
+                    className={`w-4 h-4 flex-shrink-0 ${
+                      activeTab === 'agriculture_farmers' || location.pathname === '/staff/agriculture/farmers'
+                        ? 'text-white'
+                        : 'text-slate-400'
+                    }`}
+                  />
+                  <span className="min-w-0 flex-1 truncate whitespace-nowrap text-left">Farmers</span>
+                </button>
+              </div>
             </div>
           )}
 
@@ -1156,6 +1189,36 @@ export default function DashboardSidebar({
                   </button>
                 );
               })}
+
+              <div className="mt-4 border-t border-slate-100 pt-4">
+                <div className="px-3 pb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  AGRICULTURE
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (location.pathname !== '/staff/agriculture/farmers') {
+                      navigate('/staff/agriculture/farmers');
+                    }
+                    if (onTabChange) onTabChange('agriculture_farmers');
+                    if (onClose) onClose();
+                  }}
+                  className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200 cursor-pointer ${
+                    activeTab === 'agriculture_farmers' || location.pathname === '/staff/agriculture/farmers'
+                      ? 'bg-gradient-to-r from-[#14b8a6] to-[#2dd4bf] text-white shadow-md shadow-teal-500/20'
+                      : 'text-slate-600 hover:bg-teal-50/70 hover:text-[#0f766e]'
+                  }`}
+                >
+                  <Sprout
+                    className={`w-4 h-4 flex-shrink-0 ${
+                      activeTab === 'agriculture_farmers' || location.pathname === '/staff/agriculture/farmers'
+                        ? 'text-white'
+                        : 'text-slate-400'
+                    }`}
+                  />
+                  <span className="min-w-0 flex-1 truncate whitespace-nowrap text-left">Farmers</span>
+                </button>
+              </div>
             </div>
           )}
 
@@ -1189,6 +1252,36 @@ export default function DashboardSidebar({
                   </button>
                 );
               })}
+
+              <div className="mt-4 border-t border-slate-100 pt-4">
+                <div className="px-3 pb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  AGRICULTURE
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (location.pathname !== '/staff/agriculture/farmers') {
+                      navigate('/staff/agriculture/farmers');
+                    }
+                    if (onTabChange) onTabChange('agriculture_farmers');
+                    if (onClose) onClose();
+                  }}
+                  className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200 cursor-pointer ${
+                    activeTab === 'agriculture_farmers' || location.pathname === '/staff/agriculture/farmers'
+                      ? 'bg-gradient-to-r from-[#14b8a6] to-[#2dd4bf] text-white shadow-md shadow-teal-500/20'
+                      : 'text-slate-600 hover:bg-teal-50/70 hover:text-[#0f766e]'
+                  }`}
+                >
+                  <Sprout
+                    className={`w-4 h-4 flex-shrink-0 ${
+                      activeTab === 'agriculture_farmers' || location.pathname === '/staff/agriculture/farmers'
+                        ? 'text-white'
+                        : 'text-slate-400'
+                    }`}
+                  />
+                  <span className="min-w-0 flex-1 truncate whitespace-nowrap text-left">Farmers</span>
+                </button>
+              </div>
             </div>
           )}
 
