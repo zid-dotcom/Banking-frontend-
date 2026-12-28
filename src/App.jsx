@@ -10,6 +10,7 @@ import Blog from './pages/Blog';
 import Contact from './pages/Contact';
 import Projects from './pages/Projects';
 import ProjectDetail from './pages/ProjectDetail';
+import AgroCooperative from './pages/AgroCooperative';
 import SuperAdminLogin from './pages/SuperAdminLogin';
 import MemberLogin from './pages/MemberLogin';
 import StaffLogin from './pages/StaffLogin';
@@ -528,6 +529,7 @@ function MainApp() {
           <Route path="/" element={<Home onOpenEnquiry={handleOpenEnquiry} />} />
           <Route path="/about" element={<About onOpenEnquiry={handleOpenEnquiry} />} />
           <Route path="/features" element={<Features onOpenEnquiry={handleOpenEnquiry} />} />
+          <Route path="/agro-cooperative" element={<AgroCooperative onOpenEnquiry={handleOpenEnquiry} />} />
           <Route path="/projects" element={<Projects onOpenEnquiry={handleOpenEnquiry} />} />
           <Route path="/projects/:slug" element={<ProjectDetail onOpenEnquiry={handleOpenEnquiry} />} />
           <Route path="/loans" element={<Loans onOpenEnquiry={handleOpenEnquiry} />} />

@@ -18,11 +18,11 @@ import TestimonialsSection from '../components/TestimonialsSection';
 import AppDownloadSection from '../components/AppDownloadSection';
 import InteractiveCardsSection from '../components/InteractiveCardsSection';
 
-import hero1 from '../assets/hero1.jpeg';
 import hero2 from '../assets/hero2.jpeg';
-import hero3 from '../assets/hero3.jpeg';
-import hero4 from '../assets/hero4.jpeg';
-import hero5 from '../assets/hero5.jpeg';
+import agroImg1 from '../assets/AgroIMG1.png';
+import agroImg2 from '../assets/AgrIMG2.png';
+import agroImg3 from '../assets/Agorimg3.png';
+import agroImg4 from '../assets/agroimag4.png';
 
 
 export default function Home({ onOpenEnquiry }) {
@@ -33,43 +33,35 @@ export default function Home({ onOpenEnquiry }) {
   const slides = [
     {
       id: 1,
-      image: hero1,
-      smallText: t("hero.slide1Small", "Simple. Transparent. Secure."),
-      mainHeading: t("hero.slide1Heading", "Building a brighter financial future"),
-      ctaText: t("hero.slide1Cta", "Get started today!"),
-      ctaLink: '/loans'
+      image: agroImg4,
+      smallText: t("hero.agroSlide4Small", "Multi-State Agro Co-operative Society"),
+      mainHeading: t("hero.agroSlide4Heading", "Dedicated Financial Backing for Rural Communities"),
+      ctaText: t("hero.agroSlide4Cta", "Get started today!"),
+      ctaLink: '/contact'
     },
     {
       id: 2,
-      image: hero2,
-      smallText: t("hero.slide2Small", "We support your dream"),
-      mainHeading: t("hero.slide2Heading", "Need a lower monthly payment?"),
-      ctaText: t("hero.slide2Cta", "Get started today!"),
+      image: agroImg1,
+      smallText: t("hero.agroSlide1Small", "Cultivating Prosperity Together"),
+      mainHeading: t("hero.agroSlide1Heading", "Empowering Farmers with Agro Co-operative Credit"),
+      ctaText: t("hero.agroSlide1Cta", "Explore Agro Loans"),
       ctaLink: '/loans'
     },
     {
       id: 3,
-      image: hero3,
-      smallText: t("hero.slide3Small", "Empowering Rural Enterprise & MSME"),
-      mainHeading: t("hero.slide3Heading", "Smart Capital Solutions for Local Commerce"),
-      ctaText: t("hero.slide3Cta", "Get started today!"),
-      ctaLink: '/loans'
+      image: agroImg3,
+      smallText: t("hero.agroSlide3Small", "From Harvest to Market"),
+      mainHeading: t("hero.agroSlide3Heading", "Warehouse Storage & Co-operative Support"),
+      ctaText: t("hero.agroSlide3Cta", "Learn more"),
+      ctaLink: '/agro-cooperative'
     },
     {
       id: 4,
-      image: hero4,
-      smallText: t("hero.slide4Small", "Transparent Cooperative Savings"),
-      mainHeading: t("hero.slide4Heading", "Secure Your Family with Systematic Savings"),
-      ctaText: t("hero.slide4Cta", "Get started today!"),
+      image: agroImg2,
+      smallText: t("hero.agroSlide2Small", "Sustainable Farming & Rural Growth"),
+      mainHeading: t("hero.agroSlide2Heading", "Modern Equipment & Seasonal Crop Financing"),
+      ctaText: t("hero.agroSlide2Cta", "View Schemes"),
       ctaLink: '/loans'
-    },
-    {
-      id: 5,
-      image: hero5,
-      smallText: t("hero.slide5Small", "Direct Society Counter Processing"),
-      mainHeading: t("hero.slide5Heading", "Accessible Lending Without Hidden Barriers"),
-      ctaText: t("hero.slide5Cta", "Get started today!"),
-      ctaLink: '/contact'
     }
   ];
 
@@ -114,7 +106,6 @@ export default function Home({ onOpenEnquiry }) {
 
         {/* Crisp HTML5 Images with Direct Native Resolution & Smooth Dissolve */}
         {slides.map((s, idx) => {
-  const { t } = useTranslation();
           const isActive = idx === currentSlide;
           const isPrevious = idx === prevSlideIndex;
 

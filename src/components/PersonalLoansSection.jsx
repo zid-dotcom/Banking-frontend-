@@ -1,6 +1,9 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
+import agroCropLoanImg from '../assets/agro-crop-loan.jpg';
+import agroEquipmentLoanImg from '../assets/agro-equipment-loan.jpg';
+import agroStorageLoanImg from '../assets/agro-storage-loan.jpg';
 
 
 export default function PersonalLoansSection() {
@@ -9,23 +12,23 @@ export default function PersonalLoansSection() {
   const LOAN_PURPOSES = [
     {
       id: 1,
-      title: t("personalLoans.homeImprovementTitle", "Home Improvement"),
-      description: t("personalLoans.homeImprovementDesc", "Home is an important part of life, get a home improvement loan."),
-      image: 'https://images.unsplash.com/photo-1581578731548-c64695cc6952?auto=format&fit=crop&w=900&q=80',
+      title: t("agroLoans.cropCultivationTitle", "Crop & Cultivation Loans"),
+      description: t("agroLoans.cropCultivationDesc", "Seasonal working capital for seeds, organic inputs, drip irrigation, and sustainable farming."),
+      image: agroCropLoanImg,
       buttonText: t("common.findOutMore", "Find out more")
     },
     {
       id: 2,
-      title: t("personalLoans.studentLoansTitle", "Student Loans"),
-      description: t("personalLoans.studentLoansDesc", "A student loan can help students pay for post-secondary education."),
-      image: 'https://images.unsplash.com/photo-1523240795612-9a054b0db644?auto=format&fit=crop&w=900&q=80',
+      title: t("agroLoans.farmEquipmentTitle", "Agri-Equipment & Tractor Loans"),
+      description: t("agroLoans.farmEquipmentDesc", "Affordable cooperative financing for tractors, harvesters, and modern farm mechanization."),
+      image: agroEquipmentLoanImg,
       buttonText: t("common.findOutMore", "Find out more")
     },
     {
       id: 3,
-      title: t("personalLoans.personalLoansTitle", "Personal Loans"),
-      description: t("personalLoans.personalLoansDesc", "Take control of your financial life with AurumFX personal loan."),
-      image: 'https://images.unsplash.com/photo-1556761175-5973dc0f32e7?auto=format&fit=crop&w=900&q=80',
+      title: t("agroLoans.agroStorageTitle", "Agri-Produce & Storage Loans"),
+      description: t("agroLoans.agroStorageDesc", "Post-harvest warehouse credit and cooperative marketing support to maximize farmer returns."),
+      image: agroStorageLoanImg,
       buttonText: t("common.findOutMore", "Find out more")
     }
   ];
@@ -37,10 +40,10 @@ export default function PersonalLoansSection() {
         {/* Section Header - Left-aligned starting from the left edge */}
         <div className="text-left mb-12 sm:mb-14">
           <h2 className="text-3xl sm:text-4xl lg:text-[44px] font-serif font-bold text-slate-900 leading-[1.15]">
-            {t("personalLoans.title", "Personal loans for most purposes")}
+            {t("agroLoans.title", "Agricultural loans for every farming need")}
           </h2>
           <p className="text-sm sm:text-base text-slate-400 mt-2.5 font-normal">
-            {t("personalLoans.subtitle", "Building a brighter financial future")}
+            {t("agroLoans.subtitle", "Empowering agro-cooperative members and rural farming communities")}
           </p>
         </div>
 

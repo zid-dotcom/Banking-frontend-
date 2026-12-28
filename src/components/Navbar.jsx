@@ -2,7 +2,6 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router-dom';
 import {
-  Phone,
   User,
   Menu,
   X,
@@ -118,14 +117,16 @@ export default function Navbar({
       {/* =====================================================================
           LEFT END: Logo Content (Positioned at the far left edge with padding)
          ===================================================================== */}
-      <div className="pl-6 sm:pl-10 lg:pl-14 py-4 flex items-center h-20 lg:h-24">
-        <Link to="/" className="flex items-center gap-3 sm:gap-4 group">
+      <div className="pl-4 sm:pl-6 lg:pl-8 xl:pl-14 pr-3 py-3 flex items-center min-w-0 flex-1 h-20 lg:h-24">
+        <Link to="/" className="flex items-center gap-3 sm:gap-4 min-w-0 group">
           {/* Refined Banking Brand Logo */}
-          <BrandLogo />
+          <div className="shrink-0">
+            <BrandLogo />
+          </div>
 
           {/* Tagline beside logo matching reference */}
-          <div className="hidden md:block pl-4 sm:pl-5 border-l-2 border-white/30">
-            <span className="text-base lg:text-lg xl:text-[19px] text-white font-medium tracking-normal [word-spacing:0.18em]">
+          <div className="hidden md:block min-w-0 pl-3 sm:pl-4 xl:pl-5 border-l-2 border-white/30">
+            <span className="block text-xs lg:text-[13px] xl:text-[17px] 2xl:text-[19px] leading-snug text-white font-medium tracking-normal [word-spacing:0.08em] xl:[word-spacing:0.16em] line-clamp-2">
               {SOCIETY_INFO.tagline}
             </span>
           </div>
@@ -135,12 +136,11 @@ export default function Navbar({
       {/* =====================================================================
           RIGHT END: White Navigation Panel (Flush to the right viewport edge)
          ===================================================================== */}
-      <div className="hidden lg:flex items-center bg-white shadow-xl h-20 lg:h-24 pl-8 xl:pl-12 pr-0 ml-auto relative">
+      <div className="hidden lg:flex shrink-0 items-center bg-white shadow-xl h-20 lg:h-24 pl-5 xl:pl-10 pr-0 ml-auto relative">
         
         {/* Navigation Links */}
-        <nav className="flex items-center space-x-6 xl:space-x-7 text-[15px] font-medium">
+        <nav className="flex items-center space-x-4 xl:space-x-7 text-sm xl:text-[15px] font-medium whitespace-nowrap">
           {navLinks.map((link) => {
-  const { t } = useTranslation();
             if (link.isMega) {
               return (
                 <div
@@ -175,16 +175,16 @@ export default function Navbar({
                      ================================================================= */}
                   {desktopMegaOpen && (
                     <div
-                      className="absolute top-[82px] -right-28 xl:-right-16 w-[940px] xl:w-[980px] bg-white rounded-3xl shadow-2xl border border-slate-200/90 p-7 z-50 text-left animate-fadeIn pointer-events-auto"
+                      className="fixed top-[86px] lg:top-[100px] left-1/2 -translate-x-1/2 w-[min(860px,calc(100vw-3rem))] whitespace-normal bg-white rounded-3xl shadow-2xl border border-slate-200/90 p-7 xl:p-8 z-50 text-left animate-fadeIn pointer-events-auto"
                     >
                       {/* Top Header Badge */}
-                      <div className="flex items-center justify-between pb-4 mb-5 border-b border-slate-100">
-                        <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2 pb-4 mb-5 border-b border-slate-100">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                             {t("navbar.enterpriseErpArchitecture", "Enterprise ERP Architecture")}
                           </span>
                           <span className="text-xs text-teal-800 font-semibold bg-teal-50 px-2.5 py-0.5 rounded-full border border-teal-200/70">
-                            {t("navbar.4CoreGroups12Solutions", "4 Core Groups • 12 Solutions")}
+                            2 Core Groups • {PROJECTS.filter((p) => p.groupId === 'group-2' || p.groupId === 'group-3').length + 1} Solutions
                           </span>
                         </div>
                         <span className="text-xs text-slate-400">
@@ -192,35 +192,8 @@ export default function Navbar({
                         </span>
                       </div>
 
-                      {/* 4 Clean Columns for 4 Groups */}
-                      <div className="grid grid-cols-4 gap-6">
-                        
-                        {/* Group 1 – Administration */}
-                        <div className="space-y-3">
-                          <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
-                            <div className="w-7 h-7 rounded-lg bg-blue-50 flex items-center justify-center">
-                              {getGroupIcon('group-1')}
-                            </div>
-                            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900">
-                              {t("navbar.administration", "Administration")}
-                            </h4>
-                          </div>
-
-                          <ul className="space-y-2">
-                            {PROJECTS.filter((p) => p.groupId === 'group-1').map((item) => (
-                              <li key={item.slug}>
-                                <Link
-                                  to={`/projects/${item.slug}`}
-                                  onClick={() => setDesktopMegaOpen(false)}
-                                  className="text-xs font-medium text-slate-600 hover:text-[#008579] hover:translate-x-1 transition-all duration-150 block py-1 group"
-                                >
-                                  <span className="group-hover:font-semibold">{item.title}</span>
-                                </Link>
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-
+                      {/* 2 Clean Columns: Financial Services & Agriculture */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-8 xl:gap-12">
                         {/* Group 2 – Financial Services */}
                         <div className="space-y-3">
                           <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
@@ -257,18 +230,27 @@ export default function Navbar({
                           </div>
                         </div>
 
-                        {/* Group 3 – Operations */}
+                        {/* Group 3 – Agriculture */}
                         <div className="space-y-3">
                           <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
                             <div className="w-7 h-7 rounded-lg bg-amber-50 flex items-center justify-center">
                               {getGroupIcon('group-3')}
                             </div>
                             <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900">
-                              {t("navbar.operations", "Operations")}
+                              Agriculture
                             </h4>
                           </div>
 
                           <ul className="space-y-2">
+                            <li>
+                              <Link
+                                to="/agro-cooperative"
+                                onClick={() => setDesktopMegaOpen(false)}
+                                className="text-xs font-medium text-slate-600 hover:text-[#008579] hover:translate-x-1 transition-all duration-150 block py-1 group"
+                              >
+                                <span className="group-hover:font-semibold">Agro Co-operative Support</span>
+                              </Link>
+                            </li>
                             {PROJECTS.filter((p) => p.groupId === 'group-3').map((item) => (
                               <li key={item.slug}>
                                 <Link
@@ -282,47 +264,10 @@ export default function Navbar({
                             ))}
                           </ul>
                         </div>
-
-                        {/* Group 4 – Technology & Control */}
-                        <div className="space-y-3">
-                          <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
-                            <div className="w-7 h-7 rounded-lg bg-purple-50 flex items-center justify-center">
-                              {getGroupIcon('group-4')}
-                            </div>
-                            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900">
-                              {t("navbar.technologyControl", "Technology & Control")}
-                            </h4>
-                          </div>
-
-                          <ul className="space-y-2">
-                            {PROJECTS.filter((p) => p.groupId === 'group-4').map((item) => (
-                              <li key={item.slug}>
-                                <Link
-                                  to={`/projects/${item.slug}`}
-                                  onClick={() => setDesktopMegaOpen(false)}
-                                  className="text-xs font-medium text-slate-600 hover:text-[#008579] hover:translate-x-1 transition-all duration-150 block py-1 group"
-                                >
-                                  <span className="group-hover:font-semibold">{item.title}</span>
-                                </Link>
-                              </li>
-                            ))}
-                          </ul>
-
-                          {/* Section summary note aligned with column start */}
-                          <div className="pt-2.5 mt-2 border-t border-slate-100 text-[11px] text-slate-500 leading-snug">
-                            <span className="font-semibold text-purple-800 block mb-0.5">
-                              {t("navbar.securityAudits", "Security & Audits")}
-                            </span>
-                            <span>
-                              {t("navbar.256BitSslEncryptionAutomated", "256-bit SSL encryption, automated tamper-proof logs & RBI guidelines.")}
-                            </span>
-                          </div>
-                        </div>
-
                       </div>
 
                       {/* Clean Bottom Bar without sparkle or explore link */}
-                      <div className="border-t border-slate-100 pt-3.5 mt-5 flex items-center justify-between text-xs text-slate-500 font-medium">
+                      <div className="border-t border-slate-100 pt-3.5 mt-5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 font-medium">
                         <span>{t("navbar.completeEcosystemForMultiState", "Complete ecosystem for Multi-State Agro Co-operatives")}</span>
                         <span className="text-slate-400">{t("navbar.integratedEnterpriseSuite", "Integrated Enterprise Suite")}</span>
                       </div>
@@ -353,22 +298,11 @@ export default function Navbar({
         </nav>
 
         {/* Thin Vertical Divider matching reference screenshot */}
-        <div className="h-7 w-[1px] bg-slate-200 mx-4 xl:mx-6" />
+        <div className="h-7 w-[1px] bg-slate-200 mx-3 xl:mx-5" />
 
         {/* Multilingual Selector in Desktop Navbar */}
-        <div className="mr-4 xl:mr-6">
+        <div className="mr-3 xl:mr-5">
           <LanguageSelector variant="navbar" />
-        </div>
-
-        {/* Yellow Phone / Contact Number Area matching reference exactly */}
-        <div className="flex items-center gap-2.5 mr-6 xl:mr-8">
-          <Phone className="w-4 h-4 text-[#ffba00] stroke-[2.5]" />
-          <a 
-            href="tel:+917510104000"
-            className="text-[#ffba00] font-bold text-sm xl:text-[15px] tracking-wide hover:underline whitespace-nowrap"
-          >
-            +91 751 010 4000
-          </a>
         </div>
 
         {/* Teal Action Button at Far Right (Opens Centered Portal Modal) */}
@@ -538,7 +472,6 @@ export default function Navbar({
             {/* Navigation Links list */}
             <nav className="flex flex-col py-3">
               {navLinks.map((link) => {
-  const { t } = useTranslation();
                 if (link.isMega) {
                   return (
                     <div
@@ -580,10 +513,11 @@ export default function Navbar({
                       {mobileProjectsOpen && (
                         <div className="p-4 pt-2 space-y-4 border-t border-slate-200 bg-white">
                           
-                          {/* 4 Groups Accordion List */}
+                          {/* 2 Groups Accordion List: Financial Services & Agriculture */}
                           <div className="space-y-3">
-                            {PROJECT_GROUPS.map((group) => {
+                            {PROJECT_GROUPS.filter((group) => group.id === 'group-2' || group.id === 'group-3').map((group) => {
                               const isExpanded = mobileExpandedGroup === group.id;
+                              const groupLabel = group.id === 'group-3' ? 'Agriculture' : group.title;
                               return (
                                 <div
                                   key={group.id}
@@ -598,7 +532,7 @@ export default function Navbar({
                                   >
                                     <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-800">
                                       {getGroupIcon(group.id)}
-                                      <span>{group.title}</span>
+                                      <span>{groupLabel}</span>
                                     </div>
                                     <ChevronDown
                                       className={`w-4 h-4 text-slate-400 transition-transform ${
@@ -609,6 +543,15 @@ export default function Navbar({
 
                                   {isExpanded && (
                                     <div className="p-2 space-y-1 bg-white">
+                                      {group.id === 'group-3' && (
+                                        <Link
+                                          to="/agro-cooperative"
+                                          onClick={() => setMobileMenuOpen(false)}
+                                          className="block px-3 py-2 text-xs font-medium text-slate-700 hover:text-[#008579] hover:bg-teal-50/50 rounded-lg transition-colors"
+                                        >
+                                          Agro Co-operative Support
+                                        </Link>
+                                      )}
                                       {PROJECTS.filter((p) => p.groupId === group.id).map(
                                         (item) => (
                                           <Link
@@ -633,7 +576,7 @@ export default function Navbar({
                     </div>
                   );
                 }
-
+   
                 return (
                   <Link
                     key={link.name}
@@ -655,17 +598,6 @@ export default function Navbar({
 
           {/* Bottom Section: Dedicated Direct Mobile Portal Links */}
           <div className="pt-6 border-t border-slate-200 flex flex-col gap-3 mt-auto">
-            
-            {/* Direct Dial Phone Button */}
-            <a
-              href="tel:+917510104000"
-              onClick={() => setMobileMenuOpen(false)}
-              className="flex items-center justify-center gap-2.5 text-[#ffba00] font-bold text-base py-3 px-4 bg-slate-900 hover:bg-slate-800 rounded-xl shadow transition-colors"
-            >
-              <Phone className="w-4 h-4 text-[#ffba00] stroke-[2.5]" />
-              <span>+91 751 010 4000</span>
-            </a>
-
             {/* Quick Access Staff Portal Link in Mobile Drawer */}
             <Link
               to="/staff-login"

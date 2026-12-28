@@ -187,8 +187,8 @@ export default function Features({ onOpenEnquiry }) {
     <div className="bg-white">
       {/* Page Banner */}
       <PageBanner
-        title={t("features.bannerTitle", "Features & Modern Banking ERP")}
-        subtitle={t("features.bannerDesc", "Comprehensive digital banking infrastructure tailored for multi-state agro cooperatives.")}
+        title={t("features.agroBannerTitle", "Agro Co-operative Banking & Member Services")}
+        subtitle={t("features.agroBannerDesc", "Empowering farmers, rural households, and multi-state agro co-operative members with transparent financial solutions.")}
         breadcrumbs={[{ name: t("nav.features", "Features") }]}
         image="https://images.unsplash.com/photo-1500382017468-9049fed747ef?auto=format&fit=crop&w=1920&q=80"
       />
