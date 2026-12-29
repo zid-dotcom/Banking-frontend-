@@ -675,7 +675,25 @@ export default function AgricultureFarmersPage({ portal = 'super_admin' }) {
           <div>
             <div className="inline-flex items-center gap-2 rounded-full border border-teal-200/70 bg-white/90 px-3 py-1 text-xs font-bold text-teal-800">
               <Sprout className="w-3.5 h-3.5 text-teal-600" />
-              <span>{portal === 'super_admin' ? 'Super Admin Portal' : 'Collection Agent Portal'} • Agriculture</span>
+              <span>
+                {(() => {
+                  if (portal === 'super_admin') return 'Super Admin Portal';
+                  const rawRole =
+                    user?.staff_role?.name ||
+                    user?.role_name ||
+                    user?.account_role ||
+                    user?.role ||
+                    user?.staff_role?.code ||
+                    user?.role_code ||
+                    '';
+                  const roleLabel = String(rawRole)
+                    .trim()
+                    .replace(/[_-]+/g, ' ')
+                    .replace(/\b\w/g, (ch) => ch.toUpperCase());
+                  return roleLabel ? `${roleLabel} Portal` : 'Staff Portal';
+                })()}{' '}
+                • Agriculture
+              </span>
             </div>
             <h1 className="mt-2 text-2xl sm:text-3xl font-black text-slate-900">
               Farmer Registration &amp; Directory
@@ -693,14 +711,6 @@ export default function AgricultureFarmersPage({ portal = 'super_admin' }) {
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
               <span>Refresh</span>
-            </button>
-            <button
-              type="button"
-              onClick={openCreateModal}
-              className="inline-flex items-center gap-2 rounded-xl bg-teal-700 hover:bg-teal-800 px-4 py-2.5 text-xs sm:text-sm font-bold text-white shadow-sm cursor-pointer"
-            >
-              <PlusCircle className="w-4 h-4" />
-              <span>Register Farmer</span>
             </button>
           </div>
         </section>
@@ -762,6 +772,14 @@ export default function AgricultureFarmersPage({ portal = 'super_admin' }) {
               ))}
             </select>
           )}
+          <button
+            type="button"
+            onClick={openCreateModal}
+            className="inline-flex items-center gap-2 rounded-xl bg-teal-700 hover:bg-teal-800 px-4 py-2 text-xs sm:text-sm font-bold text-white shadow-sm cursor-pointer ml-auto"
+          >
+            <PlusCircle className="w-4 h-4" />
+            <span>Register Farmer</span>
+          </button>
         </section>
 
         {error && (

@@ -35,6 +35,12 @@ import {
   BarChart3,
   ArrowUpRight,
   Sprout,
+  MapPin,
+  Leaf,
+  Layers,
+  Package,
+  ClipboardList,
+  PackageCheck,
 } from 'lucide-react';
 import {
   getMemberUnreadCount,
@@ -268,7 +274,14 @@ export default function DashboardSidebar({
       { id: 'cash_day_summary', label: 'Cash Day Summary', icon: BarChart3, path: '/super-admin/cash-day-summary' },
       { id: 'online_transaction_reports', label: 'Online Transaction Reports', icon: FileText, path: '/super-admin/online-transaction-reports' },
       { id: 'section_sa_agriculture', isSectionHeader: true, label: 'AGRICULTURE' },
-      { id: 'agriculture_farmers', label: 'Farmers', icon: Sprout, path: '/super-admin/agriculture/farmers' },
+      { id: 'agriculture_farmers', label: 'Farmer Registration', icon: Sprout, path: '/super-admin/agriculture/farmers' },
+      { id: 'agriculture_land', label: 'Land Registration', icon: MapPin, path: '/super-admin/agriculture/land' },
+      { id: 'agriculture_crops', label: 'Crop Management', icon: Leaf, path: '/super-admin/agriculture/crops' },
+      { id: 'agriculture_input_categories', label: 'Input Category Management', icon: Layers, path: '/super-admin/agriculture/input-categories' },
+      { id: 'agriculture_inputs', label: 'Input Management', icon: Package, path: '/super-admin/agriculture/inputs' },
+      { id: 'agriculture_cultivations', label: 'Cultivation Management', icon: ClipboardList, path: '/super-admin/agriculture/cultivations' },
+      { id: 'agriculture_cultivation_inputs', label: 'Cultivation Inputs', icon: PackageCheck, path: '/super-admin/agriculture/cultivation-inputs' },
+      { id: 'agriculture_cultivation_expenses', label: 'Cultivation Expense Management', icon: Receipt, path: '/super-admin/agriculture/cultivation-expenses' },
     ],
     staff: (() => {
       const roleCode = String(effectiveUser?.role_code || '').toUpperCase();
@@ -998,7 +1011,8 @@ export default function DashboardSidebar({
               >
                 <Icon className={`w-4 h-4 flex-shrink-0 ${isActive ? 'text-white' : 'text-slate-400'}`} />
                 <span className={`min-w-0 flex-1 text-left ${
-                  item.id === 'member_registration_review'
+                  item.id === 'member_registration_review' ||
+                  item.id === 'agriculture_cultivation_expenses'
                     ? 'whitespace-normal leading-tight'
                     : 'truncate whitespace-nowrap'
                 }`}>
@@ -1126,36 +1140,6 @@ export default function DashboardSidebar({
                   </button>
                 );
               })}
-
-              <div className="mt-4 border-t border-slate-100 pt-4">
-                <div className="px-3 pb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  AGRICULTURE
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (location.pathname !== '/staff/agriculture/farmers') {
-                      navigate('/staff/agriculture/farmers');
-                    }
-                    if (onTabChange) onTabChange('agriculture_farmers');
-                    if (onClose) onClose();
-                  }}
-                  className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200 cursor-pointer ${
-                    activeTab === 'agriculture_farmers' || location.pathname === '/staff/agriculture/farmers'
-                      ? 'bg-gradient-to-r from-[#14b8a6] to-[#2dd4bf] text-white shadow-md shadow-teal-500/20'
-                      : 'text-slate-600 hover:bg-teal-50/70 hover:text-[#0f766e]'
-                  }`}
-                >
-                  <Sprout
-                    className={`w-4 h-4 flex-shrink-0 ${
-                      activeTab === 'agriculture_farmers' || location.pathname === '/staff/agriculture/farmers'
-                        ? 'text-white'
-                        : 'text-slate-400'
-                    }`}
-                  />
-                  <span className="min-w-0 flex-1 truncate whitespace-nowrap text-left">Farmers</span>
-                </button>
-              </div>
             </div>
           )}
 
@@ -1216,7 +1200,7 @@ export default function DashboardSidebar({
                         : 'text-slate-400'
                     }`}
                   />
-                  <span className="min-w-0 flex-1 truncate whitespace-nowrap text-left">Farmers</span>
+                  <span className="min-w-0 flex-1 truncate whitespace-nowrap text-left">Farmer Registration</span>
                 </button>
               </div>
             </div>
@@ -1279,7 +1263,7 @@ export default function DashboardSidebar({
                         : 'text-slate-400'
                     }`}
                   />
-                  <span className="min-w-0 flex-1 truncate whitespace-nowrap text-left">Farmers</span>
+                  <span className="min-w-0 flex-1 truncate whitespace-nowrap text-left">Farmer Registration</span>
                 </button>
               </div>
             </div>

@@ -69,6 +69,13 @@ import SuperAdminRoles from './pages/dashboard/SuperAdminRoles';
 import SuperAdminEmployees from './pages/dashboard/SuperAdminEmployees';
 import SuperAdminUsers from './pages/dashboard/SuperAdminUsers';
 import AgricultureFarmersPage from './pages/dashboard/AgricultureFarmersPage';
+import AgricultureLandPage from './pages/dashboard/AgricultureLandPage';
+import AgricultureCropsPage from './pages/dashboard/AgricultureCropsPage';
+import AgricultureInputCategoriesPage from './pages/dashboard/AgricultureInputCategoriesPage';
+import AgricultureInputsPage from './pages/dashboard/AgricultureInputsPage';
+import AgricultureCultivationsPage from './pages/dashboard/AgricultureCultivationsPage';
+import AgricultureCultivationInputsPage from './pages/dashboard/AgricultureCultivationInputsPage';
+import AgricultureCultivationExpensesPage from './pages/dashboard/AgricultureCultivationExpensesPage';
 import ItAdminPendingLogins from './pages/dashboard/ItAdminPendingLogins';
 import ItAdminUsers from './pages/dashboard/ItAdminUsers';
 import HrHeadEmployees from './pages/dashboard/HrHeadEmployees';
@@ -237,6 +244,13 @@ function MainApp() {
         <Route path="/super-admin/member-activation" element={<MemberActivationCodePage portal="super_admin" />} />
         <Route path="/super-admin/approved-members" element={<ApprovedMembersPage role="super_admin" />} />
         <Route path="/super-admin/agriculture/farmers" element={<AgricultureFarmersPage portal="super_admin" />} />
+        <Route path="/super-admin/agriculture/land" element={<AgricultureLandPage />} />
+        <Route path="/super-admin/agriculture/crops" element={<AgricultureCropsPage />} />
+        <Route path="/super-admin/agriculture/input-categories" element={<AgricultureInputCategoriesPage />} />
+        <Route path="/super-admin/agriculture/inputs" element={<AgricultureInputsPage />} />
+        <Route path="/super-admin/agriculture/cultivations" element={<AgricultureCultivationsPage />} />
+        <Route path="/super-admin/agriculture/cultivation-inputs" element={<AgricultureCultivationInputsPage />} />
+        <Route path="/super-admin/agriculture/cultivation-expenses" element={<AgricultureCultivationExpensesPage />} />
 
         {/* Super Admin Legacy Redirects */}
         <Route path="/super-admin/overview" element={<Navigate to="/super-admin/dashboard" replace />} />
