@@ -56,9 +56,11 @@ export default function StaffAccountApplicationsPage({ reviewer, accountType, po
         ? 'District accountant'
         : 'Branch accountant';
   const paymentType = reviewer === 'cashier'
-    ? 'cash'
+    ? 'cash and cheque'
     : reviewer === 'accountant'
-      ? 'online and cash'
+      ? 'online, cash and cheque'
+      : reviewer === 'district_accountant'
+        ? 'online and cheque'
       : 'pending';
   const activeTab = accountType === 'fd' ? 'fd_account_applications' : 'savings_account_applications';
 
@@ -74,11 +76,11 @@ export default function StaffAccountApplicationsPage({ reviewer, accountType, po
           description={
             reviewer === 'branch_manager'
               ? accountType === 'fd'
-                ? 'Review pending cash and online FD/MIS applications forwarded by the branch accountant and approve or reject them.'
+                ? 'Review pending cash, online, and cleared cheque FD/MIS applications forwarded by the branch accountant and approve or reject them.'
                 : 'Review pending cash and online savings applications and view approved applications.'
               : reviewer === 'district_accountant'
                 ? accountType === 'fd'
-                  ? 'Review online FD/MIS account payments forwarded by branch accountants.'
+                  ? 'Review online payments and FD/MIS cheque clearances forwarded by branch accountants.'
                   : 'Review online savings account payments forwarded by branch accountants.'
                 : `Review pending ${paymentType} ${accountType === 'fd' ? 'FD/MIS' : 'savings'} account applications for your branch.`
           }

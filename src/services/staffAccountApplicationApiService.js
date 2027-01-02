@@ -63,6 +63,17 @@ export function decideBranchManagerFdApplication(applicationCode, status, note =
   );
 }
 
+export function getBranchManagerPendingFdChequeApplications() {
+  return request('/branch-manager/fd-cheque-applications/pending-approval');
+}
+
+export function decideBranchManagerFdChequeApplication(applicationCode, status, note = '') {
+  return request(
+    `/branch-manager/fd-cheque-applications/${encodeURIComponent(applicationCode)}/decision`,
+    { method: 'PATCH', body: { status, ...(note.trim() ? { note: note.trim() } : {}) } },
+  );
+}
+
 export function decideBranchManagerFdSavingsTransferApplication(applicationCode, status, note = '') {
   return request(
     `/branch-manager${FD_APPLICATION_PATH}/${encodeURIComponent(applicationCode)}/savings-transfer-decision`,
@@ -76,6 +87,42 @@ export function getAccountantPendingFdCashApplications() {
 
 export function getAccountantPendingFdOnlineApplications() {
   return request(`/accountant${FD_APPLICATION_PATH}/pending-online`);
+}
+
+export function getAccountantPendingFdChequeApplications() {
+  return request('/accountant/fd-cheque-applications/pending');
+}
+
+export function updateAccountantFdChequeClearance(applicationCode, status, note = '') {
+  return request(
+    `/accountant/fd-cheque-applications/${encodeURIComponent(applicationCode)}/clearance`,
+    { method: 'PATCH', body: { status, note: note.trim() } },
+  );
+}
+
+export function forwardAccountantFdChequeToDistrict(applicationCode) {
+  return request(
+    `/accountant/fd-cheque-applications/${encodeURIComponent(applicationCode)}/forward-to-district`,
+    { method: 'PATCH' },
+  );
+}
+
+export function forwardAccountantFdChequeToManager(applicationCode) {
+  return request(
+    `/accountant/fd-cheque-applications/${encodeURIComponent(applicationCode)}/forward-to-manager`,
+    { method: 'PATCH' },
+  );
+}
+
+export function getDistrictAccountantPendingFdChequeApplications() {
+  return request('/district-accountant/fd-cheque-applications/pending');
+}
+
+export function updateDistrictAccountantFdChequeClearance(applicationCode, status, note = '') {
+  return request(
+    `/district-accountant/fd-cheque-applications/${encodeURIComponent(applicationCode)}/clearance`,
+    { method: 'PATCH', body: { status, note: note.trim() } },
+  );
 }
 
 export function getBranchAccountantApprovedFdAccounts() {

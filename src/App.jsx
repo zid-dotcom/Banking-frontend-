@@ -76,6 +76,8 @@ import AgricultureInputsPage from './pages/dashboard/AgricultureInputsPage';
 import AgricultureCultivationsPage from './pages/dashboard/AgricultureCultivationsPage';
 import AgricultureCultivationInputsPage from './pages/dashboard/AgricultureCultivationInputsPage';
 import AgricultureCultivationExpensesPage from './pages/dashboard/AgricultureCultivationExpensesPage';
+import AgricultureHarvestsPage from './pages/dashboard/AgricultureHarvestsPage';
+import AgricultureTradePage from './pages/dashboard/AgricultureTradePage';
 import ItAdminPendingLogins from './pages/dashboard/ItAdminPendingLogins';
 import ItAdminUsers from './pages/dashboard/ItAdminUsers';
 import HrHeadEmployees from './pages/dashboard/HrHeadEmployees';
@@ -251,6 +253,13 @@ function MainApp() {
         <Route path="/super-admin/agriculture/cultivations" element={<AgricultureCultivationsPage />} />
         <Route path="/super-admin/agriculture/cultivation-inputs" element={<AgricultureCultivationInputsPage />} />
         <Route path="/super-admin/agriculture/cultivation-expenses" element={<AgricultureCultivationExpensesPage />} />
+        <Route path="/super-admin/agriculture/harvests" element={<AgricultureHarvestsPage />} />
+        <Route path="/super-admin/agriculture/suppliers" element={<AgricultureTradePage section="suppliers" />} />
+        <Route path="/super-admin/agriculture/buyers" element={<AgricultureTradePage section="buyers" />} />
+        <Route path="/super-admin/agriculture/procurements" element={<AgricultureTradePage section="procurements" />} />
+        <Route path="/super-admin/agriculture/stock" element={<AgricultureTradePage section="stock" />} />
+        <Route path="/super-admin/agriculture/sales" element={<AgricultureTradePage section="sales" />} />
+        <Route path="/super-admin/agriculture/trade" element={<Navigate to="/super-admin/agriculture/suppliers" replace />} />
 
         {/* Super Admin Legacy Redirects */}
         <Route path="/super-admin/overview" element={<Navigate to="/super-admin/dashboard" replace />} />

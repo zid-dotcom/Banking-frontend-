@@ -41,6 +41,14 @@ import {
   Package,
   ClipboardList,
   PackageCheck,
+  Truck,
+  ShoppingBag,
+  Boxes,
+  ShoppingCart,
+  Wheat,
+  ChevronRight,
+  ChevronDown,
+  ArrowLeft,
 } from 'lucide-react';
 import {
   getMemberUnreadCount,
@@ -133,6 +141,47 @@ const BRANCH_MANAGER_SCHEME_ITEMS = [
 
 const BRANCH_MANAGER_APPLICATION_ITEMS = [
   { id: 'fd_account_applications', label: 'FD/MIS Applications', icon: Coins, path: '/branch-manager/fd-mis-applications' },
+];
+
+const SUPER_ADMIN_AGRICULTURE_GROUPS = [
+  {
+    id: 'farmer_management',
+    label: 'Farmer Management',
+    items: [
+      { id: 'agriculture_farmers', label: 'Farmer Registration', icon: Sprout, path: '/super-admin/agriculture/farmers' },
+      { id: 'agriculture_land', label: 'Land Registration', icon: MapPin, path: '/super-admin/agriculture/land' },
+    ],
+  },
+  {
+    id: 'crop_and_cultivation',
+    label: 'Crop & Cultivation',
+    items: [
+      { id: 'agriculture_crops', label: 'Crop Management', icon: Leaf, path: '/super-admin/agriculture/crops' },
+      { id: 'agriculture_input_categories', label: 'Input Category Management', icon: Layers, path: '/super-admin/agriculture/input-categories' },
+      { id: 'agriculture_inputs', label: 'Input Management', icon: Package, path: '/super-admin/agriculture/inputs' },
+      { id: 'agriculture_cultivations', label: 'Cultivation Management', icon: ClipboardList, path: '/super-admin/agriculture/cultivations' },
+      { id: 'agriculture_cultivation_inputs', label: 'Cultivation Inputs', icon: PackageCheck, path: '/super-admin/agriculture/cultivation-inputs' },
+      { id: 'agriculture_cultivation_expenses', label: 'Cultivation Expense Management', icon: Receipt, path: '/super-admin/agriculture/cultivation-expenses' },
+    ],
+  },
+  {
+    id: 'harvest_management',
+    label: 'Harvest Management',
+    items: [
+      { id: 'agriculture_harvests', label: 'Harvest Management', icon: Wheat, path: '/super-admin/agriculture/harvests' },
+    ],
+  },
+  {
+    id: 'sales_and_procurement',
+    label: 'Sales & Procurement',
+    items: [
+      { id: 'agriculture_suppliers', label: 'Suppliers', icon: Truck, path: '/super-admin/agriculture/suppliers' },
+      { id: 'agriculture_buyers', label: 'Buyers', icon: Users, path: '/super-admin/agriculture/buyers' },
+      { id: 'agriculture_procurements', label: 'Procurement', icon: ShoppingBag, path: '/super-admin/agriculture/procurements' },
+      { id: 'agriculture_stock', label: 'Stock Management', icon: Boxes, path: '/super-admin/agriculture/stock' },
+      { id: 'agriculture_sales', label: 'Sales', icon: ShoppingCart, path: '/super-admin/agriculture/sales' },
+    ],
+  },
 ];
 
 export default function DashboardSidebar({
@@ -273,15 +322,6 @@ export default function DashboardSidebar({
       { id: 'cash_day_reports', label: 'Daily Cash Reports', icon: FileText, path: '/super-admin/cash-day-reports' },
       { id: 'cash_day_summary', label: 'Cash Day Summary', icon: BarChart3, path: '/super-admin/cash-day-summary' },
       { id: 'online_transaction_reports', label: 'Online Transaction Reports', icon: FileText, path: '/super-admin/online-transaction-reports' },
-      { id: 'section_sa_agriculture', isSectionHeader: true, label: 'AGRICULTURE' },
-      { id: 'agriculture_farmers', label: 'Farmer Registration', icon: Sprout, path: '/super-admin/agriculture/farmers' },
-      { id: 'agriculture_land', label: 'Land Registration', icon: MapPin, path: '/super-admin/agriculture/land' },
-      { id: 'agriculture_crops', label: 'Crop Management', icon: Leaf, path: '/super-admin/agriculture/crops' },
-      { id: 'agriculture_input_categories', label: 'Input Category Management', icon: Layers, path: '/super-admin/agriculture/input-categories' },
-      { id: 'agriculture_inputs', label: 'Input Management', icon: Package, path: '/super-admin/agriculture/inputs' },
-      { id: 'agriculture_cultivations', label: 'Cultivation Management', icon: ClipboardList, path: '/super-admin/agriculture/cultivations' },
-      { id: 'agriculture_cultivation_inputs', label: 'Cultivation Inputs', icon: PackageCheck, path: '/super-admin/agriculture/cultivation-inputs' },
-      { id: 'agriculture_cultivation_expenses', label: 'Cultivation Expense Management', icon: Receipt, path: '/super-admin/agriculture/cultivation-expenses' },
     ],
     staff: (() => {
       const roleCode = String(effectiveUser?.role_code || '').toUpperCase();
@@ -761,6 +801,10 @@ export default function DashboardSidebar({
   const [emergencyUnreadCount, setEmergencyUnreadCount] = useState(0);
   const [staffPendingCount, setStaffPendingCount] = useState(0);
   const [registrationReviewPendingCount, setRegistrationReviewPendingCount] = useState(0);
+  const [isAgricultureOpen, setIsAgricultureOpen] = useState(
+    () => role === 'super_admin' && location.pathname.startsWith('/super-admin/agriculture')
+  );
+  const showOnlyAgricultureSidebar = role === 'super_admin' && isAgricultureOpen;
 
   // Poll / refresh unread count for member & emergency cases & staff service requests
   useEffect(() => {
@@ -976,11 +1020,13 @@ export default function DashboardSidebar({
 
         {/* Navigation Menu */}
         <div className="flex-1 overflow-y-auto px-3.5 py-4 space-y-1">
-          <div className="px-3 pb-2 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-            {t("sidebar.menuNavigation", "MENU NAVIGATION")}
-          </div>
+          {!showOnlyAgricultureSidebar && (
+            <>
+              <div className="px-3 pb-2 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                {t("sidebar.menuNavigation", "MENU NAVIGATION")}
+              </div>
 
-          {currentNavItems.map((item) => {
+              {currentNavItems.map((item) => {
             if (item.isSectionHeader) {
               return (
                 <div
@@ -1345,6 +1391,85 @@ export default function DashboardSidebar({
                   </button>
                 );
               })}
+            </div>
+          )}
+            </>
+          )}
+
+          {role === 'super_admin' && (
+            <div className={showOnlyAgricultureSidebar ? 'space-y-1' : 'mt-4 border-t border-slate-100 pt-4'}>
+              {showOnlyAgricultureSidebar && (
+                <button
+                  type="button"
+                  onClick={() => setIsAgricultureOpen(false)}
+                  className="mb-2 w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold text-teal-700 bg-teal-50/70 hover:bg-teal-100/80 transition-colors cursor-pointer"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Back to Banking</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                aria-expanded={isAgricultureOpen}
+                onClick={() => setIsAgricultureOpen((prev) => !prev)}
+                className={`w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider transition-all duration-200 cursor-pointer ${
+                  showOnlyAgricultureSidebar
+                    ? 'bg-teal-50 text-[#0f766e] border border-teal-200/70'
+                    : 'text-slate-500 hover:bg-teal-50/70 hover:text-[#0f766e]'
+                }`}
+              >
+                <span className="flex items-center gap-2.5">
+                  <Sprout className="w-4 h-4 flex-shrink-0 text-teal-600" />
+                  <span>AGRICULTURE</span>
+                </span>
+                {isAgricultureOpen ? (
+                  <ChevronDown className="w-4 h-4 flex-shrink-0" />
+                ) : (
+                  <ChevronRight className="w-4 h-4 flex-shrink-0" />
+                )}
+              </button>
+
+              {isAgricultureOpen && (
+                <div className="mt-2 space-y-4">
+                  {SUPER_ADMIN_AGRICULTURE_GROUPS.map((group) => (
+                    <div key={group.id} className="space-y-1">
+                      <div className="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                        {group.label}
+                      </div>
+                      {group.items.map((item) => {
+                        const Icon = item.icon;
+                        const isActive = activeTab === item.id || location.pathname === item.path;
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => {
+                              if (location.pathname !== item.path) navigate(item.path);
+                              if (onTabChange) onTabChange(item.id);
+                              if (onClose) onClose();
+                            }}
+                            className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200 cursor-pointer ${
+                              isActive
+                                ? 'bg-gradient-to-r from-[#14b8a6] to-[#2dd4bf] text-white shadow-md shadow-teal-500/20'
+                                : 'text-slate-600 hover:bg-teal-50/70 hover:text-[#0f766e]'
+                            }`}
+                          >
+                            <Icon className={`w-4 h-4 flex-shrink-0 ${isActive ? 'text-white' : 'text-slate-400'}`} />
+                            <span className={`min-w-0 flex-1 text-left ${
+                              item.id === 'agriculture_cultivation_expenses'
+                                ? 'whitespace-normal leading-tight'
+                                : 'truncate whitespace-nowrap'
+                            }`}>
+                              {item.label}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 

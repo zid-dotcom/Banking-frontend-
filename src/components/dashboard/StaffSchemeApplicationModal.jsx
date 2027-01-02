@@ -26,11 +26,28 @@ function getMinimumDeposit(scheme) {
   return amount || 0;
 }
 
+const INTEREST_PAYOUT_OPTIONS = [
+  { value: 'maturity', label: 'At maturity' },
+  { value: 'monthly', label: 'Monthly' },
+  { value: 'quarterly', label: 'Quarterly' },
+];
+
+function normalizeInterestPayoutOption(value) {
+  const normalized = String(value || '').trim().toLowerCase();
+  if (normalized === 'on_maturity') return 'maturity';
+  return INTEREST_PAYOUT_OPTIONS.some((option) => option.value === normalized)
+    ? normalized
+    : '';
+}
+
 export default function StaffSchemeApplicationModal({ scheme, type, onClose }) {
   const isInvestment = type === 'investment';
   const isFd = type === 'fd';
-  const autoRenewalAllowed = scheme.auto_renewal_allowed === true
-    || String(scheme.auto_renewal_allowed).toLowerCase() === 'true';
+  const autoRenewalExplicitlyDisallowed = scheme.auto_renewal_allowed === false
+    || String(scheme.auto_renewal_allowed).toLowerCase() === 'false';
+  const [interestPayoutFrequency, setInterestPayoutFrequency] = useState(() => normalizeInterestPayoutOption(
+    scheme.interest_payout_frequency || scheme.payout_frequency || scheme.interest_payout_type,
+  ));
   const [paymentMethod, setPaymentMethod] = useState('');
   const [paymentFrequency, setPaymentFrequency] = useState('daily');
   const [memberCode, setMemberCode] = useState('');
@@ -50,7 +67,7 @@ export default function StaffSchemeApplicationModal({ scheme, type, onClose }) {
   const [nomineeLoading, setNomineeLoading] = useState(false);
   const [nomineeError, setNomineeError] = useState('');
   const [viewingNomineeDocument, setViewingNomineeDocument] = useState(null);
-  const [autoRenewalRequested, setAutoRenewalRequested] = useState(false);
+  const [autoRenewalRequested, setAutoRenewalRequested] = useState('');
   const [transactionId, setTransactionId] = useState('');
   const [savingsAccountNumber, setSavingsAccountNumber] = useState('');
   const [paymentReceipt, setPaymentReceipt] = useState(null);
@@ -229,6 +246,14 @@ export default function StaffSchemeApplicationModal({ scheme, type, onClose }) {
     }
 
     if (isFd) {
+      if (!interestPayoutFrequency) {
+        setError('Select an interest payout frequency to continue.');
+        return;
+      }
+      if (!autoRenewalRequested) {
+        setError('Please select auto renewal status.');
+        return;
+      }
       if (!nomineeSource) {
         setError('Check the member nominee and select an existing or new nominee.');
         return;
@@ -258,7 +283,8 @@ export default function StaffSchemeApplicationModal({ scheme, type, onClose }) {
       payload.append('deposit_amount', String(depositAmountNumber));
       payload.append('payment_method', paymentMethod);
       payload.append('nominee_source', nomineeSource);
-      payload.append('auto_renewal_requested', String(autoRenewalAllowed && autoRenewalRequested));
+      payload.append('interest_payout_frequency', interestPayoutFrequency);
+      payload.append('auto_renewal_requested', autoRenewalRequested);
       if (nomineeSource === 'new') {
         payload.append('nominee_name', nomineeName.trim());
         payload.append('nominee_relationship', nomineeRelationship.trim());
@@ -555,6 +581,7 @@ export default function StaffSchemeApplicationModal({ scheme, type, onClose }) {
                       type="text"
                       name="savings_account_number"
                       required
+                      maxLength={16}
                       value={savingsAccountNumber}
                       onChange={(e) => setSavingsAccountNumber(e.target.value)}
                       placeholder="Enter member's savings account number"
@@ -741,22 +768,49 @@ export default function StaffSchemeApplicationModal({ scheme, type, onClose }) {
                 )}
 
                 {isFd && (
-                  <div className="space-y-3 rounded-2xl border border-slate-200 p-4">
-                    <p className="text-sm font-bold text-slate-700">
-                      Interest payout frequency: {scheme.interest_payout_frequency || scheme.payout_frequency || 'As specified by scheme'}
-                    </p>
-                    {autoRenewalAllowed && (
-                      <label className="flex items-center gap-3 text-sm font-bold text-slate-700">
-                        <input
-                          name="auto_renewal_requested"
-                          type="checkbox"
-                          checked={autoRenewalRequested}
-                          onChange={(event) => setAutoRenewalRequested(event.target.checked)}
-                          className="h-4 w-4 accent-teal-600"
-                        />
-                        Request auto-renewal
-                      </label>
-                    )}
+                  <div className="grid gap-4 rounded-2xl border border-slate-200 p-4 sm:grid-cols-2">
+                    <label className="block text-sm font-bold text-slate-700">
+                      Interest payout frequency *
+                      <select
+                        name="interest_payout_frequency"
+                        required
+                        value={interestPayoutFrequency}
+                        onChange={(event) => {
+                          setInterestPayoutFrequency(event.target.value);
+                          setError('');
+                        }}
+                        className={INPUT_CLASS}
+                      >
+                        <option value="">Select...</option>
+                        {INTEREST_PAYOUT_OPTIONS.map((option) => (
+                          <option key={option.value} value={option.value}>
+                            {option.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="block text-sm font-bold text-slate-700">
+                      Auto renewal *
+                      <select
+                        name="auto_renewal_requested"
+                        required
+                        value={autoRenewalRequested}
+                        onChange={(event) => {
+                          setAutoRenewalRequested(event.target.value);
+                          setError('');
+                        }}
+                        className={INPUT_CLASS}
+                      >
+                        <option value="" disabled>Please select auto renewal status</option>
+                        <option value="true">Yes</option>
+                        <option value="false">No</option>
+                      </select>
+                      {autoRenewalExplicitlyDisallowed && (
+                        <span className="mt-1.5 block text-xs font-medium text-amber-700">
+                          Auto-renewal is marked as not allowed for this scheme.
+                        </span>
+                      )}
+                    </label>
                   </div>
                 )}
 
@@ -772,6 +826,7 @@ export default function StaffSchemeApplicationModal({ scheme, type, onClose }) {
                     <option value="" disabled>Please select a payment method</option>
                     <option value="online">Online Payment</option>
                     <option value="cash">Cash Payment</option>
+                    {isFd && <option value="cheque">Cheque Payment</option>}
                     {type === 'fd' && <option value="savings_transfer">Savings to FD Transfer</option>}
                   </select>
                 </label>
@@ -783,6 +838,7 @@ export default function StaffSchemeApplicationModal({ scheme, type, onClose }) {
                       type="text"
                       name="savings_account_number"
                       required
+                      maxLength={16}
                       value={savingsAccountNumber}
                       onChange={(e) => setSavingsAccountNumber(e.target.value)}
                       placeholder="Enter member's savings account number"

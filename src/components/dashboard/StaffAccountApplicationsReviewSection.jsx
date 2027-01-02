@@ -13,20 +13,28 @@ import { lookupCashierSavingsAccount } from '../../services/branchCashDayApiServ
 import { resolveMemberRegistrationQrUrl } from '../../services/memberRegistrationApiService';
 import {
   decideBranchManagerFdApplication,
+  decideBranchManagerFdChequeApplication,
   decideBranchManagerFdOnlineApplication,
   decideBranchManagerFdSavingsTransferApplication,
   forwardAccountantFdApplicationToDistrict,
   forwardAccountantFdApplicationToManager,
+  forwardAccountantFdChequeToDistrict,
+  forwardAccountantFdChequeToManager,
   getBranchAccountantApprovedFdAccounts,
   getBranchManagerApprovedFdAccounts,
+  getBranchManagerPendingFdChequeApplications,
+  getAccountantPendingFdChequeApplications,
+  getDistrictAccountantPendingFdChequeApplications,
   getAccountantPendingFdCashApplications,
   getAccountantPendingFdOnlineApplications,
   getBranchManagerPendingFdOnlineApplications,
   getDistrictAccountantPendingFdOnlineApplications,
   getPendingStaffAccountApplications,
   updateAccountantFdCashApproval,
+  updateAccountantFdChequeClearance,
   updateAccountantFdOnlinePayment,
   updateCashierFdCashReceipt,
+  updateDistrictAccountantFdChequeClearance,
   updateDistrictAccountantFdOnlinePayment,
 } from '../../services/staffAccountApplicationApiService';
 import WorkflowAuditTimeline from './WorkflowAuditTimeline';
@@ -34,18 +42,24 @@ import WorkflowAuditTimeline from './WorkflowAuditTimeline';
 const VIEW_CONFIG = {
   cashier: [
     { id: 'cash', label: 'Pending Cash Verification' },
+    { id: 'cheque', label: 'Pending Cheque Verification' },
     { id: 'savings_transfer', label: 'Pending Savings Transfer Verification' },
   ],
   accountant: [
     { id: 'cash', label: 'Pending Cash Verification' },
     { id: 'savings_transfer', label: 'Pending Savings Transfer Verification' },
+    { id: 'cheque', label: 'Pending Cheque Verification' },
     { id: 'online', label: 'Pending Online Verification' },
     { id: 'approved', label: 'Approved FD/MIS Applications' },
   ],
-  district_accountant: [{ id: 'online', label: 'Online Payment Pending Reviews' }],
+  district_accountant: [
+    { id: 'online', label: 'Online Payment Pending Reviews' },
+    { id: 'cheque', label: 'Pending Cheque Verification' },
+  ],
   branch_manager: [
     { id: 'cash', label: 'Pending Cash Verification' },
     { id: 'savings_transfer', label: 'Pending Savings Transfer Verification' },
+    { id: 'cheque', label: 'Pending Cheque Verification' },
     { id: 'online_pending', label: 'Pending Online Verification' },
     { id: 'approved', label: 'Approved FD/MIS Applications' },
   ],
@@ -461,6 +475,8 @@ export default function StaffAccountApplicationsReviewSection({ reviewer, accoun
         } else if (reviewer === 'accountant') {
           if (selectedView === 'approved') {
             response = await getBranchAccountantApprovedFdAccounts();
+          } else if (selectedView === 'cheque') {
+            response = await getAccountantPendingFdChequeApplications();
           } else {
             response =
               selectedView === 'online'
@@ -468,10 +484,14 @@ export default function StaffAccountApplicationsReviewSection({ reviewer, accoun
                 : await getAccountantPendingFdCashApplications();
           }
         } else if (reviewer === 'district_accountant') {
-          response = await getDistrictAccountantPendingFdOnlineApplications();
+          response = selectedView === 'cheque'
+            ? await getDistrictAccountantPendingFdChequeApplications()
+            : await getDistrictAccountantPendingFdOnlineApplications();
         } else if (reviewer === 'branch_manager') {
           if (selectedView === 'approved') {
             response = await getBranchManagerApprovedFdAccounts();
+          } else if (selectedView === 'cheque') {
+            response = await getBranchManagerPendingFdChequeApplications();
           } else {
             response =
               selectedView === 'online_pending'
@@ -579,13 +599,23 @@ export default function StaffAccountApplicationsReviewSection({ reviewer, accoun
         setFeedback(`Submitted manager decision (${formatStatus(status)}) for ${code}.`);
       } else if (kind === 'cash_receipt') {
         await updateCashierFdCashReceipt(code, status, trimmed);
-        setFeedback(`Updated cash receipt for ${code}.`);
+        setFeedback(`Updated ${activeViewRef.current === 'cheque' ? 'cheque' : 'cash'} receipt for ${code}.`);
       } else if (kind === 'cash_approval') {
         await updateAccountantFdCashApproval(code, status, trimmed);
         setFeedback(`Updated cash approval for ${code}.`);
+      } else if (kind === 'cheque_clearance') {
+        if (reviewer === 'district_accountant') {
+          await updateDistrictAccountantFdChequeClearance(code, status, trimmed);
+        } else {
+          await updateAccountantFdChequeClearance(code, status, trimmed);
+        }
+        setFeedback(`Updated cheque clearance for ${code}.`);
       } else if (kind === 'cash_decision') {
         await decideBranchManagerFdApplication(code, status, trimmed);
         setFeedback(`Updated application decision for ${code}.`);
+      } else if (kind === 'cheque_decision') {
+        await decideBranchManagerFdChequeApplication(code, status, trimmed);
+        setFeedback(`Updated cheque application decision for ${code}.`);
       } else if (kind === 'savings_transfer_decision') {
         await decideBranchManagerFdSavingsTransferApplication(code, status, trimmed);
         setFeedback(`Updated savings transfer decision for ${code}.`);
@@ -612,6 +642,12 @@ export default function StaffAccountApplicationsReviewSection({ reviewer, accoun
       if (action === 'forward_to_manager') {
         await forwardAccountantFdApplicationToManager(code);
         setFeedback(`Forwarded ${code} to the Branch Manager.`);
+      } else if (action === 'forward_cheque_to_manager') {
+        await forwardAccountantFdChequeToManager(code);
+        setFeedback(`Forwarded ${code} to the Branch Manager.`);
+      } else if (action === 'forward_cheque_to_district') {
+        await forwardAccountantFdChequeToDistrict(code);
+        setFeedback(`Forwarded ${code} to the District Accountant.`);
       } else {
         await forwardAccountantFdApplicationToDistrict(code);
         setFeedback(`Forwarded ${code} to the District Accountant.`);
@@ -626,7 +662,7 @@ export default function StaffAccountApplicationsReviewSection({ reviewer, accoun
   };
 
   const visibleApplications = useMemo(() => {
-    if (accountType !== 'fd' || (activeView !== 'cash' && activeView !== 'savings_transfer')) {
+    if (accountType !== 'fd' || !['cash', 'cheque', 'savings_transfer'].includes(activeView)) {
       return applications;
     }
     return applications.filter((application) => {
@@ -639,14 +675,17 @@ export default function StaffAccountApplicationsReviewSection({ reviewer, accoun
       if (activeView === 'savings_transfer') {
         return methodNorm === 'savings_transfer';
       }
-      return methodNorm !== 'savings_transfer';
+      if (activeView === 'cheque') {
+        return methodNorm === 'cheque';
+      }
+      return methodNorm !== 'savings_transfer' && methodNorm !== 'cheque';
     });
   }, [accountType, activeView, applications]);
 
   const showDepositAmountColumn =
     accountType === 'fd' &&
-    ['cashier', 'accountant', 'branch_manager'].includes(reviewer) &&
-    ['cash', 'savings_transfer', 'online', 'online_pending', 'approved'].includes(activeView);
+    ['cashier', 'accountant', 'district_accountant', 'branch_manager'].includes(reviewer) &&
+    ['cash', 'savings_transfer', 'cheque', 'online', 'online_pending', 'approved'].includes(activeView);
   const showSavingsAccountColumn =
     accountType === 'fd' && activeView === 'savings_transfer';
   const showCashierDecisionColumn =
@@ -774,7 +813,14 @@ export default function StaffAccountApplicationsReviewSection({ reviewer, accoun
                 {showAccountantDecisionColumn && (
                   <th className="border-b border-r border-slate-200 px-3.5 py-3">Branch Accountant Decision</th>
                 )}
-                <th className="border-b border-r border-slate-200 px-3.5 py-3">Payment Status</th>
+                {['cashier', 'accountant', 'district_accountant', 'branch_manager'].includes(reviewer) && activeView === 'cheque' && (
+                  <th className="border-b border-r border-slate-200 px-3.5 py-3">Payment Method</th>
+                )}
+                <th className="border-b border-r border-slate-200 px-3.5 py-3">
+                  {['cashier', 'accountant', 'district_accountant', 'branch_manager'].includes(reviewer) && activeView === 'cheque'
+                    ? 'Cheque Status'
+                    : 'Payment Status'}
+                </th>
                 <th className="min-w-[17rem] border-b border-slate-200 px-3.5 py-3 text-center">Actions</th>
               </tr>
             </thead>
@@ -792,9 +838,13 @@ export default function StaffAccountApplicationsReviewSection({ reviewer, accoun
                 const isPendingStatus = statusNorm.includes('pending') || statusNorm.includes('awaiting');
                 const isBusy = busyCode === code;
 
+                const isCashierCheque = reviewer === 'cashier' && activeView === 'cheque';
                 const isBranchAccountantOnline = reviewer === 'accountant' && activeView === 'online';
-                const isDistrictOnline = reviewer === 'district_accountant';
+                const isBranchAccountantCheque = reviewer === 'accountant' && activeView === 'cheque';
+                const isDistrictCheque = reviewer === 'district_accountant' && activeView === 'cheque';
+                const isDistrictOnline = reviewer === 'district_accountant' && activeView === 'online';
                 const isManagerOnline = reviewer === 'branch_manager' && activeView === 'online_pending';
+                const isBranchManagerCheque = reviewer === 'branch_manager' && activeView === 'cheque';
                 const isCredited = canForwardCreditedToManager(application);
 
                 return (
@@ -831,16 +881,25 @@ export default function StaffAccountApplicationsReviewSection({ reviewer, accoun
                         <DecisionBadge value={getAccountantDecision(application)} />
                       </td>
                     )}
+                    {(isCashierCheque || isBranchAccountantCheque || isDistrictCheque || isBranchManagerCheque) && (
+                      <td className="whitespace-nowrap border-r border-slate-100 px-3.5 py-3 font-semibold text-slate-700">
+                        {formatStatus(application?.payment_method || 'cheque')}
+                      </td>
+                    )}
                     <td className="whitespace-nowrap border-r border-slate-100 px-3.5 py-3 font-semibold text-slate-700">
-                      <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-bold ${
-                        isSuccessStatus
-                          ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                          : isPendingStatus
-                            ? 'border-rose-200 bg-rose-50 text-rose-700'
-                            : 'border-slate-200 bg-slate-50 text-slate-700'
-                      }`}>
-                        {formatStatus(paymentStatus)}
-                      </span>
+                      {isCashierCheque || isBranchAccountantCheque || isDistrictCheque || isBranchManagerCheque ? (
+                        <DecisionBadge value={paymentStatus} />
+                      ) : (
+                        <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-bold ${
+                          isSuccessStatus
+                            ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                            : isPendingStatus
+                              ? 'border-rose-200 bg-rose-50 text-rose-700'
+                              : 'border-slate-200 bg-slate-50 text-slate-700'
+                        }`}>
+                          {formatStatus(paymentStatus)}
+                        </span>
+                      )}
                     </td>
                     <td className="min-w-[17rem] px-3.5 py-3">
                       <div className="flex w-full flex-col items-stretch gap-1.5">
@@ -910,6 +969,113 @@ export default function StaffAccountApplicationsReviewSection({ reviewer, accoun
                           )
                         )}
 
+                        {isBranchAccountantCheque && (
+                          isCredited ? (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => setForwardConfirm({ application, action: 'forward_cheque_to_manager' })}
+                              className="inline-flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-teal-700 px-3 py-2 text-xs font-bold text-white hover:bg-teal-800 disabled:opacity-50"
+                            >
+                              <Send className="h-3.5 w-3.5" />
+                              Forward to Branch Manager
+                            </button>
+                          ) : (
+                            <>
+                              <div className="flex w-full gap-1.5">
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => {
+                                    setNoteInput('');
+                                    setNoteError('');
+                                    setNoteModal({
+                                      application,
+                                      kind: 'cheque_clearance',
+                                      status: 'credited',
+                                      title: 'Mark Cheque Credited',
+                                    });
+                                  }}
+                                  className="flex-1 whitespace-nowrap rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+                                >
+                                  Mark Credited
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => {
+                                    setNoteInput('');
+                                    setNoteError('');
+                                    setNoteModal({
+                                      application,
+                                      kind: 'cheque_clearance',
+                                      status: 'not_credited',
+                                      title: 'Mark Cheque Not Credited',
+                                    });
+                                  }}
+                                  className="flex-1 whitespace-nowrap rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-800 hover:bg-rose-100 disabled:opacity-50"
+                                >
+                                  Not Credited
+                                </button>
+                              </div>
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => setForwardConfirm({ application, action: 'forward_cheque_to_district' })}
+                                className="inline-flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-teal-200 bg-teal-50 px-3 py-1.5 text-xs font-bold text-teal-900 hover:bg-teal-100 disabled:opacity-50"
+                              >
+                                <Send className="h-3.5 w-3.5" />
+                                Forward to District
+                              </button>
+                            </>
+                          )
+                        )}
+
+                        {isDistrictCheque && (
+                          isCredited ? (
+                            <span className="rounded-lg bg-emerald-50 px-3 py-1.5 text-center text-xs font-bold text-emerald-800">
+                              Marked as credited
+                            </span>
+                          ) : (
+                            <div className="flex w-full gap-1.5">
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => {
+                                  setNoteInput('');
+                                  setNoteError('');
+                                  setNoteModal({
+                                    application,
+                                    kind: 'cheque_clearance',
+                                    status: 'credited',
+                                    title: 'Mark Cheque Credited',
+                                  });
+                                }}
+                                className="flex-1 whitespace-nowrap rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+                              >
+                                Mark Credited
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => {
+                                  setNoteInput('');
+                                  setNoteError('');
+                                  setNoteModal({
+                                    application,
+                                    kind: 'cheque_clearance',
+                                    status: 'not_credited',
+                                    title: 'Mark Cheque Not Credited',
+                                  });
+                                }}
+                                className="flex-1 whitespace-nowrap rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-800 hover:bg-rose-100 disabled:opacity-50"
+                              >
+                                Not Credited
+                              </button>
+                            </div>
+                          )
+                        )}
+
                         {isDistrictOnline && (
                           statusNorm === 'credited' || statusNorm === 'district_credited' ? (
                             <span className="rounded-lg bg-emerald-50 px-3 py-1.5 text-center text-xs font-bold text-emerald-800">
@@ -958,11 +1124,16 @@ export default function StaffAccountApplicationsReviewSection({ reviewer, accoun
                               onClick={() => {
                                 setNoteInput('');
                                 setNoteError('');
-                                setNoteModal({ application, kind: 'cash_receipt', status: 'received', title: 'Confirm Cash Receipt' });
+                                setNoteModal({
+                                  application,
+                                  kind: 'cash_receipt',
+                                  status: 'received',
+                                  title: isCashierCheque ? 'Confirm Cheque Received' : 'Confirm Cash Receipt',
+                                });
                               }}
                               className="flex-1 whitespace-nowrap rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
                             >
-                              Approved
+                              {isCashierCheque ? 'Received' : 'Approved'}
                             </button>
                             <button
                               type="button"
@@ -970,11 +1141,16 @@ export default function StaffAccountApplicationsReviewSection({ reviewer, accoun
                               onClick={() => {
                                 setNoteInput('');
                                 setNoteError('');
-                                setNoteModal({ application, kind: 'cash_receipt', status: 'not_received', title: 'Mark Cash Not Received' });
+                                setNoteModal({
+                                  application,
+                                  kind: 'cash_receipt',
+                                  status: 'not_received',
+                                  title: isCashierCheque ? 'Mark Cheque Not Received' : 'Mark Cash Not Received',
+                                });
                               }}
                               className="flex-1 whitespace-nowrap rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-800 hover:bg-rose-100 disabled:opacity-50"
                             >
-                              Not Approved
+                              {isCashierCheque ? 'Not Received' : 'Not Approved'}
                             </button>
                           </div>
                         )}
@@ -1020,9 +1196,11 @@ export default function StaffAccountApplicationsReviewSection({ reviewer, accoun
                                   application,
                                   kind: isManagerOnline
                                     ? 'online_decision'
-                                    : activeView === 'savings_transfer'
-                                      ? 'savings_transfer_decision'
-                                      : 'cash_decision',
+                                    : activeView === 'cheque'
+                                      ? 'cheque_decision'
+                                      : activeView === 'savings_transfer'
+                                        ? 'savings_transfer_decision'
+                                        : 'cash_decision',
                                   status: 'approved',
                                   title: 'Approve Application',
                                 });
@@ -1041,9 +1219,11 @@ export default function StaffAccountApplicationsReviewSection({ reviewer, accoun
                                   application,
                                   kind: isManagerOnline
                                     ? 'online_decision'
-                                    : activeView === 'savings_transfer'
-                                      ? 'savings_transfer_decision'
-                                      : 'cash_decision',
+                                    : activeView === 'cheque'
+                                      ? 'cheque_decision'
+                                      : activeView === 'savings_transfer'
+                                        ? 'savings_transfer_decision'
+                                        : 'cash_decision',
                                   status: 'rejected',
                                   title: 'Reject Application',
                                 });
@@ -1316,7 +1496,7 @@ export default function StaffAccountApplicationsReviewSection({ reviewer, accoun
             className="w-full max-w-md space-y-4 rounded-2xl bg-white p-6 shadow-2xl"
           >
             <h3 id="forward-application-confirm-title" className="text-lg font-black text-slate-900">
-              {forwardConfirm.action === 'forward_to_manager'
+              {forwardConfirm.action === 'forward_to_manager' || forwardConfirm.action === 'forward_cheque_to_manager'
                 ? 'Forward to Branch Manager'
                 : 'Forward to District Accountant'}
             </h3>
@@ -1324,7 +1504,9 @@ export default function StaffAccountApplicationsReviewSection({ reviewer, accoun
               Are you sure you want to forward application{' '}
               <strong className="font-mono text-slate-900">{getApplicationCode(forwardConfirm.application)}</strong>{' '}
               to the{' '}
-              {forwardConfirm.action === 'forward_to_manager' ? 'Branch Manager' : 'District Accountant'}?
+              {forwardConfirm.action === 'forward_to_manager' || forwardConfirm.action === 'forward_cheque_to_manager'
+                ? 'Branch Manager'
+                : 'District Accountant'}?
             </p>
             <div className="flex justify-end gap-2">
               <button
