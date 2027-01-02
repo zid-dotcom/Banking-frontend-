@@ -78,6 +78,10 @@ import AgricultureCultivationInputsPage from './pages/dashboard/AgricultureCulti
 import AgricultureCultivationExpensesPage from './pages/dashboard/AgricultureCultivationExpensesPage';
 import AgricultureHarvestsPage from './pages/dashboard/AgricultureHarvestsPage';
 import AgricultureTradePage from './pages/dashboard/AgricultureTradePage';
+import AgricultureLoanSchemesPage from './pages/dashboard/AgricultureLoanSchemesPage';
+import AgricultureLoanVerificationsPage from './pages/dashboard/AgricultureLoanVerificationsPage';
+import AgricultureLoanApplicationsPage from './pages/dashboard/AgricultureLoanApplicationsPage';
+import AgricultureLoanApprovalsPage from './pages/dashboard/AgricultureLoanApprovalsPage';
 import ItAdminPendingLogins from './pages/dashboard/ItAdminPendingLogins';
 import ItAdminUsers from './pages/dashboard/ItAdminUsers';
 import HrHeadEmployees from './pages/dashboard/HrHeadEmployees';
@@ -259,6 +263,10 @@ function MainApp() {
         <Route path="/super-admin/agriculture/procurements" element={<AgricultureTradePage section="procurements" />} />
         <Route path="/super-admin/agriculture/stock" element={<AgricultureTradePage section="stock" />} />
         <Route path="/super-admin/agriculture/sales" element={<AgricultureTradePage section="sales" />} />
+        <Route path="/super-admin/agriculture/loan-schemes" element={<AgricultureLoanSchemesPage />} />
+        <Route path="/staff/agriculture/loan-verifications" element={<AgricultureLoanVerificationsPage />} />
+        <Route path="/staff/agriculture/loan-applications" element={<AgricultureLoanApplicationsPage />} />
+        <Route path="/staff/agriculture/loan-approvals" element={<AgricultureLoanApprovalsPage />} />
         <Route path="/super-admin/agriculture/trade" element={<Navigate to="/super-admin/agriculture/suppliers" replace />} />
 
         {/* Super Admin Legacy Redirects */}

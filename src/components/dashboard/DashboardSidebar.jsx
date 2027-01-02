@@ -49,6 +49,7 @@ import {
   ChevronRight,
   ChevronDown,
   ArrowLeft,
+  CheckCircle2,
 } from 'lucide-react';
 import {
   getMemberUnreadCount,
@@ -180,6 +181,13 @@ const SUPER_ADMIN_AGRICULTURE_GROUPS = [
       { id: 'agriculture_procurements', label: 'Procurement', icon: ShoppingBag, path: '/super-admin/agriculture/procurements' },
       { id: 'agriculture_stock', label: 'Stock Management', icon: Boxes, path: '/super-admin/agriculture/stock' },
       { id: 'agriculture_sales', label: 'Sales', icon: ShoppingCart, path: '/super-admin/agriculture/sales' },
+    ],
+  },
+  {
+    id: 'agricultural_loan',
+    label: 'Agricultural Loan',
+    items: [
+      { id: 'agriculture_loan_schemes', label: 'Loan Schemes', icon: Landmark, path: '/super-admin/agriculture/loan-schemes' },
     ],
   },
 ];
@@ -788,6 +796,7 @@ export default function DashboardSidebar({
     && !isBranchManagerStaff
     && currentStaffRoleName.includes('accountant');
   const normalizedCurrentStaffRoleName = currentStaffRoleName.replace(/[_-]+/g, ' ');
+  const isStateAccountant = role === 'staff' && normalizedCurrentStaffRoleName.includes('state accountant');
   const showApprovedMembersSection = role === 'super_admin'
     || (role === 'staff' && (
       normalizedCurrentStaffRoleName.includes('district manager')
@@ -1282,36 +1291,6 @@ export default function DashboardSidebar({
                   </button>
                 );
               })}
-
-              <div className="mt-4 border-t border-slate-100 pt-4">
-                <div className="px-3 pb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  AGRICULTURE
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (location.pathname !== '/staff/agriculture/farmers') {
-                      navigate('/staff/agriculture/farmers');
-                    }
-                    if (onTabChange) onTabChange('agriculture_farmers');
-                    if (onClose) onClose();
-                  }}
-                  className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200 cursor-pointer ${
-                    activeTab === 'agriculture_farmers' || location.pathname === '/staff/agriculture/farmers'
-                      ? 'bg-gradient-to-r from-[#14b8a6] to-[#2dd4bf] text-white shadow-md shadow-teal-500/20'
-                      : 'text-slate-600 hover:bg-teal-50/70 hover:text-[#0f766e]'
-                  }`}
-                >
-                  <Sprout
-                    className={`w-4 h-4 flex-shrink-0 ${
-                      activeTab === 'agriculture_farmers' || location.pathname === '/staff/agriculture/farmers'
-                        ? 'text-white'
-                        : 'text-slate-400'
-                    }`}
-                  />
-                  <span className="min-w-0 flex-1 truncate whitespace-nowrap text-left">Farmer Registration</span>
-                </button>
-              </div>
             </div>
           )}
 
@@ -1391,6 +1370,128 @@ export default function DashboardSidebar({
                   </button>
                 );
               })}
+            </div>
+          )}
+
+          {role === 'staff' && !isBranchManagerStaff && (
+            <div className="mt-4 border-t border-slate-100 pt-4">
+              <div className="px-3 pb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                AGRICULTURE
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  if (location.pathname !== '/staff/agriculture/farmers') {
+                    navigate('/staff/agriculture/farmers');
+                  }
+                  if (onTabChange) onTabChange('agriculture_farmers');
+                  if (onClose) onClose();
+                }}
+                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200 cursor-pointer ${
+                  activeTab === 'agriculture_farmers' || location.pathname === '/staff/agriculture/farmers'
+                    ? 'bg-gradient-to-r from-[#14b8a6] to-[#2dd4bf] text-white shadow-md shadow-teal-500/20'
+                    : 'text-slate-600 hover:bg-teal-50/70 hover:text-[#0f766e]'
+                }`}
+              >
+                <Sprout
+                  className={`w-4 h-4 flex-shrink-0 ${
+                    activeTab === 'agriculture_farmers' || location.pathname === '/staff/agriculture/farmers'
+                      ? 'text-white'
+                      : 'text-slate-400'
+                  }`}
+                />
+                <span className="min-w-0 flex-1 truncate whitespace-nowrap text-left">Farmer Registration</span>
+              </button>
+              {isCollectionAgentStaff && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (location.pathname !== '/staff/agriculture/loan-applications') {
+                      navigate('/staff/agriculture/loan-applications');
+                    }
+                    if (onTabChange) onTabChange('agriculture_loan_applications');
+                    if (onClose) onClose();
+                  }}
+                  className={`mt-1 w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200 cursor-pointer ${
+                    activeTab === 'agriculture_loan_applications' ||
+                    location.pathname === '/staff/agriculture/loan-applications'
+                      ? 'bg-gradient-to-r from-[#14b8a6] to-[#2dd4bf] text-white shadow-md shadow-teal-500/20'
+                      : 'text-slate-600 hover:bg-teal-50/70 hover:text-[#0f766e]'
+                  }`}
+                >
+                  <FileText
+                    className={`w-4 h-4 flex-shrink-0 ${
+                      activeTab === 'agriculture_loan_applications' ||
+                      location.pathname === '/staff/agriculture/loan-applications'
+                        ? 'text-white'
+                        : 'text-slate-400'
+                    }`}
+                  />
+                  <span className="min-w-0 flex-1 truncate whitespace-nowrap text-left">
+                    Loan Applications
+                  </span>
+                </button>
+              )}
+              {isDistrictAccountant && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (location.pathname !== '/staff/agriculture/loan-verifications') {
+                      navigate('/staff/agriculture/loan-verifications');
+                    }
+                    if (onTabChange) onTabChange('agriculture_loan_verifications');
+                    if (onClose) onClose();
+                  }}
+                  className={`mt-1 w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200 cursor-pointer ${
+                    activeTab === 'agriculture_loan_verifications' ||
+                    location.pathname === '/staff/agriculture/loan-verifications'
+                      ? 'bg-gradient-to-r from-[#14b8a6] to-[#2dd4bf] text-white shadow-md shadow-teal-500/20'
+                      : 'text-slate-600 hover:bg-teal-50/70 hover:text-[#0f766e]'
+                  }`}
+                >
+                  <ShieldCheck
+                    className={`w-4 h-4 flex-shrink-0 ${
+                      activeTab === 'agriculture_loan_verifications' ||
+                      location.pathname === '/staff/agriculture/loan-verifications'
+                        ? 'text-white'
+                        : 'text-slate-400'
+                    }`}
+                  />
+                  <span className="min-w-0 flex-1 truncate whitespace-nowrap text-left">
+                    Loan Verifications
+                  </span>
+                </button>
+              )}
+              {isStateAccountant && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (location.pathname !== '/staff/agriculture/loan-approvals') {
+                      navigate('/staff/agriculture/loan-approvals');
+                    }
+                    if (onTabChange) onTabChange('agriculture_loan_approvals');
+                    if (onClose) onClose();
+                  }}
+                  className={`mt-1 w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200 cursor-pointer ${
+                    activeTab === 'agriculture_loan_approvals' ||
+                    location.pathname === '/staff/agriculture/loan-approvals'
+                      ? 'bg-gradient-to-r from-[#14b8a6] to-[#2dd4bf] text-white shadow-md shadow-teal-500/20'
+                      : 'text-slate-600 hover:bg-teal-50/70 hover:text-[#0f766e]'
+                  }`}
+                >
+                  <CheckCircle2
+                    className={`w-4 h-4 flex-shrink-0 ${
+                      activeTab === 'agriculture_loan_approvals' ||
+                      location.pathname === '/staff/agriculture/loan-approvals'
+                        ? 'text-white'
+                        : 'text-slate-400'
+                    }`}
+                  />
+                  <span className="min-w-0 flex-1 truncate whitespace-nowrap text-left">
+                    Loan Approvals
+                  </span>
+                </button>
+              )}
             </div>
           )}
             </>
